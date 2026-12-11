@@ -1,0 +1,24 @@
+import { daysOfUs, greetingFor, todayIn } from './time'
+
+describe('time helpers', () => {
+  it('uses the start day as day 1', () => {
+    const now = new Date('2026-12-10T12:00:00Z')
+    expect(daysOfUs('2026-12-10', 'UTC', now)).toBe(1)
+    expect(daysOfUs('2026-12-01', 'UTC', now)).toBe(10)
+  })
+  it('never goes negative for a future start date', () => {
+    expect(daysOfUs('2027-01-01', 'UTC', new Date('2026-12-10T12:00:00Z'))).toBe(0)
+  })
+  it('rolls the day over in the person\'s own time zone', () => {
+    const now = new Date('2026-12-10T20:00:00Z') // already Dec 11 in Karachi
+    expect(todayIn('Asia/Karachi', now)).toBe('2026-12-11')
+    expect(todayIn('UTC', now)).toBe('2026-12-10')
+    expect(daysOfUs('2026-12-10', 'Asia/Karachi', now)).toBe(2)
+  })
+  it('greets by local hour', () => {
+    expect(greetingFor('UTC', new Date('2026-12-10T08:00:00Z'))).toBe('Good morning')
+    expect(greetingFor('UTC', new Date('2026-12-10T14:00:00Z'))).toBe('Good afternoon')
+    expect(greetingFor('UTC', new Date('2026-12-10T20:00:00Z'))).toBe('Good evening')
+    expect(greetingFor('UTC', new Date('2026-12-10T02:00:00Z'))).toBe('Good night')
+  })
+})

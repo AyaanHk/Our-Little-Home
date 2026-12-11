@@ -1,0 +1,50 @@
+:root {
+  /* Palette (Section 5.3) */
+  --cream: #FFF8F0;
+  --blush: #FFD6E0;
+  --rose: #F4A6BC;
+  --berry: #E8799A;
+  --lavender: #E4D9FF;
+  --periwinkle: #B9B4F5;
+  --butter: #FFF1B8;
+  --peach: #FFD9C0;
+  --mint: #D4F1E4;
+  --sky: #CFE8FF;
+  --plum: #5B4466;
+  --plum-soft: #8A7394;
+
+  /* Semantic tokens. --ink-soft and --primary are darker than the raw palette
+     so small text and buttons meet WCAG AA contrast. */
+  --bg: var(--cream);
+  --card: color-mix(in srgb, var(--blush) 45%, var(--cream));
+  --card2: color-mix(in srgb, var(--lavender) 55%, var(--cream));
+  --ink: var(--plum);
+  --ink-soft: #6E5879;
+  --line: var(--rose);
+  --primary: #B8456A;
+  --on-primary: #ffffff;
+  color-scheme: light;
+}
+
+/* Night mode: deep plum, slightly desaturated pastels */
+:root[data-theme='night'] {
+  --cream: #2B2234;
+  --blush: #7A5470;
+  --rose: #B77C97;
+  --berry: #E58DA9;
+  --lavender: #5A4C78;
+  --periwinkle: #9C98D6;
+  --butter: #D9CB8E;
+  --peach: #CFA98F;
+  --mint: #7FB5A0;
+  --sky: #7DA3C4;
+  --bg: #2B2234;
+  --card: #3A2F47;
+  --card2: #44385A;
+  --ink: #F6EAF2;
+  --ink-soft: #D6C3D3;
+  --line: #5E4B6C;
+  --primary: #E58DA9;
+  --on-primary: #2B2234;
+  color-scheme: dark;
+}
