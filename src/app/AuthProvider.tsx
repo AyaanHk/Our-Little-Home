@@ -8,6 +8,8 @@ type Status = 'loading' | 'unconfigured' | 'signed-out' | 'no-access' | 'ready'
 interface AuthValue {
   status: Status
   profile: Profile | null
+  /** The other person in the corner. */
+  other: Profile | null
   settings: AppSettings | null
   refresh: () => Promise<void>
   signOut: () => Promise<void>
@@ -18,6 +20,7 @@ const AuthContext = createContext<AuthValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>(isConfigured ? 'loading' : 'unconfigured')
   const [profile, setProfile] = useState<Profile | null>(null)
+  const [other, setOther] = useState<Profile | null>(null)
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const sessionRef = useRef<Session | null>(null)
 
@@ -25,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionRef.current = session
     if (!session) {
       setProfile(null)
+      setOther(null)
       setSettings(null)
       setStatus('signed-out')
       return
@@ -32,17 +36,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
     const claimed = await supabase.rpc('claim_first_login', { tz })
     const [p, s] = await Promise.all([
-      supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle(),
+      supabase.from('profiles').select('*'),
       supabase.from('app_settings').select('*').limit(1).maybeSingle(),
     ])
-    if (claimed.error || p.error || !p.data) {
+    const people = (p.data ?? []) as Profile[]
+    const me = people.find((row) => row.id === session.user.id)
+    if (claimed.error || p.error || !me) {
       // Signed in, but not one of the two people this corner belongs to.
       setProfile(null)
+      setOther(null)
       setSettings(null)
       setStatus('no-access')
       return
     }
-    setProfile(p.data as Profile)
+    setProfile(me)
+    setOther(people.find((row) => row.id !== me.id) ?? null)
     setSettings((s.data as AppSettings | null) ?? null)
     setStatus('ready')
   }, [])
@@ -62,7 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut()
   }, [])
 
-  const value = useMemo(() => ({ status, profile, settings, refresh, signOut }), [status, profile, settings, refresh, signOut])
+  const value = useMemo(() => ({ status, profile, other, settings, refresh, signOut }), [status, profile, other, settings, refresh, signOut])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

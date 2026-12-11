@@ -2,7 +2,7 @@
 -- stubbed (see tests/README in the project notes). Every check raises an error if it fails.
 create schema if not exists t;
 drop table if exists t.ids; create table t.ids (name text primary key, id uuid);
-grant usage on schema t to authenticated, anon; grant select on t.ids to authenticated, anon;
+grant usage on schema t to authenticated, anon, service_role; grant select on t.ids to authenticated, anon;
 
 create or replace function t.login(u text) returns void language plpgsql as $$
 begin
@@ -19,7 +19,7 @@ create or replace function t.n(q text) returns bigint language plpgsql as $$
 declare c bigint; begin execute q into c; return c; end $$;
 create or replace function t.fails(q text) returns boolean language plpgsql as $$
 begin execute q; return false; exception when others then return true; end $$;
-grant execute on all functions in schema t to authenticated, anon;
+grant execute on all functions in schema t to authenticated, anon, service_role;
 alter table storage.objects enable row level security;
 
 do $$
@@ -163,6 +163,30 @@ begin
   perform t.login('B'); assert t.n('select count(*) from storage.objects where bucket_id = ''memories''') = 1, 'locked capsule file leaked'; perform t.logout();
   update public.capsules set unlock_at = now() - interval '1 second' where photo_path is not null;
   perform t.login('B'); assert t.n('select count(*) from storage.objects where bucket_id = ''memories''') = 2, 'unlocked capsule file hidden'; perform t.logout();
+
+  -- 14. The cleanup job's key (service_role) can do its work, whatever the project's automatic-grant setting
+  perform set_config('role', 'service_role', true); perform set_config('request.jwt.claim.sub', '', true);
+  assert t.n('select count(*) from public.selfies') >= 1, 'service_role cannot read selfies';
+  update public.selfies set storage_path = null, image_deleted_at = now() where image_deleted_at is null;
+  perform t.logout();
+
+  -- 15. Nicknames: only the OTHER person can set them (0002)
+  perform t.login('A'); perform public.set_nickname(b, '  Moonbeam '); perform t.logout();
+  assert (select nickname from public.profiles where id = b) = 'Moonbeam', 'A should be able to nickname B (trimmed)';
+  perform t.login('A');
+  assert t.fails(format('select public.set_nickname(%L, ''me'')', a)), 'cannot nickname yourself';
+  assert t.fails(format('select public.set_nickname(%L, repeat(''x'', 25))', b)), 'too-long nickname accepted';
+  assert t.fails(format('update public.profiles set nickname = ''hack'' where id = %L', b)), 'direct nickname edits must be blocked';
+  assert t.fails(format('update public.profiles set nickname = ''self'' where id = %L', a)), 'direct self nickname edits must be blocked';
+  update public.profiles set display_name = 'Sun' where id = a;
+  update public.profiles set display_name = 'Hacked' where id = b;
+  perform t.logout();
+  assert (select display_name from public.profiles where id = a) = 'Sun', 'own display name still editable';
+  assert (select display_name from public.profiles where id = b) <> 'Hacked', 'must not rename the other person';
+  perform t.login('C'); assert t.fails(format('select public.set_nickname(%L, ''x'')', b)), 'stranger set a nickname'; perform t.logout();
+  perform set_config('role', 'anon', true); assert t.fails(format('select public.set_nickname(%L, ''x'')', b)), 'anon set a nickname'; perform t.logout();
+  perform t.login('B'); perform public.set_nickname(a, ''); perform t.logout();
+  assert (select nickname from public.profiles where id = a) is null, 'empty nickname clears it';
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

@@ -12,11 +12,11 @@ select cron.schedule(
   '0 * * * *',
   $$
   select net.http_post(
-    url := 'https://jysqxlqpqdpliwtpjmrk.supabase.co/functions/v1/cleanup-selfies',
+    url := 'YOUR_PROJECT_URL/functions/v1/cleanup-selfies',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
-      'Authorization', 'Bearer sb_publishable_TJAHVq0W6tdocUO4-0O7nA_CHcEFK3e',
-      'x-cleanup-secret', 'hey there delilah whats it like in new york city im a thousand miles away but girl tonight you look so pretty yes you do'
+      'Authorization', 'Bearer YOUR_ANON_KEY',
+      'x-cleanup-secret', 'YOUR_CLEANUP_WORD'
     ),
     body := '{}'::jsonb
   );

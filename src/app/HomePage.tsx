@@ -17,7 +17,7 @@ export function HomePage() {
         <Pup size={96} />
         <div>
           <h1 className="text-2xl font-semibold">
-            {greetingFor(tz)}, {profile?.display_name} <span aria-hidden="true">☁️</span>
+            {greetingFor(tz)}, {profile?.nickname || profile?.display_name} <span aria-hidden="true">☁️</span>
           </h1>
           <p className="font-hand text-2xl text-ink-soft">
             {days && days > 0 ? `day ${days} of us` : 'our days of us begin when we are both here'}

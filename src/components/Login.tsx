@@ -38,6 +38,12 @@ export function Login() {
           {busy ? 'Opening the door…' : 'Come on in'}
         </button>
         <p className="text-center text-xs text-ink-soft">You'll stay signed in on this device.</p>
+        <details className="text-center text-sm">
+          <summary className="min-h-[44px] cursor-pointer py-3 font-semibold">Forgot your password?</summary>
+          <p className="text-ink-soft">
+            Ask the other person to set a temporary one for you. They can do it in Settings, under Security. Then sign in with it and pick your own.
+          </p>
+        </details>
       </form>
     </main>
   )
