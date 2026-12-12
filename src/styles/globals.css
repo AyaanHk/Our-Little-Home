@@ -52,3 +52,82 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* ------------------------------------------------------------------ town (Phase 2) */
+.town-sky { background: linear-gradient(to bottom, var(--sky-top), var(--sky-bottom)); }
+
+.layer {
+  position: absolute; top: 0; left: -2.5%; width: 105%; height: 100%; pointer-events: none;
+  transform: translate3d(calc(var(--px, 0) * var(--k, 1) * 12px), 0, 0);
+  transition: transform .3s ease-out;
+}
+.layer-fit { left: 0; width: 100%; }
+
+.sun { display: inline; }
+:root[data-theme='night'] .sun { display: none; }
+.moon { display: none; }
+:root[data-theme='night'] .moon { display: inline; }
+.stars { opacity: 0; transition: opacity .6s; }
+:root[data-theme='night'] .stars { opacity: 1; }
+
+@keyframes drift { from { transform: translateX(-300px); } to { transform: translateX(1900px); } }
+.cloud { animation: drift linear infinite; }
+@keyframes twinkle { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+.twinkle { animation: twinkle 3s ease-in-out infinite; }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+.bob { animation: bob 5s ease-in-out infinite; }
+@keyframes sway { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } }
+.vane { animation: sway 6s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { opacity: .18; } 50% { opacity: .4; } }
+.pulse { animation: pulse 3s ease-in-out infinite; }
+
+/* falling and floating bits */
+.particle { position: absolute; top: -6%; animation: fall linear infinite, sway-x ease-in-out infinite alternate; }
+@keyframes fall { 0% { top: -6%; opacity: 0; } 10% { opacity: .95; } 100% { top: 104%; opacity: .95; } }
+@keyframes rise { 0% { top: 104%; opacity: 0; } 15% { opacity: .9; } 100% { top: -6%; opacity: 0; } }
+@keyframes sway-x { from { margin-left: calc(var(--drift, 30px) * -1); } to { margin-left: var(--drift, 30px); } }
+.particle.rise { top: auto; animation: rise linear infinite, sway-x ease-in-out infinite alternate; }
+.p-snow { width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(91, 68, 102, .10), 0 0 6px rgba(255, 255, 255, .8); }
+.p-petal { width: 9px; height: 12px; border-radius: 80% 0 80% 0; background: var(--rose); }
+.p-leaf { width: 11px; height: 11px; border-radius: 0 80% 0 80%; background: var(--peach); box-shadow: 0 0 0 1px rgba(91, 68, 102, .12); }
+.p-spark { width: 6px; height: 6px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 8px var(--sun); }
+
+/* the puppy */
+.pup-walker { position: absolute; bottom: 1%; width: 8.5%; min-width: 48px; pointer-events: none; left: 40%; }
+.pup-roam { animation: stroll 90s ease-in-out infinite; }
+@keyframes stroll { 0%, 100% { left: 3%; } 50% { left: 84%; } }
+@keyframes step { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-6%) rotate(3deg); } }
+.pup-step { animation: step .7s ease-in-out infinite; }
+@keyframes cheer { 0%, 100% { transform: translateY(0) scale(1); } 40% { transform: translateY(-22%) scale(1.04); } }
+.pup-cheer { animation: cheer 1s ease-in-out infinite; }
+@keyframes idle { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3%); } }
+.pup-idle { animation: idle 3.2s ease-in-out infinite; }
+.zzz { position: absolute; top: -4%; right: -6%; font-family: 'Caveat', cursive; font-size: 20px; color: var(--ink); animation: bob 3s ease-in-out infinite; }
+
+/* clickable buildings */
+.bldg { position: absolute; display: block; border-radius: 28px; pointer-events: auto; }
+.bldg:hover, .bldg:focus-visible { background: color-mix(in srgb, var(--cream) 22%, transparent); }
+.bldg .tip {
+  position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, 6px); opacity: 0; pointer-events: none;
+  transition: opacity .15s, transform .15s; white-space: nowrap; z-index: 5;
+}
+.bldg:hover .tip, .bldg:focus-visible .tip { opacity: 1; transform: translate(-50%, -2px); }
+.bldg.tip-left .tip { left: 0; transform: translate(0, 6px); }
+.bldg.tip-left:hover .tip, .bldg.tip-left:focus-visible .tip { transform: translate(0, -2px); }
+.bldg.tip-right .tip { left: auto; right: 0; transform: translate(0, 6px); }
+.bldg.tip-right:hover .tip, .bldg.tip-right:focus-visible .tip { transform: translate(0, -2px); }
+.bldg.tip-below .tip { bottom: auto; top: 100%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .particle { display: none; }
+  .cloud { transform: translateX(500px); }
+  .layer { transform: none; }
+}
+
+/* phone header: the puppy stays put at the right instead of wandering */
+.pup-still .pup-walker { left: auto; right: 8%; bottom: 5%; width: 26%; max-width: 110px; }
+.pup-still .pup-cheer { animation-duration: 2.4s; }
+
+/* Tailwind can't add opacity to colours that come from CSS variables, so these are written by hand. */
+.scrim { background: color-mix(in srgb, var(--plum) 45%, transparent); }
+.bar-bg { background: color-mix(in srgb, var(--bg) 82%, transparent); }

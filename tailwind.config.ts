@@ -12,7 +12,7 @@ export default {
         peach: v('peach'), mint: v('mint'), sky: v('sky'), plum: v('plum'),
         'plum-soft': v('plum-soft'),
         bg: v('bg'), card: v('card'), card2: v('card2'), ink: v('ink'), 'ink-soft': v('ink-soft'),
-        primary: v('primary'), 'on-primary': v('on-primary'), line: v('line'),
+        done: v('done'), primary: v('primary'), 'on-primary': v('on-primary'), line: v('line'),
       },
       fontFamily: {
         heading: ['"Fredoka Variable"', '"Baloo 2"', 'system-ui', 'sans-serif'],

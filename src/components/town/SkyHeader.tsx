@@ -1,0 +1,34 @@
+import { useAuth } from '../../app/AuthProvider'
+import { daysOfUs, greetingFor } from '../../lib/time'
+import { GroundArt, HillsArt, SkyArt } from './art'
+import { Particles } from './Particles'
+import { Wanderer } from './Wanderer'
+import { usePup } from './TownHero'
+
+/** The phone version of the town: a little sky with the puppy, the greeting and the days-of-us count. */
+export function SkyHeader() {
+  const { profile, settings } = useAuth()
+  const pup = usePup()
+  const tz = profile?.timezone ?? 'UTC'
+  const days = settings?.start_date ? daysOfUs(settings.start_date, tz) : null
+
+  return (
+    <section aria-label="Welcome" className="town-sky relative isolate h-[210px] w-full overflow-hidden rounded-bubble shadow-soft md:hidden">
+      <SkyArt slice />
+      <HillsArt slice />
+      <GroundArt slice />
+      <Particles season={pup.season} count={12} />
+      <div className="absolute inset-0 flex flex-col justify-start p-5">
+        <h1 className="max-w-[62%] text-2xl font-semibold leading-tight">
+          {greetingFor(tz)}, {profile?.nickname || profile?.display_name} <span aria-hidden="true">☁️</span>
+        </h1>
+        <p className="font-hand text-2xl text-ink-soft">{days && days > 0 ? `day ${days} of us` : 'our days of us begin when we are both here'}</p>
+      </div>
+      <div className="absolute inset-0">
+        <div className="pup-still">
+          <Wanderer state={pup.state === 'walk' ? 'idle' : pup.state} name={pup.name} />
+        </div>
+      </div>
+    </section>
+  )
+}

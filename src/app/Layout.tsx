@@ -6,7 +6,10 @@ import { ThemeToggle } from '../components/ThemeToggle'
 import { Sheet } from '../components/Sheet'
 import { JumpMenu } from '../components/JumpMenu'
 import { NamePrompt } from '../components/NamePrompt'
-import { daysOfUs } from '../lib/time'
+import { OrbPair } from '../components/OrbPair'
+import { Fab } from '../components/Fab'
+import { CornerDataProvider } from './CornerData'
+import { daysOfUs, greetingFor } from '../lib/time'
 
 const NAV = [
   { to: '/', label: 'Home', emoji: '☁️', end: true },
@@ -15,7 +18,7 @@ const NAV = [
   { to: '/memories', label: 'Memories', emoji: '🔮', end: false },
 ]
 
-export function Layout() {
+function Shell() {
   const { settings, profile } = useAuth()
   const [moreOpen, setMoreOpen] = useState(false)
   const [jumpOpen, setJumpOpen] = useState(false)
@@ -38,17 +41,22 @@ export function Layout() {
 
   return (
     <div className="min-h-dvh">
-      <header className="safe-top sticky top-0 z-30 bg-bg/80 backdrop-blur">
+      <header className="safe-top sticky top-0 z-30 bar-bg backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
           <Link to="/" className="font-heading text-xl font-semibold">
             {settings?.site_name ?? 'Our Little Corner'}
           </Link>
-          <div className="ml-auto flex items-center gap-2">
+          {profile && <span className="hidden text-sm text-ink-soft lg:inline">{greetingFor(profile.timezone)}, {profile.nickname || profile.display_name} ☁️</span>}
+          <div className="ml-auto flex items-center gap-3">
+            <OrbPair />
             {days !== null && days > 0 && <span className="hidden rounded-full bg-card2 px-3 py-2 text-sm font-semibold sm:inline">day {days} of us</span>}
             <button type="button" className="btn-soft hidden !px-3 md:inline-flex" onClick={() => setJumpOpen(true)} aria-label="Jump to a place (Ctrl or Command K)">
               <span aria-hidden="true">🔎</span>
             </button>
             <ThemeToggle />
+            <Link to="/settings" className="btn-soft hidden !px-3 md:inline-flex" aria-label="Settings">
+              <span aria-hidden="true">⚙️</span>
+            </Link>
           </div>
         </div>
         <nav aria-label="All places" className="mx-auto hidden max-w-5xl flex-wrap gap-2 px-4 pb-3 md:flex">
@@ -94,8 +102,17 @@ export function Layout() {
           ))}
         </ul>
       </Sheet>
+      <Fab />
       <JumpMenu open={jumpOpen} onClose={() => setJumpOpen(false)} />
       <NamePrompt />
     </div>
+  )
+}
+
+export function Layout() {
+  return (
+    <CornerDataProvider>
+      <Shell />
+    </CornerDataProvider>
   )
 }

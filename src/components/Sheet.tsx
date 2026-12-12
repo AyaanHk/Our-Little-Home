@@ -25,7 +25,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
 
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-plum/40 p-0 md:items-center md:p-6" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center scrim p-0 md:items-center md:p-6" onMouseDown={onClose}>
       <div
         ref={ref}
         role="dialog"

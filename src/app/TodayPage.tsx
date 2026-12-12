@@ -1,12 +1,13 @@
-import { EmptyState } from '../components/EmptyState'
+import { RightNow } from '../components/RightNow'
+import { TodayRibbon } from '../components/TodayRibbon'
 
 export function TodayPage() {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       <h1 className="text-2xl font-semibold">Today</h1>
-      <EmptyState title="Today's checklist is on its way">
-        Soon this is where your mood, selfie, question and puppy snack live together.
-      </EmptyState>
+      <p className="-mt-3 text-ink-soft">Tiny things for today. Tap one to do it. A little tick shows when each of you has.</p>
+      <TodayRibbon layout="cards" />
+      <RightNow />
     </div>
   )
 }

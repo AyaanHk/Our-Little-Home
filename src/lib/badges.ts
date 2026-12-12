@@ -1,0 +1,14 @@
+import type { CornerData } from './cornerData'
+
+/** Small "new" counters on the town's buildings, keyed by module id. Only modules with something new appear. */
+export function buildBadges(d: CornerData | null, meId: string): Record<string, number> {
+  if (!d) return {}
+  const waitingForMe = d.selfies.filter((s) => s.author_id !== meId && s.status === 'pending').length
+  const counts: Record<string, number> = {
+    'reach-out': d.feelingsUnseen + d.lettersWaiting,
+    memories: d.capsulesWaiting,
+    'show-up': waitingForMe,
+    'daily-notes': d.recentNotes,
+  }
+  return Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0))
+}

@@ -9,7 +9,7 @@ export function Pup({ size = 120, sleepy = false, className = '' }: PupProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 120 120" role="img" aria-label="A little puppy" className={className}>
       <ellipse cx="60" cy="112" rx="30" ry="5" fill="var(--plum)" opacity=".12" />
-      <g className="tail-wag">
+      <g className={sleepy ? '' : 'tail-wag'}>
         <path d="M88 92c10-4 16-14 12-24" stroke="#E9B98F" strokeWidth="9" strokeLinecap="round" fill="none" />
       </g>
       <ellipse cx="60" cy="88" rx="26" ry="22" fill="#F6CFA8" />

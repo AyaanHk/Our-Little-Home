@@ -17,3 +17,18 @@ export function greetingFor(timeZone: string, now: Date = new Date()): string {
   if (hour < 18) return 'Good afternoon'
   return 'Good evening'
 }
+
+/** Whole calendar days from today to the given moment, counted in the given time zone (0 = today). */
+export function daysUntil(target: string | Date, timeZone: string, now: Date = new Date()): number {
+  const t = Date.parse(`${todayIn(timeZone, new Date(target))}T00:00:00Z`)
+  const n = Date.parse(`${todayIn(timeZone, now)}T00:00:00Z`)
+  return Math.round((t - n) / 86_400_000)
+}
+
+/** "today", "tomorrow" or "in 3 days". */
+export function whenPhrase(target: string | Date, timeZone: string, now: Date = new Date()): string {
+  const d = daysUntil(target, timeZone, now)
+  if (d <= 0) return 'today'
+  if (d === 1) return 'tomorrow'
+  return `in ${d} days`
+}

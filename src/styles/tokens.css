@@ -24,6 +24,21 @@
   --primary: #B8456A;
   --on-primary: #ffffff;
   color-scheme: light;
+
+  /* Town scene (Phase 2) */
+  --sky-top: #BFE0FF;
+  --sky-bottom: #FFE9EF;
+  --hill-far: #D3EEDF;
+  --hill-mid: #BFE6D0;
+  --grass: #A9DBC0;
+  --path: #FFE6D3;
+  --wood: #D9A878;
+  --leaf: #BFE8D2;
+  --leaf2: #9FD9BB;
+  --sun: #FFE58A;
+  --cloud: #FFFFFF;
+  --tower: #FFF8F0;
+  --done: #D4F1E4;
 }
 
 /* Night mode: deep plum, slightly desaturated pastels */
@@ -47,4 +62,18 @@
   --primary: #E58DA9;
   --on-primary: #2B2234;
   color-scheme: dark;
+
+  --sky-top: #1B1530;
+  --sky-bottom: #4B3B6B;
+  --hill-far: #3B4A69;
+  --hill-mid: #34415F;
+  --grass: #2E3A57;
+  --path: #54466E;
+  --wood: #8C6B58;
+  --leaf: #4A7A6A;
+  --leaf2: #3F6A5C;
+  --sun: #F2E7B0;
+  --cloud: #6A5A88;
+  --tower: #8B79A8;
+  --done: #2F4A47;
 }
