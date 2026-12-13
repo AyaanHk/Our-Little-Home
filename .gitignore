@@ -1,8 +1,13 @@
-node_modules
-dist
+node_modules/
+dist/
+coverage/
+_test_tools/
 .env
 .env.local
 *.log
+*.zip
+.DS_Store
+Thumbs.db
 .antigravityignore
 README.md
 changes.md

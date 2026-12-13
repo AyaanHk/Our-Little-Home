@@ -4,8 +4,9 @@ import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
-import { SAVE_PROBLEM } from '../../lib/moodApi'
+import { SAVE_PROBLEM } from '../../lib/errors'
 import { supabase } from '../../lib/supabase'
+import { whenLabel } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
 
 interface ComfortItem {
@@ -27,10 +28,6 @@ interface CarePackage {
 interface ComfortData {
   items: ComfortItem[]
   packages: CarePackage[]
-}
-
-function shortDate(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone }).format(new Date(iso))
 }
 
 export function ComfortTab() {
@@ -174,7 +171,7 @@ export function ComfortTab() {
                     {p.item || 'A little care package'}
                   </p>
                   {p.note && <p className="font-hand text-2xl text-ink">“{p.note}”</p>}
-                  <p className="text-xs text-ink-soft">{shortDate(p.created_at, profile.timezone)}</p>
+                  <p className="text-xs text-ink-soft">{whenLabel(p.created_at, profile.timezone)}</p>
                 </div>
                 {!p.seen_at ? (
                   <button type="button" className="btn-primary text-sm" disabled={busy} onClick={() => void markSeen(p.id)}>
@@ -260,7 +257,7 @@ export function ComfortTab() {
         <p className="text-sm text-ink-soft">Things that help when you&apos;re feeling low or tired.</p>
 
         {myItems.length === 0 ? (
-          <EmptyState title="Your comfort list is empty">Add a snack, a song, or a tiny thing that helps.</EmptyState>
+          <EmptyState bare title="Your comfort list is empty">Add a snack, a song, or a tiny thing that helps.</EmptyState>
         ) : (
           <ul className="flex flex-wrap gap-2">
             {myItems.map((it) => (

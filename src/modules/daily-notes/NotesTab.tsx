@@ -1,14 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
+import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
+import { Sheet } from '../../components/Sheet'
 import {
   NO_FILTERS,
+  NOTES_PAGE_SIZE,
   STATUS_LABEL,
   TAG_LABEL,
   activeFilterCount,
   filterNotes,
+  mergePaginatedById,
+  notePreview,
   sortNotes,
   type Note,
   type NoteFilters,
@@ -16,34 +21,83 @@ import {
   type SortKey,
 } from '../../lib/notes'
 import { supabase } from '../../lib/supabase'
+import { whenLabel } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
-import { NoteCard, whenLabel } from './NoteCard'
+import { NoteCard } from './NoteCard'
 import { NoteComposer } from './NoteComposer'
+
+interface NotesPage {
+  items: Note[]
+  hasMore: boolean
+}
+
+const TABLE_COLUMNS: [SortKey, string, string][] = [
+  ['date', 'Date', 'md:w-[5.25rem]'],
+  ['author', 'Who', 'md:w-[5rem]'],
+  ['kind', 'Type', 'md:w-[5.75rem]'],
+  ['tag', 'Tag', 'md:w-[5.75rem]'],
+  ['status', 'Status', 'md:w-[6.75rem]'],
+]
 
 export function NotesTab() {
   const { profile, other } = useAuth()
   const { refresh } = useCornerData()
+  const { show } = useToast()
 
   const [composing, setComposing] = useState(false)
   const [view, setView] = useState<'cards' | 'table'>('cards')
   const [filters, setFilters] = useState<NoteFilters>(NO_FILTERS)
   const [sortKey, setSortKey] = useState<SortKey>('date')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
+  const [olderNotes, setOlderNotes] = useState<Note[]>([])
+  const [hasMoreOlder, setHasMoreOlder] = useState<boolean | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [activeNoteId, setActiveNoteId] = useState<string | null>(null)
+  const [activeImage, setActiveImage] = useState<{ path: string; width: number; height: number } | null>(null)
 
-  const loaded = useLoad<Note[]>(
+  const meId = profile?.id ?? ''
+  const olderIdsRef = useRef<string[]>([])
+  olderIdsRef.current = olderNotes.map((n) => n.id)
+
+  useEffect(() => {
+    setOlderNotes([])
+    setHasMoreOlder(null)
+    setActiveNoteId(null)
+  }, [meId])
+
+  // Background polling only refreshes the latest page so large histories are never re-downloaded every 30s.
+  const loaded = useLoad<NotesPage>(
     async () => {
       const { data, error } = await supabase
         .from('notes')
         .select('*')
         .is('deleted_at', null)
         .order('created_at', { ascending: false })
-        .limit(300)
+        .limit(NOTES_PAGE_SIZE + 1)
       if (error) throw error
-      return (data ?? []) as Note[]
+      const rows = (data ?? []) as Note[]
+      return {
+        items: rows.slice(0, NOTES_PAGE_SIZE),
+        hasMore: rows.length > NOTES_PAGE_SIZE,
+      }
     },
-    `notes|${profile?.id ?? ''}`,
+    `notes|${meId}`,
     30_000,
   )
+
+  const allNotes = mergePaginatedById(loaded.data?.items ?? [], olderNotes)
+  const activeNote = activeNoteId ? (allNotes.find((n) => n.id === activeNoteId) ?? null) : null
+  const activePhotoPath = activeNote?.photo_path ?? null
+  const activeImageDims =
+    activePhotoPath && activeImage?.path === activePhotoPath
+      ? { width: activeImage.width, height: activeImage.height }
+      : null
+
+  useEffect(() => {
+    if (activeNoteId && loaded.data && !activeNote) {
+      setActiveNoteId(null)
+    }
+  }, [activeNoteId, loaded.data, activeNote])
 
   if (!profile) return null
 
@@ -52,14 +106,47 @@ export function NotesTab() {
     ...(other ? { [other.id]: other.display_name } : {}),
   }
 
-  const allNotes = loaded.data ?? []
+  const hasMore = hasMoreOlder ?? loaded.data?.hasMore ?? false
   const filtered = filterNotes(allNotes, filters, profile.id, profile.timezone)
   const shown = sortNotes(filtered, sortKey, sortDir, names)
   const filterCount = activeFilterCount(filters)
 
-  function handleChanged() {
+  function handleChanged(restoredId?: string) {
     void loaded.reload()
     void refresh()
+    const ids = new Set(olderIdsRef.current)
+    if (restoredId) ids.add(restoredId)
+    if (ids.size > 0) {
+      void (async () => {
+        const { data, error } = await supabase.from('notes').select('*').in('id', [...ids]).is('deleted_at', null)
+        if (!error && data) {
+          setOlderNotes(data as Note[])
+        }
+      })()
+    }
+  }
+
+  async function loadMore() {
+    if (loadingMore || allNotes.length === 0) return
+    const oldest = allNotes[allNotes.length - 1]?.created_at
+    if (!oldest) return
+    setLoadingMore(true)
+    const { data, error } = await supabase
+      .from('notes')
+      .select('*')
+      .is('deleted_at', null)
+      .lt('created_at', oldest)
+      .order('created_at', { ascending: false })
+      .limit(NOTES_PAGE_SIZE + 1)
+    setLoadingMore(false)
+    if (error) {
+      show({ message: "We couldn't load older notes just now. Please try again." })
+      return
+    }
+    const rows = (data ?? []) as Note[]
+    const page = rows.slice(0, NOTES_PAGE_SIZE)
+    setOlderNotes((cur) => mergePaginatedById(cur, page))
+    setHasMoreOlder(rows.length > NOTES_PAGE_SIZE)
   }
 
   function toggleSort(key: SortKey) {
@@ -81,6 +168,19 @@ export function NotesTab() {
     return sortDir === 'asc' ? ' ▲' : ' ▼'
   }
 
+  function handleRowClick(e: MouseEvent<HTMLTableRowElement>, id: string) {
+    if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return
+    setActiveNoteId(id)
+  }
+
+  function handleRowKeyDown(e: KeyboardEvent<HTMLTableRowElement>, id: string) {
+    if (e.target !== e.currentTarget && (e.target as HTMLElement).closest('button, a, input, select, textarea')) return
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      setActiveNoteId(id)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -90,7 +190,14 @@ export function NotesTab() {
           aria-expanded={composing}
           onClick={() => setComposing((v) => !v)}
         >
-          {composing ? 'Close composer' : 'Something sweet I noticed, or a tiny wish 🎀'}
+          {composing ? (
+            'Close composer'
+          ) : (
+            <>
+              Something sweet I noticed, or a tiny{' '}
+              <span className="whitespace-nowrap">wish&nbsp;🎀</span>
+            </>
+          )}
         </button>
 
         <div className="flex gap-2" role="group" aria-label="View mode">
@@ -236,7 +343,7 @@ export function NotesTab() {
               ))}
             </div>
           ) : (
-            <div className="card overflow-x-auto">
+            <div className="card overflow-hidden">
               {/* Mobile sort controls: visible below 768px where stacked table hides thead */}
               <div className="mb-3 flex items-end gap-2 md:hidden">
                 <label className="flex flex-1 flex-col gap-1 text-sm font-semibold">
@@ -272,22 +379,19 @@ export function NotesTab() {
                       : '↓ Desc'}
                 </button>
               </div>
-              <table className="stack-table w-full border-collapse text-left text-sm">
+              <table className="stack-table w-full border-collapse text-left text-sm md:table-fixed">
                 <thead>
                   <tr className="border-b-2 border-line">
-                    {(
-                      [
-                        ['date', 'Date'],
-                        ['author', 'Who'],
-                        ['kind', 'Type'],
-                        ['tag', 'Tag'],
-                        ['status', 'Status'],
-                      ] as [SortKey, string][]
-                    ).map(([key, label]) => (
-                      <th key={key} scope="col" aria-sort={sortAttr(key)} className="pb-2 pr-3 font-heading font-semibold">
+                    {TABLE_COLUMNS.map(([key, label, widthClass]) => (
+                      <th
+                        key={key}
+                        scope="col"
+                        aria-sort={sortAttr(key)}
+                        className={`pb-2 pr-3 font-heading font-semibold ${widthClass}`}
+                      >
                         <button
                           type="button"
-                          className="inline-flex min-h-[44px] items-center gap-1 hover:underline"
+                          className="inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap hover:underline"
                           onClick={() => toggleSort(key)}
                         >
                           {label}
@@ -295,13 +399,15 @@ export function NotesTab() {
                         </button>
                       </th>
                     ))}
-                    <th scope="col" className="pb-2 font-heading font-semibold">
+                    <th scope="col" className="pb-2 font-heading font-semibold md:w-auto">
                       Note
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {shown.map((n) => {
+                    const authorLabel = names[n.author_id] ?? 'Someone'
+                    const dateLabel = whenLabel(n.created_at, profile.timezone)
                     const statusText =
                       n.kind === 'wish'
                         ? n.is_draft
@@ -311,24 +417,44 @@ export function NotesTab() {
                             : '–'
                         : '–'
                     return (
-                      <tr key={n.id} className="border-b border-line last:border-b-0">
-                        <td data-label="Date" className="py-3 pr-3 align-top whitespace-nowrap">
-                          {whenLabel(n.created_at, profile.timezone)}
+                      <tr
+                        key={n.id}
+                        tabIndex={0}
+                        role="button"
+                        aria-label={`Open ${n.kind === 'sweet' ? 'sweet note' : 'little wish'} from ${authorLabel}, ${dateLabel}`}
+                        onClick={(e) => handleRowClick(e, n.id)}
+                        onKeyDown={(e) => handleRowKeyDown(e, n.id)}
+                        className="cursor-pointer border-b border-line transition-colors last:border-b-0 hover:bg-card2 focus-visible:bg-card2"
+                      >
+                        <td data-label="Date" className="py-3 pr-3 align-middle whitespace-nowrap">
+                          {dateLabel}
                         </td>
-                        <td data-label="Who" className="py-3 pr-3 align-top whitespace-nowrap">
-                          {names[n.author_id] ?? 'Someone'}
+                        <td data-label="Who" className="truncate py-3 pr-3 align-middle whitespace-nowrap">
+                          {authorLabel}
                         </td>
-                        <td data-label="Type" className="py-3 pr-3 align-top whitespace-nowrap">
+                        <td data-label="Type" className="py-3 pr-3 align-middle whitespace-nowrap">
                           {n.kind === 'sweet' ? '💗 sweet' : '🌱 wish'}
                         </td>
-                        <td data-label="Tag" className="py-3 pr-3 align-top whitespace-nowrap">
+                        <td data-label="Tag" className="py-3 pr-3 align-middle whitespace-nowrap">
                           {n.tag ? TAG_LABEL[n.tag] : '–'}
                         </td>
-                        <td data-label="Status" className="py-3 pr-3 align-top whitespace-nowrap">
+                        <td data-label="Status" className="py-3 pr-3 align-middle whitespace-nowrap">
                           {statusText}
                         </td>
-                        <td data-label="Note" className="py-3 align-top break-words">
-                          {n.body}
+                        <td data-label="Note" className="note-preview-cell py-3 align-middle">
+                          <div className="flex min-w-0 flex-1 items-center gap-2">
+                            <span className="block min-w-0 flex-1 truncate">{notePreview(n.body)}</span>
+                            {n.photo_path && (
+                              <span
+                                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-bg px-2 py-0.5 text-xs font-semibold text-ink-soft"
+                                aria-label="Has photo attachment"
+                                title="Photo attached"
+                              >
+                                <span aria-hidden="true">📎</span>
+                                <span>Photo</span>
+                              </span>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     )
@@ -337,8 +463,41 @@ export function NotesTab() {
               </table>
             </div>
           )}
+
+          {hasMore && (
+            <button
+              type="button"
+              className="btn-soft self-center text-sm"
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+            >
+              {loadingMore ? 'Loading older notes…' : 'Load more'}
+            </button>
+          )}
         </>
       )}
+
+      <Sheet
+        open={Boolean(activeNote)}
+        onClose={() => setActiveNoteId(null)}
+        title={activeNote?.kind === 'wish' ? 'Little wish' : 'Sweet thing'}
+        size={activePhotoPath ? 'media' : 'default'}
+        mediaDimensions={activeImageDims}
+      >
+        {activeNote && (
+          <NoteCard
+            note={activeNote}
+            onChanged={handleChanged}
+            onDeleted={() => setActiveNoteId(null)}
+            imageFit={activePhotoPath ? 'natural' : undefined}
+            onImageLoad={
+              activePhotoPath
+                ? (dims) => setActiveImage({ path: activePhotoPath, width: dims.width, height: dims.height })
+                : undefined
+            }
+          />
+        )}
+      </Sheet>
     </div>
   )
 }

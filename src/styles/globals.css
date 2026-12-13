@@ -170,14 +170,41 @@
     border-radius: 20px;
     background: var(--bg);
     border: 1px solid var(--line);
+    max-width: 100%;
+    overflow: hidden;
   }
   .stack-table td {
     padding: 0.25rem 0;
     border: 0;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
   }
   .stack-table td[data-label]::before {
     content: attr(data-label) ': ';
     font-weight: 700;
     color: var(--ink-soft);
+  }
+  .stack-table td.note-preview-cell {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .stack-table td.note-preview-cell::before {
+    flex-shrink: 0;
+  }
+}
+
+/* Image-aware Sheet sizing (opt-in via Sheet size="media") */
+.sheet-media {
+  width: 100%;
+  max-width: 100%;
+}
+
+@media (min-width: 768px) {
+  .sheet-media {
+    width: var(--sheet-media-width, min(32rem, 90vw));
+    max-width: 90vw;
+    transition: width 0.2s ease-out;
   }
 }

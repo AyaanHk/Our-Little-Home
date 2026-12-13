@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useToast } from '../../app/Toast'
 import { ImageError, compressImage } from '../../lib/image'
-import { SAVE_PROBLEM } from '../../lib/moodApi'
+import { SAVE_PROBLEM } from '../../lib/errors'
 import { TAG_LABEL, type Note, type NoteKind, type WishTag } from '../../lib/notes'
 import { supabase } from '../../lib/supabase'
 

@@ -2,7 +2,7 @@
 
 A tiny private website for two. React + Vite + Tailwind on the front, Supabase for the database, sign-in and storage, GitHub Pages for hosting. Everything here runs on free plans.
 
-> **Build status:** Phase 3 of 8 done (version 0.3.4): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, Daily Notes, and Phase 3 hardening. See "What works today" at the bottom.
+> **Build status:** Phase 3 of 8 done (version 0.3.5): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, Daily Notes, and Phase 3 hardening. See "What works today" at the bottom.
 
 ## Selfies: how they work
 
@@ -143,6 +143,42 @@ Every command should succeed with zero errors (and `npm audit` should report `0 
 - Check that Weekly Review opens a confirmation dialog before submitting.
 - In Notes → Table view on a narrow mobile screen, verify the **Sort by** dropdown and direction button sort the list.
 - Send a care package and verify the Home **Right now** item links straight to **Mood & Weather → Comfort Menu** and the unread badge appears on **Mood & Weather**.
+
+### Step 6: Version sync, clean repo & delivery zip hygiene
+- `package.json`, `package-lock.json`, `src/lib/version.ts`, and `README.md` are all synced to `0.3.5`.
+- **Version 0.3.5 note (Daily Notes table preview & detail modal):** This is a frontend-only update—**no new SQL migration, RLS policy update, or Edge Function redeployment** is required beyond `0004_phase3_hardening.sql`.
+- **No additional SQL migrations** (beyond `0004_phase3_hardening.sql` above) and **no Edge Function redeployments** are required for the `v0.3.4`/`v0.3.5` polish & scaling updates.
+- `.gitattributes` enforces LF line endings across text/code files and `.gitignore` excludes local dependencies, build output, and scratch folders.
+- **Clean delivery zip checklist:** Before zipping this folder to share or back up, exclude:
+  - `node_modules/`
+  - `_test_tools/`
+  - `dist/`
+  - `coverage/`
+  - `.env` and `.env.local`
+  - `.git/`
+  - any `*.zip` files
+
+### Step 7: Manual browser & real-device QA checklist
+Automated unit tests do not cover live Supabase, real phones, or full browser click-throughs. After deploying `v0.3.4`, run through these checks manually:
+
+- **End-to-End Browser Click-Through:**
+  - [ ] Upload a photo to a **draft** wish note, verify the other account cannot view the note or photo, then publish the wish and verify both become visible.
+  - [ ] Delete a note and test the **Undo** toast—including triggering a second status toast right after to confirm Undo is not lost.
+  - [ ] Test wish status buttons (`open` → `talked about` → `resolved`), Gratitude Jar submissions (both thank-you and love notes up to 280 characters), Weekly Review confirmation dialog + final submit, and **Load more** pagination on Notes and Jar.
+- **Night-Mode Visual Check:**
+  - [ ] Switch to **Night** mode and inspect Home plus all 8 Phase 3 tabs on a narrow phone viewport (320px–390px) for contrast, wrapping, and spacing.
+- **Real Device & Safari Check:**
+  - [ ] Test on a real mobile phone (including iOS Safari): verify 44px+ touch targets (including the top-left site name link), smooth scrolling, photo uploads, and airplane-mode / offline behavior (confirming the friendly connection-error screen appears instead of "This corner is private").
+- **Uncovered Areas Audit:**
+  - [ ] Test Login, Settings (including the `reset-other-password` Edge Function), Town Art, and Push Notifications on your live Supabase project.
+  - [ ] Run a quick search across `src/` to confirm no API keys, `service_role` keys, or secrets were accidentally added.
+
+### What is ready for Phase 4
+- Database & storage hardening (`0004_phase3_hardening.sql`) and matching RLS tests (`supabase/tests/rls_test.sql`) are complete.
+- Notes and Gratitude Jar paginate in 50-item pages so background polls only refresh the latest page.
+- Route-level and tab-level code splitting (`React.lazy` + `<Suspense>`) splits Home, Today, Daily Notes, Mood & Weather, and Settings into separate chunks.
+- `src/lib/feed.ts` already de-duplicates overlapping `events_feed` feeling events against `recentFeelings` for Phase 4, and preserves all Phase 4 selfie helpers (`selfieExpiry.ts`, `saveToPhone.ts`, `image.ts`).
+- Planned Phase 5 Reach Out feeling types (`'miss-you'`, `'kiss'`, `'call-me'`) are documented in `src/lib/feed.ts`, `src/components/RightNow.tsx`, and `0004_phase3_hardening.sql` for activation when Phase 5 launches.
 
 ## What works today (Phase 3)
 - Sign-in, private two-person access, "this corner is private" screen for anyone else

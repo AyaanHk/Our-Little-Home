@@ -5,7 +5,8 @@ import { useToast } from '../../app/Toast'
 import { MoodOrb } from '../../components/MoodOrb'
 import { MOODS, SHAPE_CHOICES, moodFor } from '../../lib/moods'
 import { orbShape, type OrbShape } from '../../lib/orb'
-import { SAVE_PROBLEM, saveMood } from '../../lib/moodApi'
+import { SAVE_PROBLEM } from '../../lib/errors'
+import { saveMood } from '../../lib/moodApi'
 
 export function OrbTab() {
   const { profile, other } = useAuth()

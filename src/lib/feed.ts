@@ -9,6 +9,13 @@ export interface FeedItem {
   to?: string
 }
 
+/**
+ * Known feeling types for the "Right now" feed.
+ *
+ * Phase 5 (Reach Out) prep: before launching Reach Out, add `'miss-you'`, `'kiss'`, and `'call-me'`
+ * here, wire any custom links/rendering in `RightNow.tsx`, and extend the `feelings_type_valid`
+ * CHECK constraint on `public.feelings` in the Phase 5 SQL migration.
+ */
 const FEELINGS: Record<string, { emoji: string; label: string }> = {
   hug: { emoji: '🤗', label: 'a hug' },
   'thinking-of-you': { emoji: '💭', label: 'a "thinking of you"' },
@@ -16,15 +23,36 @@ const FEELINGS: Record<string, { emoji: string; label: string }> = {
   'proud-of-you': { emoji: '🌟', label: 'a "proud of you"' },
 }
 
+const DEDUPE_WINDOW_MS = 60_000
+
 /** "Right now": recent happenings plus what is arriving soon. Unknown event types are quietly skipped. */
 export function buildFeed(d: CornerData | null, names: Record<string, string>, meId: string, timeZone: string, now: Date = new Date()): FeedItem[] {
   if (!d) return []
   const items: FeedItem[] = []
 
+  // Phase 4 prep: track received feelings so overlapping `events_feed` rows for the same sender + type
+  // within a 60-second window do not appear twice once Phase 4 starts emitting feeling events.
+  const recentFeelingStamps = d.recentFeelings.map((f) => ({
+    fromId: f.from_id,
+    type: f.type,
+    ms: Date.parse(f.created_at),
+  }))
+
   for (const e of d.events) {
     if (e.type !== 'feeling' || !e.actor_id) continue
-    const kind = FEELINGS[String(e.payload?.type)]
+    const feelingType = String(e.payload?.type ?? '')
+    const kind = FEELINGS[feelingType]
     if (!kind) continue
+    const eventMs = Date.parse(e.created_at)
+    const overlapsRecent = recentFeelingStamps.some(
+      (rf) =>
+        rf.fromId === e.actor_id &&
+        rf.type === feelingType &&
+        Number.isFinite(eventMs) &&
+        Number.isFinite(rf.ms) &&
+        Math.abs(eventMs - rf.ms) <= DEDUPE_WINDOW_MS,
+    )
+    if (overlapsRecent) continue
     const who = e.actor_id === meId ? 'You' : (names[e.actor_id] ?? 'Someone')
     items.push({ key: `event-${e.id}`, emoji: kind.emoji, text: e.actor_id === meId ? `${who} sent ${kind.label}` : `${who} sent you ${kind.label}` })
   }

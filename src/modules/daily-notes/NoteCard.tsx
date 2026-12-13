@@ -2,22 +2,22 @@ import { useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useToast } from '../../app/Toast'
 import { Avatar } from '../../components/Avatar'
-import { SignedImage } from '../../components/SignedImage'
-import { SAVE_PROBLEM } from '../../lib/moodApi'
+import { SignedImage, type ImageDimensions } from '../../components/SignedImage'
+import { SAVE_PROBLEM } from '../../lib/errors'
 import { STATUS_LABEL, STATUS_ORDER, TAG_LABEL, type Note, type WishStatus } from '../../lib/notes'
 import { supabase } from '../../lib/supabase'
+import { whenLabel } from '../../lib/time'
 import { NoteComposer } from './NoteComposer'
-
-export function whenLabel(iso: string, tz: string): string {
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: tz }).format(new Date(iso))
-}
 
 interface NoteCardProps {
   note: Note
-  onChanged: () => void
+  onChanged: (restoredId?: string) => void
+  onDeleted?: () => void
+  imageFit?: 'cover' | 'natural'
+  onImageLoad?: (dims: ImageDimensions) => void
 }
 
-export function NoteCard({ note, onChanged }: NoteCardProps) {
+export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: NoteCardProps) {
   const { profile, other } = useAuth()
   const { show } = useToast()
   const [editing, setEditing] = useState(false)
@@ -76,6 +76,7 @@ export function NoteCard({ note, onChanged }: NoteCardProps) {
       show({ message: SAVE_PROBLEM })
       return
     }
+    onDeleted?.()
     onChanged()
     show({
       message: 'Note deleted',
@@ -85,14 +86,14 @@ export function NoteCard({ note, onChanged }: NoteCardProps) {
         void (async () => {
           const { error: undoErr } = await supabase.from('notes').update({ deleted_at: null }).eq('id', note.id)
           if (undoErr) show({ message: SAVE_PROBLEM })
-          else onChanged()
+          else onChanged(note.id)
         })()
       },
     })
   }
 
   return (
-    <article className="card flex flex-col gap-3">
+    <article className="card flex min-w-0 flex-col gap-3">
       <header className="flex flex-wrap items-center gap-2">
         <Avatar name={mine ? profile.display_name : authorName} role={authorRole} size={32} />
         <div className="flex flex-col">
@@ -126,9 +127,16 @@ export function NoteCard({ note, onChanged }: NoteCardProps) {
         </div>
       </header>
 
-      <p className="whitespace-pre-wrap break-words text-ink">{note.body}</p>
+      <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-ink">{note.body}</p>
 
-      {note.photo_path && <SignedImage path={note.photo_path} alt={`Photo added by ${authorName}`} />}
+      {note.photo_path && (
+        <SignedImage
+          path={note.photo_path}
+          alt={`Photo added by ${authorName}`}
+          fit={imageFit}
+          onImageLoad={onImageLoad}
+        />
+      )}
 
       {note.kind === 'wish' && !note.is_draft && (
         <div className="flex flex-wrap gap-2 pt-1" role="group" aria-label="Wish status">

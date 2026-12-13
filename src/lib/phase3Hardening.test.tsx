@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { classifyAuthLoad, isNotMemberError } from './authStatus'
+import { buildFeed } from './feed'
+import { mergePaginatedById } from './notes'
 import { useLoad } from './useLoad'
+import { APP_VERSION } from './version'
 import { ToastProvider, useToast } from '../app/Toast'
 
 // Let React know we are in an act() test environment.
@@ -259,5 +263,86 @@ describe('ToastProvider actionable toast protection', () => {
     expect(undoA).toHaveBeenCalledTimes(1)
     expect(container.textContent).not.toContain('Note A deleted')
     expect(container.textContent).toContain('Note B deleted')
+  })
+})
+
+describe('version sync, pagination merge, and feed deduplication', () => {
+  it('keeps APP_VERSION and package.json version in sync', () => {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
+    expect(APP_VERSION).toBe(pkg.version)
+  })
+
+  it('merges latest and older pages without duplicates (latest wins, newest first)', () => {
+    const latest = [
+      { id: 'n3', created_at: '2026-12-10T12:00:00Z', body: 'newest' },
+      { id: 'n2', created_at: '2026-12-09T12:00:00Z', body: 'updated' },
+    ]
+    const older = [
+      { id: 'n2', created_at: '2026-12-09T12:00:00Z', body: 'stale' },
+      { id: 'n1', created_at: '2026-12-08T12:00:00Z', body: 'oldest' },
+    ]
+    expect(mergePaginatedById(latest, older)).toEqual([
+      { id: 'n3', created_at: '2026-12-10T12:00:00Z', body: 'newest' },
+      { id: 'n2', created_at: '2026-12-09T12:00:00Z', body: 'updated' },
+      { id: 'n1', created_at: '2026-12-08T12:00:00Z', body: 'oldest' },
+    ])
+  })
+
+  it('deduplicates overlapping feeling events against recentFeelings within 60 seconds', () => {
+    const now = new Date('2026-12-10T10:01:00Z')
+    const feed = buildFeed(
+      {
+        day: '2026-12-10',
+        moods: [],
+        selfies: [],
+        hasQuestionToday: false,
+        todayQuestionId: null,
+        answers: [],
+        pet: null,
+        surprise: null,
+        carePackagesUnseen: 0,
+        feelingsUnseen: 1,
+        recentFeelings: [
+          {
+            id: 'f1',
+            from_id: 'other',
+            type: 'hug',
+            item: null,
+            note: null,
+            created_at: '2026-12-10T10:00:05Z',
+            seen_at: null,
+          },
+        ],
+        lettersWaiting: 0,
+        capsulesWaiting: 0,
+        recentNotes: 0,
+        events: [
+          {
+            id: 'e1',
+            type: 'feeling',
+            actor_id: 'other',
+            payload: { type: 'hug' },
+            created_at: '2026-12-10T10:00:00Z',
+          },
+          {
+            id: 'e2',
+            type: 'feeling',
+            actor_id: 'other',
+            payload: { type: 'good-luck' },
+            created_at: '2026-12-10T10:00:10Z',
+          },
+        ],
+        upcomingLetters: [],
+        upcomingCapsules: [],
+      },
+      { me: 'Sunny', other: 'Moonie' },
+      'me',
+      'UTC',
+      now,
+    )
+    expect(feed.map((i) => i.text)).toEqual([
+      'Moonie sent you good luck',
+      'Moonie sent you a hug',
+    ])
   })
 })

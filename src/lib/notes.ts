@@ -149,6 +149,22 @@ export function jarItems(
   return [...fromNotes, ...fromThanks].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
 }
 
+export const NOTES_PAGE_SIZE = 50
+export const JAR_PAGE_SIZE = 50
+
+/** Collapses line breaks and repeated whitespace for a clean single-line table preview. */
+export function notePreview(body: string): string {
+  return body.replace(/\s+/g, ' ').trim()
+}
+
+/** Merges a freshly polled latest page with older paginated rows, deduplicating by id (latest wins) newest-first. */
+export function mergePaginatedById<T extends { id: string; created_at: string }>(latest: T[], older: T[]): T[] {
+  const byId = new Map<string, T>()
+  for (const item of older) byId.set(item.id, item)
+  for (const item of latest) byId.set(item.id, item)
+  return [...byId.values()].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+}
+
 export function jarLevel(count: number): number {
   return Math.min(1, Math.max(0, count) / 50)
 }

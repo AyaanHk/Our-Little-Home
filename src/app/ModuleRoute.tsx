@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { findModule } from './modules'
 import { PillTabs } from '../components/PillTabs'
@@ -10,6 +11,9 @@ export function ModuleRoute() {
   if (!tabId) return <Navigate to={`${module.path}/${module.tabs[0].id}`} replace />
   const tab = module.tabs.find((t) => t.id === tabId)
   if (!tab) return <Navigate to={module.path} replace />
+
+  const TabComponent = tab.component
+  const content = TabComponent ? <TabComponent /> : tab.element
 
   return (
     <div className="flex flex-col gap-4">
@@ -24,7 +28,11 @@ export function ModuleRoute() {
         </div>
       </div>
       <PillTabs module={module} active={tab.id} />
-      {tab.element ?? (
+      {content ? (
+        <Suspense fallback={<div aria-hidden="true" className="h-56 animate-pulse rounded-card bg-card" />}>
+          {content}
+        </Suspense>
+      ) : (
         <EmptyState title="Still being put together">
           Our puppy is arranging this room. It will be ready in a later step of the build.
         </EmptyState>

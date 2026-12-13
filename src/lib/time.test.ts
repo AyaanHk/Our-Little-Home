@@ -1,4 +1,4 @@
-import { daysOfUs, greetingFor, todayIn } from './time'
+import { daysOfUs, formatShortDate, greetingFor, todayIn, weekLabel, whenLabel } from './time'
 
 describe('time helpers', () => {
   it('uses the start day as day 1', () => {
@@ -20,5 +20,12 @@ describe('time helpers', () => {
     expect(greetingFor('UTC', new Date('2026-12-10T14:00:00Z'))).toBe('Good afternoon')
     expect(greetingFor('UTC', new Date('2026-12-10T20:00:00Z'))).toBe('Good evening')
     expect(greetingFor('UTC', new Date('2026-12-10T02:00:00Z'))).toBe('Good night')
+  })
+  it('formats calendar dates, timestamps, and week labels consistently', () => {
+    expect(formatShortDate('2026-12-07')).toBe('7 Dec')
+    expect(whenLabel('2026-12-10T20:00:00Z', 'UTC')).toBe('10 Dec')
+    expect(whenLabel('2026-12-10T20:00:00Z', 'Asia/Karachi')).toBe('11 Dec')
+    expect(weekLabel('2026-12-07')).toBe('7 Dec to 13 Dec')
+    expect(weekLabel('2026-11-30')).toBe('30 Nov to 6 Dec')
   })
 })

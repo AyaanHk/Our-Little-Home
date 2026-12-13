@@ -3,6 +3,8 @@ import { useAuth } from '../app/AuthProvider'
 import { useCornerData } from '../app/CornerData'
 import { buildFeed } from '../lib/feed'
 
+// Phase 5 (Reach Out) prep: when `'miss-you'`, `'kiss'`, and `'call-me'` feelings launch in Reach Out,
+// feed items with `item.to` will automatically render as tappable links here.
 export function RightNow() {
   const { profile, other } = useAuth()
   const { data } = useCornerData()

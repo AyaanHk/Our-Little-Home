@@ -1,6 +1,6 @@
 const DAY_MS = 86_400_000
 
-/** Monday (YYYY-MM-DD) of the week containing `day`. */
+/** Public calendar utility: computes the Monday (YYYY-MM-DD) of the week containing `day`. */
 export function weekStartFor(day: string): string {
   const ms = Date.parse(`${day}T00:00:00Z`)
   const offset = (new Date(ms).getUTCDay() + 6) % 7 // Mon = 0 .. Sun = 6
@@ -26,11 +26,4 @@ export function reviewWeek(today: string): ReviewWindow {
   }
 }
 
-const fmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
-
-/** Friendly label for a week starting on `weekStart`, e.g. "7 Dec to 13 Dec". */
-export function weekLabel(weekStart: string): string {
-  const startMs = Date.parse(`${weekStart}T00:00:00Z`)
-  const endMs = startMs + 6 * DAY_MS
-  return `${fmt.format(new Date(startMs))} to ${fmt.format(new Date(endMs))}`
-}
+export { weekLabel } from './time'

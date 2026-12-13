@@ -3,9 +3,9 @@ import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { LoadError } from '../../components/LoadError'
-import { SAVE_PROBLEM } from '../../lib/moodApi'
+import { SAVE_PROBLEM } from '../../lib/errors'
 import { supabase } from '../../lib/supabase'
-import { todayIn } from '../../lib/time'
+import { formatShortDate, todayIn } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
 
 interface TodaysQuestion {
@@ -40,11 +40,6 @@ const CATEGORY_LABEL: Record<string, string> = {
   fun: 'just for fun',
   deep: 'a deeper one',
   ours: 'one of ours',
-}
-
-function formatDay(day: string): string {
-  const ms = Date.parse(`${day}T00:00:00Z`)
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(ms))
 }
 
 function extractQuestionText(embed: unknown): string {
@@ -257,7 +252,7 @@ export function QuestionTab() {
                 <ul className="flex flex-col gap-3">
                   {visibleArchive.map((entry) => (
                     <li key={`${entry.date}-${entry.question_id}`} className="flex flex-col gap-2 rounded-2xl bg-bg p-4">
-                      <p className="text-xs font-semibold text-ink-soft">{formatDay(entry.date)}</p>
+                      <p className="text-xs font-semibold text-ink-soft">{formatShortDate(entry.date)}</p>
                       <p className="font-heading text-base font-semibold text-ink">{entry.question_text}</p>
                       <p className="text-sm text-ink">
                         <span className="font-semibold">You: </span>

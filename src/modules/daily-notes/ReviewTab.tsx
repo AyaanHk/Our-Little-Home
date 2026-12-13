@@ -4,10 +4,10 @@ import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
-import { SAVE_PROBLEM } from '../../lib/moodApi'
-import { reviewWeek, weekLabel } from '../../lib/review'
+import { SAVE_PROBLEM } from '../../lib/errors'
+import { reviewWeek } from '../../lib/review'
 import { supabase } from '../../lib/supabase'
-import { todayIn } from '../../lib/time'
+import { todayIn, weekLabel } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
 
 interface ReviewRow {

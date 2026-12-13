@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useAuth } from '../app/AuthProvider'
+import { SAVE_PROBLEM } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import { Sheet } from './Sheet'
 
@@ -17,7 +18,7 @@ export function NamePrompt() {
     setBusy(true)
     setError(null)
     const { error: err } = await supabase.from('profiles').update({ display_name: name.trim() || profile.display_name, names_chosen: true }).eq('id', profile.id)
-    if (err) setError("We couldn't save that just now. Please try again.")
+    if (err) setError(SAVE_PROBLEM)
     else await refresh()
     setBusy(false)
   }

@@ -1,14 +1,19 @@
+import { Suspense, lazy } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { useAuth } from './AuthProvider'
 import { Layout } from './Layout'
-import { HomePage } from './HomePage'
-import { TodayPage } from './TodayPage'
-import { ModuleRoute, NotFound } from './ModuleRoute'
 import { Login } from '../components/Login'
 import { NoAccess } from '../components/NoAccess'
 import { ConnectionError } from '../components/ConnectionError'
 import { SetupNeeded } from '../components/SetupNeeded'
 import { Pup } from '../components/Pup'
+
+const HomePage = lazy(() => import('./HomePage').then((m) => ({ default: m.HomePage })))
+const TodayPage = lazy(() => import('./TodayPage').then((m) => ({ default: m.TodayPage })))
+const ModuleRoute = lazy(() => import('./ModuleRoute').then((m) => ({ default: m.ModuleRoute })))
+const NotFound = lazy(() => import('./ModuleRoute').then((m) => ({ default: m.NotFound })))
+
+const ROUTE_FALLBACK = <div aria-hidden="true" className="h-64 animate-pulse rounded-card bg-card" />
 
 export function App() {
   const { status } = useAuth()
@@ -26,14 +31,16 @@ export function App() {
 
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL}>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route index element={<HomePage />} />
-          <Route path="today" element={<TodayPage />} />
-          <Route path=":moduleId/:tabId?" element={<ModuleRoute />} />
-          <Route path="*" element={<NotFound />} />
-        </Route>
-      </Routes>
+      <Suspense fallback={ROUTE_FALLBACK}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<HomePage />} />
+            <Route path="today" element={<TodayPage />} />
+            <Route path=":moduleId/:tabId?" element={<ModuleRoute />} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   )
 }

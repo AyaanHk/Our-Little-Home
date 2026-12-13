@@ -1,12 +1,14 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
-import { SAVE_PROBLEM } from '../../lib/moodApi'
+import { SAVE_PROBLEM } from '../../lib/errors'
 import {
+  JAR_PAGE_SIZE,
   jarItems,
   jarLevel,
+  mergePaginatedById,
   pickMemory,
   type GratitudeKind,
   type GratitudeRow,
@@ -15,8 +17,8 @@ import {
 } from '../../lib/notes'
 import { rand } from '../../lib/rand'
 import { supabase } from '../../lib/supabase'
+import { whenLabel } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
-import { whenLabel } from './NoteCard'
 
 const JAR_COLORS = ['#FFF1B8', '#FFD6E0', '#FFD9C0', '#D4F1E4', '#CFE8FF', '#E4D9FF']
 
@@ -31,7 +33,7 @@ const FORM_COPY: Record<
   { heading: string; label: string; placeholder: string; button: string; toast: string }
 > = {
   gratitude: {
-    heading: 'Tuck in a tiny thanku',
+    heading: 'Tuck in a tiny thank-you',
     label: 'Thank you for/cuz…',
     placeholder: 'Listening to me ramble today…',
     button: 'Drop into the jar ✨',
@@ -44,6 +46,12 @@ const FORM_COPY: Record<
     button: 'Drop into the jar 💗',
     toast: 'Dropped into the jar 💗',
   },
+}
+
+interface JarPage {
+  items: JarItem[]
+  totalCount: number
+  hasMore: boolean
 }
 
 function hashId(s: string): number {
@@ -99,23 +107,54 @@ function JarEntryForm({ kind, onAdded }: { kind: GratitudeKind; onAdded: () => P
 
 export function JarTab() {
   const { profile, other } = useAuth()
+  const { show } = useToast()
   const [picked, setPicked] = useState<JarItem | null>(null)
+  const [olderItems, setOlderItems] = useState<JarItem[]>([])
+  const [hasMoreOlder, setHasMoreOlder] = useState<boolean | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
 
-  const loaded = useLoad<JarItem[]>(
+  const meId = profile?.id ?? ''
+
+  useEffect(() => {
+    setOlderItems([])
+    setHasMoreOlder(null)
+  }, [meId])
+
+  // Background polling only refreshes the latest page while exact counts keep the jar level accurate.
+  const loaded = useLoad<JarPage>(
     async () => {
       const [notesRes, thanksRes] = await Promise.all([
         supabase
           .from('notes')
-          .select('id, created_at, author_id, body, kind, deleted_at')
+          .select('id, created_at, author_id, body, kind, deleted_at', { count: 'exact' })
           .eq('kind', 'sweet')
-          .is('deleted_at', null),
-        supabase.from('gratitude_items').select('id, created_at, author_id, body, kind, source_note_id'),
+          .is('deleted_at', null)
+          .order('created_at', { ascending: false })
+          .limit(JAR_PAGE_SIZE + 1),
+        supabase
+          .from('gratitude_items')
+          .select('id, created_at, author_id, body, kind, source_note_id', { count: 'exact' })
+          .is('source_note_id', null)
+          .order('created_at', { ascending: false })
+          .limit(JAR_PAGE_SIZE + 1),
       ])
       if (notesRes.error) throw notesRes.error
       if (thanksRes.error) throw thanksRes.error
-      return jarItems((notesRes.data ?? []) as Note[], (thanksRes.data ?? []) as GratitudeRow[])
+
+      const notesRaw = (notesRes.data ?? []) as Note[]
+      const thanksRaw = (thanksRes.data ?? []) as GratitudeRow[]
+      const notesPage = notesRaw.slice(0, JAR_PAGE_SIZE)
+      const thanksPage = thanksRaw.slice(0, JAR_PAGE_SIZE)
+      const combined = jarItems(notesPage, thanksPage)
+      const totalCount = (notesRes.count ?? notesPage.length) + (thanksRes.count ?? thanksPage.length)
+
+      return {
+        items: combined,
+        totalCount,
+        hasMore: notesRaw.length > JAR_PAGE_SIZE || thanksRaw.length > JAR_PAGE_SIZE,
+      }
     },
-    `jar|${profile?.id ?? ''}`,
+    `jar|${meId}`,
     30_000,
   )
 
@@ -125,8 +164,10 @@ export function JarTab() {
     return <div aria-hidden="true" className="h-72 animate-pulse rounded-card bg-card" />
   }
 
-  const items = loaded.data ?? []
-  const level = jarLevel(items.length)
+  const items = mergePaginatedById(loaded.data?.items ?? [], olderItems)
+  const totalCount = Math.max(loaded.data?.totalCount ?? 0, items.length)
+  const hasMore = hasMoreOlder ?? (Boolean(loaded.data?.hasMore) || items.length < totalCount)
+  const level = jarLevel(totalCount)
   const visible = items.slice(0, 60)
 
   function pullMemory() {
@@ -134,8 +175,42 @@ export function JarTab() {
     setPicked(next)
   }
 
+  async function loadMore() {
+    if (loadingMore || items.length === 0) return
+    const oldest = items[items.length - 1]?.created_at
+    if (!oldest) return
+    setLoadingMore(true)
+    const [notesRes, thanksRes] = await Promise.all([
+      supabase
+        .from('notes')
+        .select('id, created_at, author_id, body, kind, deleted_at')
+        .eq('kind', 'sweet')
+        .is('deleted_at', null)
+        .lt('created_at', oldest)
+        .order('created_at', { ascending: false })
+        .limit(JAR_PAGE_SIZE + 1),
+      supabase
+        .from('gratitude_items')
+        .select('id, created_at, author_id, body, kind, source_note_id')
+        .is('source_note_id', null)
+        .lt('created_at', oldest)
+        .order('created_at', { ascending: false })
+        .limit(JAR_PAGE_SIZE + 1),
+    ])
+    setLoadingMore(false)
+    if (notesRes.error || thanksRes.error) {
+      show({ message: "We couldn't load older treasures just now. Please try again." })
+      return
+    }
+    const notesRaw = (notesRes.data ?? []) as Note[]
+    const thanksRaw = (thanksRes.data ?? []) as GratitudeRow[]
+    const nextBatch = jarItems(notesRaw.slice(0, JAR_PAGE_SIZE), thanksRaw.slice(0, JAR_PAGE_SIZE))
+    setOlderItems((cur) => mergePaginatedById(cur, nextBatch))
+    setHasMoreOlder(notesRaw.length > JAR_PAGE_SIZE || thanksRaw.length > JAR_PAGE_SIZE)
+  }
+
   // Interior fill bounds in viewBox 0 0 220 260: interior y runs 72..236 (height 164)
-  const fillH = Math.max(items.length > 0 ? 34 : 0, Math.round(level * 158))
+  const fillH = Math.max(totalCount > 0 ? 34 : 0, Math.round(level * 158))
   const fillTop = 236 - fillH
 
   return (
@@ -219,12 +294,24 @@ export function JarTab() {
         </button>
 
         <p className="text-sm font-semibold text-ink-soft">
-          {items.length} little {items.length === 1 ? 'treasure' : 'treasures'} so far
+          {totalCount} little {totalCount === 1 ? 'treasure' : 'treasures'} so far
         </p>
 
-        <button type="button" className="btn-primary" disabled={items.length === 0} onClick={pullMemory}>
-          Pull out a memory ✨
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <button type="button" className="btn-primary" disabled={items.length === 0} onClick={pullMemory}>
+            Pull out a memory ✨
+          </button>
+          {hasMore && (
+            <button
+              type="button"
+              className="btn-soft text-sm"
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+            >
+              {loadingMore ? 'Loading…' : `Load more (${items.length} of ${totalCount})`}
+            </button>
+          )}
+        </div>
 
         <div aria-live="polite" className="w-full max-w-md">
           {picked && (
@@ -247,8 +334,8 @@ export function JarTab() {
         </div>
       </section>
 
-      {items.length === 0 && (
-        <EmptyState title="The jar is waiting">Drop a little thanku or a sweet love note in the jar💮</EmptyState>
+      {totalCount === 0 && (
+        <EmptyState title="The jar is waiting">Drop a little thank-you or a sweet love note in the jar 💮</EmptyState>
       )}
 
       <JarEntryForm kind="gratitude" onAdded={loaded.reload} />

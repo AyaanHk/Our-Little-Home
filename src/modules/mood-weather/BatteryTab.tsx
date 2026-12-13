@@ -5,7 +5,8 @@ import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { BatteryMeter } from '../../components/BatteryMeter'
 import { BATTERY_DEFAULT, BATTERY_STEP, batteryInfo } from '../../lib/moods'
-import { SAVE_PROBLEM, saveMood } from '../../lib/moodApi'
+import { SAVE_PROBLEM } from '../../lib/errors'
+import { saveMood } from '../../lib/moodApi'
 
 export function BatteryTab() {
   const { profile, other } = useAuth()

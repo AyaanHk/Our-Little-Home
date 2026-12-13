@@ -1,7 +1,5 @@
 import { supabase } from './supabase'
 
-export const SAVE_PROBLEM = "We couldn't save that just now. Please try again."
-
 export interface MoodPatch {
   orb_color?: string | null
   orb_shape?: string | null

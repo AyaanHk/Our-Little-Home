@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react'
+import type { ComponentType, LazyExoticComponent, ReactNode } from 'react'
 
 export interface TabDef {
   id: string
   label: string
-  /** Real content for this tab. Tabs without one show a gentle "still being built" screen. */
+  /** Lazy-loaded or direct component for this tab. Tabs without one show a gentle "still being built" screen. */
+  component?: LazyExoticComponent<ComponentType> | ComponentType
   element?: ReactNode
 }
 
