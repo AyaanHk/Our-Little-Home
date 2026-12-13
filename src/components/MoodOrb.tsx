@@ -112,16 +112,19 @@ export function MoodOrb({ color, shape, size = 32, label }: MoodOrbProps) {
   const resolvedShape = fill ? orbShape(shape) : 'round'
   const def = fill ? moodFor(color) : null
 
+  const decorative = !label
+
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 40 40"
-      role="img"
-      aria-label={label}
+      role={decorative ? undefined : 'img'}
+      aria-label={decorative ? undefined : label}
+      aria-hidden={decorative ? true : undefined}
       style={{ filter: fill ? `drop-shadow(0 0 5px ${fill})` : undefined }}
     >
-      <title>{label}</title>
+      {!decorative && <title>{label}</title>}
       <g
         fill={fill ?? 'var(--card2)'}
         stroke={fill ?? 'var(--line)'}

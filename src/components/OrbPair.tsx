@@ -1,5 +1,6 @@
 import { useAuth } from '../app/AuthProvider'
 import { useCornerData } from '../app/CornerData'
+import { orbAriaLabel } from '../lib/moods'
 import { MoodOrb } from './MoodOrb'
 
 /** Both people's mood orbs for today, side by side. */
@@ -18,7 +19,7 @@ export function OrbPair({ size = 30 }: { size?: number }) {
             size={size}
             color={mood?.orb_color}
             shape={mood?.orb_shape}
-            label={mood ? `${p.display_name}'s mood today` : `${p.display_name} hasn't shared a mood yet today`}
+            label={orbAriaLabel(p.display_name, mood?.orb_color)}
           />
         )
       })}

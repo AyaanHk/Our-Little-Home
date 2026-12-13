@@ -215,89 +215,129 @@ export function NotesTab() {
         )}
       </details>
 
-      {loaded.failed ? (
+      {loaded.failed && !loaded.data ? (
         <LoadError onRetry={() => void loaded.reload()} />
       ) : loaded.loading && !loaded.data ? (
         <div className="flex flex-col gap-3" aria-hidden="true">
           <div className="h-32 animate-pulse rounded-card bg-card" />
           <div className="h-32 animate-pulse rounded-card bg-card" />
         </div>
-      ) : allNotes.length === 0 ? (
-        <EmptyState title="No notes yet">Share something sweet you noticed or a gentle little wish.</EmptyState>
-      ) : shown.length === 0 ? (
-        <EmptyState title="No notes match those filters">Try loosening or clearing your filters.</EmptyState>
-      ) : view === 'cards' ? (
-        <div className="flex flex-col gap-4">
-          {shown.map((n) => (
-            <NoteCard key={n.id} note={n} onChanged={handleChanged} />
-          ))}
-        </div>
       ) : (
-        <div className="card overflow-x-auto">
-          <table className="stack-table w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b-2 border-line">
-                {(
-                  [
-                    ['date', 'Date'],
-                    ['author', 'Who'],
-                    ['kind', 'Type'],
-                    ['tag', 'Tag'],
-                    ['status', 'Status'],
-                  ] as [SortKey, string][]
-                ).map(([key, label]) => (
-                  <th key={key} scope="col" aria-sort={sortAttr(key)} className="pb-2 pr-3 font-heading font-semibold">
-                    <button
-                      type="button"
-                      className="inline-flex min-h-[44px] items-center gap-1 hover:underline"
-                      onClick={() => toggleSort(key)}
-                    >
-                      {label}
-                      {sortArrow(key)}
-                    </button>
-                  </th>
-                ))}
-                <th scope="col" className="pb-2 font-heading font-semibold">
-                  Note
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((n) => {
-                const statusText =
-                  n.kind === 'wish'
-                    ? n.is_draft
-                      ? '(draft)'
-                      : n.status
-                        ? STATUS_LABEL[n.status]
-                        : '–'
-                    : '–'
-                return (
-                  <tr key={n.id} className="border-b border-line last:border-b-0">
-                    <td data-label="Date" className="py-3 pr-3 align-top whitespace-nowrap">
-                      {whenLabel(n.created_at, profile.timezone)}
-                    </td>
-                    <td data-label="Who" className="py-3 pr-3 align-top whitespace-nowrap">
-                      {names[n.author_id] ?? 'Someone'}
-                    </td>
-                    <td data-label="Type" className="py-3 pr-3 align-top whitespace-nowrap">
-                      {n.kind === 'sweet' ? '💗 sweet' : '🌱 wish'}
-                    </td>
-                    <td data-label="Tag" className="py-3 pr-3 align-top whitespace-nowrap">
-                      {n.tag ? TAG_LABEL[n.tag] : '–'}
-                    </td>
-                    <td data-label="Status" className="py-3 pr-3 align-top whitespace-nowrap">
-                      {statusText}
-                    </td>
-                    <td data-label="Note" className="py-3 align-top break-words">
-                      {n.body}
-                    </td>
+        <>
+          {loaded.failed && <LoadError compact onRetry={() => void loaded.reload()} />}
+          {allNotes.length === 0 ? (
+            <EmptyState title="No notes yet">Share something sweet you noticed or a gentle little wish.</EmptyState>
+          ) : shown.length === 0 ? (
+            <EmptyState title="No notes match those filters">Try loosening or clearing your filters.</EmptyState>
+          ) : view === 'cards' ? (
+            <div className="flex flex-col gap-4">
+              {shown.map((n) => (
+                <NoteCard key={n.id} note={n} onChanged={handleChanged} />
+              ))}
+            </div>
+          ) : (
+            <div className="card overflow-x-auto">
+              {/* Mobile sort controls: visible below 768px where stacked table hides thead */}
+              <div className="mb-3 flex items-end gap-2 md:hidden">
+                <label className="flex flex-1 flex-col gap-1 text-sm font-semibold">
+                  Sort by
+                  <select
+                    className="field"
+                    value={sortKey}
+                    onChange={(e) => {
+                      const nextKey = e.target.value as SortKey
+                      setSortKey(nextKey)
+                      setSortDir(nextKey === 'date' ? 'desc' : 'asc')
+                    }}
+                  >
+                    <option value="date">Date</option>
+                    <option value="author">Who</option>
+                    <option value="kind">Type</option>
+                    <option value="tag">Tag</option>
+                    <option value="status">Status</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="btn-soft min-h-[48px] shrink-0 text-sm"
+                  aria-label={`Sort direction: ${sortDir === 'asc' ? 'ascending' : 'descending'}. Tap to flip.`}
+                  onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                >
+                  {sortKey === 'date'
+                    ? sortDir === 'desc'
+                      ? '↓ Newest'
+                      : '↑ Oldest'
+                    : sortDir === 'asc'
+                      ? '↑ Asc'
+                      : '↓ Desc'}
+                </button>
+              </div>
+              <table className="stack-table w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b-2 border-line">
+                    {(
+                      [
+                        ['date', 'Date'],
+                        ['author', 'Who'],
+                        ['kind', 'Type'],
+                        ['tag', 'Tag'],
+                        ['status', 'Status'],
+                      ] as [SortKey, string][]
+                    ).map(([key, label]) => (
+                      <th key={key} scope="col" aria-sort={sortAttr(key)} className="pb-2 pr-3 font-heading font-semibold">
+                        <button
+                          type="button"
+                          className="inline-flex min-h-[44px] items-center gap-1 hover:underline"
+                          onClick={() => toggleSort(key)}
+                        >
+                          {label}
+                          {sortArrow(key)}
+                        </button>
+                      </th>
+                    ))}
+                    <th scope="col" className="pb-2 font-heading font-semibold">
+                      Note
+                    </th>
                   </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody>
+                  {shown.map((n) => {
+                    const statusText =
+                      n.kind === 'wish'
+                        ? n.is_draft
+                          ? '(draft)'
+                          : n.status
+                            ? STATUS_LABEL[n.status]
+                            : '–'
+                        : '–'
+                    return (
+                      <tr key={n.id} className="border-b border-line last:border-b-0">
+                        <td data-label="Date" className="py-3 pr-3 align-top whitespace-nowrap">
+                          {whenLabel(n.created_at, profile.timezone)}
+                        </td>
+                        <td data-label="Who" className="py-3 pr-3 align-top whitespace-nowrap">
+                          {names[n.author_id] ?? 'Someone'}
+                        </td>
+                        <td data-label="Type" className="py-3 pr-3 align-top whitespace-nowrap">
+                          {n.kind === 'sweet' ? '💗 sweet' : '🌱 wish'}
+                        </td>
+                        <td data-label="Tag" className="py-3 pr-3 align-top whitespace-nowrap">
+                          {n.tag ? TAG_LABEL[n.tag] : '–'}
+                        </td>
+                        <td data-label="Status" className="py-3 pr-3 align-top whitespace-nowrap">
+                          {statusText}
+                        </td>
+                        <td data-label="Note" className="py-3 align-top break-words">
+                          {n.body}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
     </div>
   )

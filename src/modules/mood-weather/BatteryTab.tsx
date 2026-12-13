@@ -4,7 +4,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { BatteryMeter } from '../../components/BatteryMeter'
-import { batteryInfo } from '../../lib/moods'
+import { BATTERY_DEFAULT, BATTERY_STEP, batteryInfo } from '../../lib/moods'
 import { SAVE_PROBLEM, saveMood } from '../../lib/moodApi'
 
 export function BatteryTab() {
@@ -21,10 +21,14 @@ export function BatteryTab() {
   const mySaved = data?.moods.find((m) => m.author_id === profile.id)
   const otherSaved = other ? data?.moods.find((m) => m.author_id === other.id) : undefined
 
-  const value = draftVal ?? mySaved?.battery ?? 50
+  const value = draftVal ?? mySaved?.battery ?? BATTERY_DEFAULT
   const note = draftNote ?? mySaved?.battery_note ?? ''
   const info = batteryInfo(value)
-  const otherLow = other && otherSaved?.battery !== null && otherSaved?.battery !== undefined && otherSaved.battery <= 30
+  const otherLow =
+    Boolean(other) &&
+    otherSaved?.battery !== null &&
+    otherSaved?.battery !== undefined &&
+    batteryInfo(otherSaved.battery).level === 'low'
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -34,15 +38,16 @@ export function BatteryTab() {
       battery: value,
       battery_note: note.trim() || null,
     })
-    setBusy(false)
     if (!ok) {
+      setBusy(false)
       show({ message: SAVE_PROBLEM })
       return
     }
+    await refresh()
     setDraftVal(undefined)
     setDraftNote(undefined)
+    setBusy(false)
     show({ message: 'Your battery is updated 🔋' })
-    await refresh()
   }
 
   return (
@@ -63,7 +68,7 @@ export function BatteryTab() {
         )}
       </section>
 
-      {otherLow && (
+      {other && otherLow && (
         <div role="status" className="card flex flex-wrap items-center justify-between gap-3 bg-card2">
           <p className="text-sm font-semibold text-ink">
             {other.display_name}&apos;s battery is running low today. Maybe a tiny comfort would feel nice?
@@ -87,7 +92,7 @@ export function BatteryTab() {
             type="range"
             min={0}
             max={100}
-            step={1}
+            step={BATTERY_STEP}
             value={value}
             aria-valuetext={`${value} percent, ${info.label}`}
             onChange={(e) => setDraftVal(Number(e.target.value))}

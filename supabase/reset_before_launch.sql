@@ -1,13 +1,24 @@
 -- =============================================================================
--- RESET: deletes everything that 0001_init.sql created. Use this ONLY if you want to start the
--- database over and you have NOT saved anything real yet (no notes, no selfies, nothing you'd miss).
--- It keeps your two sign-in accounts. After running it, run 0001_init.sql again, then
+-- DANGER / WARNING: DESTRUCTIVE RESET SCRIPT — NEVER RUN ON A LIVE DATABASE!
+-- =============================================================================
+-- This script PERMANENTLY DELETES ALL tables, data, triggers, functions, and
+-- storage policies created by migrations 0001 through 0004.
+--
+-- Use this ONLY on a brand-new or throwaway database BEFORE launch when you
+-- have NOT saved anything real yet (no notes, no selfies, nothing you'd miss).
+-- It keeps your two auth.users sign-in accounts.
+--
+-- After running this script, re-run migrations IN ORDER:
+--   1. supabase/migrations/0001_init.sql
+--   2. supabase/migrations/0002_nicknames_by_each_other.sql
+--   3. supabase/migrations/0003_mood_weather_daily_notes.sql
+--   4. supabase/migrations/0004_phase3_hardening.sql
+-- Then run:
 --   select public.setup_two_profiles();
--- Once you are really using the site, NEVER run this file.
 -- =============================================================================
 begin;
 
--- Storage rules first (they depend on the functions below).
+-- Storage rules first (they depend on the functions and tables below).
 drop policy if exists "selfies: open" on storage.objects;
 drop policy if exists "selfies: upload to own folder" on storage.objects;
 drop policy if exists "selfies: remove own" on storage.objects;
@@ -15,6 +26,7 @@ drop policy if exists "memories+voice: open" on storage.objects;
 drop policy if exists "memories+voice: upload" on storage.objects;
 drop policy if exists "memories+voice: remove own" on storage.objects;
 
+-- Drop all application tables (CASCADE drops table triggers, policies, indexes, constraints).
 drop table if exists
   public.daily_surprises, public.events_feed, public.star_ledger, public.badges_earned, public.puzzles,
   public.this_or_that_choices, public.this_or_that_pairs, public.quiz_answers, public.quiz_questions,
@@ -25,10 +37,20 @@ drop table if exists
   public.questions, public.gratitude_items, public.notes, public.app_settings, public.profiles
   cascade;
 
+-- Drop all functions created across 0001 through 0004.
 drop function if exists
+  -- 0001_init.sql
   public.limit_profiles(), public.is_member(), public.my_role(), public.i_answered_question(uuid),
   public.i_submitted_review(date), public.i_answered_quiz(uuid), public.i_posted_selfie(date),
   public.upcoming_capsules(), public.upcoming_letters(), public.selfie_guard(), public.can_view_selfie(text),
-  public.setup_two_profiles(), public.claim_first_login(text), public.ping();
+  public.setup_two_profiles(), public.claim_first_login(text), public.ping(),
+  -- 0002_nicknames_by_each_other.sql
+  public.set_nickname(uuid, text),
+  -- 0003_mood_weather_daily_notes.sql
+  public.notes_guard(), public.set_wish_status(uuid, text), public.answer_guard(),
+  public.todays_question(date), public.review_guard(), public.mood_guard(),
+  -- 0004_phase3_hardening.sql
+  public.feelings_guard();
 
+notify pgrst, 'reload schema';
 commit;

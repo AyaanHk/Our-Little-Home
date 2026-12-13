@@ -4,13 +4,47 @@ import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { SAVE_PROBLEM } from '../../lib/moodApi'
-import { jarItems, jarLevel, pickMemory, type GratitudeRow, type JarItem, type Note } from '../../lib/notes'
+import {
+  jarItems,
+  jarLevel,
+  pickMemory,
+  type GratitudeKind,
+  type GratitudeRow,
+  type JarItem,
+  type Note,
+} from '../../lib/notes'
 import { rand } from '../../lib/rand'
 import { supabase } from '../../lib/supabase'
 import { useLoad } from '../../lib/useLoad'
 import { whenLabel } from './NoteCard'
 
 const JAR_COLORS = ['#FFF1B8', '#FFD6E0', '#FFD9C0', '#D4F1E4', '#CFE8FF', '#E4D9FF']
+
+const JAR_BADGE: Record<JarItem['kind'], string> = {
+  sweet: '💗 sweet thing',
+  thanks: '✨ thank you',
+  love: '💞 love note',
+}
+
+const FORM_COPY: Record<
+  GratitudeKind,
+  { heading: string; label: string; placeholder: string; button: string; toast: string }
+> = {
+  gratitude: {
+    heading: 'Tuck in a tiny thanku',
+    label: 'Thank you for/cuz…',
+    placeholder: 'Listening to me ramble today…',
+    button: 'Drop into the jar ✨',
+    toast: 'Dropped into the jar ✨',
+  },
+  love: {
+    heading: 'Tuck in a tiny love note',
+    label: 'I love you cuz/for…',
+    placeholder: 'Being my safe space today…',
+    button: 'Drop into the jar 💗',
+    toast: 'Dropped into the jar 💗',
+  },
+}
 
 function hashId(s: string): number {
   let h = 0
@@ -20,15 +54,52 @@ function hashId(s: string): number {
   return Math.abs(h)
 }
 
-export function JarTab() {
-  const { profile, other } = useAuth()
+function JarEntryForm({ kind, onAdded }: { kind: GratitudeKind; onAdded: () => Promise<void> }) {
   const { show } = useToast()
-
-  const [picked, setPicked] = useState<JarItem | null>(null)
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
-  const [loveBody, setLoveBody] = useState('')
-  const [loveBusy, setLoveBusy] = useState(false)
+  const copy = FORM_COPY[kind]
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    const trimmed = body.trim()
+    if (!trimmed || busy) return
+    setBusy(true)
+    const { error } = await supabase.from('gratitude_items').insert({ body: trimmed, kind })
+    setBusy(false)
+    if (error) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+    setBody('')
+    show({ message: copy.toast })
+    await onAdded()
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="card flex flex-col gap-3">
+      <h2 className="text-lg font-semibold">{copy.heading}</h2>
+      <label className="flex flex-col gap-1 text-sm font-semibold">
+        {copy.label}
+        <input
+          type="text"
+          className="field"
+          maxLength={280}
+          placeholder={copy.placeholder}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+        />
+      </label>
+      <button type="submit" className="btn-primary self-start" disabled={!body.trim() || busy}>
+        {copy.button}
+      </button>
+    </form>
+  )
+}
+
+export function JarTab() {
+  const { profile, other } = useAuth()
+  const [picked, setPicked] = useState<JarItem | null>(null)
 
   const loaded = useLoad<JarItem[]>(
     async () => {
@@ -38,7 +109,7 @@ export function JarTab() {
           .select('id, created_at, author_id, body, kind, deleted_at')
           .eq('kind', 'sweet')
           .is('deleted_at', null),
-        supabase.from('gratitude_items').select('id, created_at, author_id, body, source_note_id'),
+        supabase.from('gratitude_items').select('id, created_at, author_id, body, kind, source_note_id'),
       ])
       if (notesRes.error) throw notesRes.error
       if (thanksRes.error) throw thanksRes.error
@@ -49,7 +120,7 @@ export function JarTab() {
   )
 
   if (!profile) return null
-  if (loaded.failed) return <LoadError onRetry={() => void loaded.reload()} />
+  if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />
   if (loaded.loading && !loaded.data) {
     return <div aria-hidden="true" className="h-72 animate-pulse rounded-card bg-card" />
   }
@@ -63,43 +134,14 @@ export function JarTab() {
     setPicked(next)
   }
 
-  async function addThankYou(e: FormEvent) {
-    e.preventDefault()
-    const trimmed = body.trim()
-    if (!trimmed || busy) return
-    setBusy(true)
-    const { error } = await supabase.from('gratitude_items').insert({ body: trimmed })
-    setBusy(false)
-    if (error) {
-      show({ message: SAVE_PROBLEM })
-      return
-    }
-    setBody('')
-    show({ message: 'Dropped into the jar ✨' })
-    await loaded.reload()
-  }
-  async function addLoveYou(e: FormEvent) {
-    e.preventDefault()
-    const trimmed = loveBody.trim()
-    if (!trimmed || loveBusy) return
-    setLoveBusy(true)
-    const { error } = await supabase.from('gratitude_items').insert({ body: `Love you: ${trimmed}` })
-    setLoveBusy(false)
-    if (error) {
-      show({ message: SAVE_PROBLEM })
-      return
-    }
-    setLoveBody('')
-    show({ message: 'Dropped into the jar 💗' })
-    await loaded.reload()
-  }
-
   // Interior fill bounds in viewBox 0 0 220 260: interior y runs 72..236 (height 164)
   const fillH = Math.max(items.length > 0 ? 34 : 0, Math.round(level * 158))
   const fillTop = 236 - fillH
 
   return (
     <div className="flex flex-col gap-5">
+      {loaded.failed && <LoadError compact onRetry={() => void loaded.reload()} />}
+
       <section aria-label="Gratitude jar" className="card flex flex-col items-center gap-4 text-center">
         <button
           type="button"
@@ -131,7 +173,7 @@ export function JarTab() {
                 opacity="0.22"
               />
             )}
-            {/* Glowing stars (sweet notes) and hearts (thank-yous) */}
+            {/* Glowing stars (sweet notes), hearts (love notes), and sparkles (thank-yous) */}
             {visible.map((item, idx) => {
               const h = hashId(item.id)
               const x = 52 + rand(h, 1) * 116
@@ -150,9 +192,17 @@ export function JarTab() {
                         strokeOpacity="0.25"
                         strokeWidth="1"
                       />
-                    ) : (
+                    ) : item.kind === 'love' ? (
                       <path
                         d="M0 7 C-8 1 -9 -5 -4.5 -7 C-2 -8 0 -6 0 -4 C0 -6 2 -8 4.5 -7 C9 -5 8 1 0 7 Z"
+                        fill={col}
+                        stroke="#5B4466"
+                        strokeOpacity="0.25"
+                        strokeWidth="1"
+                      />
+                    ) : (
+                      <polygon
+                        points="0,-9 2.6,-2.6 9,0 2.6,2.6 0,9 -2.6,2.6 -9,0 -2.6,-2.6"
                         fill={col}
                         stroke="#5B4466"
                         strokeOpacity="0.25"
@@ -180,7 +230,7 @@ export function JarTab() {
           {picked && (
             <div key={picked.id} className="pop-in flex flex-col items-center gap-2 rounded-2xl bg-bg p-5 text-center shadow-soft">
               <span className="rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink">
-                {picked.kind === 'sweet' ? '💗 sweet thing' : '✨ thank you'}
+                {JAR_BADGE[picked.kind]}
               </span>
               <p className="font-hand text-2xl text-ink whitespace-pre-wrap break-words">“{picked.body}”</p>
               <p className="text-xs text-ink-soft">
@@ -201,42 +251,8 @@ export function JarTab() {
         <EmptyState title="The jar is waiting">Drop a little thanku or a sweet love note in the jar💮</EmptyState>
       )}
 
-      <form onSubmit={addThankYou} className="card flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Tuck in a tiny thanku</h2>
-        <label className="flex flex-col gap-1 text-sm font-semibold">
-          Thank you for/cuz…
-          <input
-            type="text"
-            className="field"
-            maxLength={280}
-            placeholder="Listening to me ramble today…"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-          />
-        </label>
-        <button type="submit" className="btn-primary self-start" disabled={!body.trim() || busy}>
-          Drop into the jar ✨
-        </button>
-      </form>
-
-      <form onSubmit={addLoveYou} className="card flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Tuck in a tiny love note</h2>
-        <label className="flex flex-col gap-1 text-sm font-semibold">
-          I love you cuz/for…
-          <input
-            type="text"
-            className="field"
-            maxLength={280}
-            placeholder="Being my safe space today…"
-            value={loveBody}
-            onChange={(e) => setLoveBody(e.target.value)}
-          />
-        </label>
-        <button type="submit" className="btn-primary self-start" disabled={!loveBody.trim() || loveBusy}>
-          Drop into the jar 💗
-        </button>
-      </form>
-
+      <JarEntryForm kind="gratitude" onAdded={loaded.reload} />
+      <JarEntryForm kind="love" onAdded={loaded.reload} />
     </div>
   )
 }

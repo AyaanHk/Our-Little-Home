@@ -39,15 +39,16 @@ export function OrbTab() {
       orb_shape: shape,
       note: note.trim() || null,
     })
-    setBusy(false)
     if (!ok) {
+      setBusy(false)
       show({ message: SAVE_PROBLEM })
       return
     }
+    await refresh()
     setDraftColor(undefined)
     setDraftShape(undefined)
     setDraftNote(undefined)
-    await refresh()
+    setBusy(false)
     show({ message: 'Your orb is shining ☁️' })
   }
 

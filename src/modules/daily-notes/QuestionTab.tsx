@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
@@ -69,14 +69,19 @@ export function QuestionTab() {
 
   const day = corner?.day ?? (profile ? todayIn(profile.timezone) : '')
   const otherName = other?.display_name ?? 'the other person'
+  const cachedQuestionRef = useRef<{ day: string; question: TodaysQuestion } | null>(null)
 
   const todayLoad = useLoad<TodayData>(
     async () => {
       if (!day) return { question: null, answers: [] }
-      const { data: qRows, error: qErr } = await supabase.rpc('todays_question', { p_day: day })
-      if (qErr) throw qErr
-      const list = Array.isArray(qRows) ? qRows : qRows ? [qRows] : []
-      const q = (list[0] as TodaysQuestion | undefined) ?? null
+      let q = cachedQuestionRef.current?.day === day ? cachedQuestionRef.current.question : null
+      if (!q) {
+        const { data: qRows, error: qErr } = await supabase.rpc('todays_question', { p_day: day })
+        if (qErr) throw qErr
+        const list = Array.isArray(qRows) ? qRows : qRows ? [qRows] : []
+        q = (list[0] as TodaysQuestion | undefined) ?? null
+        if (q) cachedQuestionRef.current = { day, question: q }
+      }
       if (!q) return { question: null, answers: [] }
       const { data: ansRows, error: aErr } = await supabase
         .from('question_answers')
@@ -173,12 +178,13 @@ export function QuestionTab() {
   return (
     <div className="flex flex-col gap-5">
       {/* Today's question */}
-      {todayLoad.failed ? (
+      {todayLoad.failed && !todayLoad.data ? (
         <LoadError onRetry={() => void todayLoad.reload()} />
       ) : todayLoad.loading && !todayLoad.data ? (
         <div aria-hidden="true" className="h-56 animate-pulse rounded-card bg-card" />
       ) : question ? (
         <section aria-label="Today's question" className="card flex flex-col gap-4">
+          {todayLoad.failed && <LoadError compact onRetry={() => void todayLoad.reload()} />}
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink">Today&apos;s question</span>
             {catLabel && (
@@ -239,42 +245,47 @@ export function QuestionTab() {
       {/* Past questions archive */}
       <section aria-label="Past questions" className="card flex flex-col gap-3">
         <h2 className="text-xl font-semibold">Past questions</h2>
-        {archiveLoad.failed ? (
+        {archiveLoad.failed && !archiveLoad.data ? (
           <LoadError onRetry={() => void archiveLoad.reload()} />
-        ) : archive.length === 0 ? (
-          <p className="text-ink-soft">Past questions will collect here day by day.</p>
         ) : (
           <>
-            <ul className="flex flex-col gap-3">
-              {visibleArchive.map((entry) => (
-                <li key={`${entry.date}-${entry.question_id}`} className="flex flex-col gap-2 rounded-2xl bg-bg p-4">
-                  <p className="text-xs font-semibold text-ink-soft">{formatDay(entry.date)}</p>
-                  <p className="font-heading text-base font-semibold text-ink">{entry.question_text}</p>
-                  <p className="text-sm text-ink">
-                    <span className="font-semibold">You: </span>
-                    {entry.myAnswer ?? <span className="text-ink-soft">no answer</span>}
-                  </p>
-                  <p className="text-sm text-ink">
-                    <span className="font-semibold">{otherName}: </span>
-                    {entry.otherAnswer ? (
-                      entry.otherAnswer
-                    ) : (
-                      <span className="text-ink-soft">
-                        {entry.myAnswer ? 'no answer' : 'hidden until you have both answered'}
-                      </span>
-                    )}
-                  </p>
-                </li>
-              ))}
-            </ul>
-            {archive.length > archiveLimit && (
-              <button
-                type="button"
-                className="btn-soft self-start text-sm"
-                onClick={() => setArchiveLimit((n) => n + 5)}
-              >
-                Show more
-              </button>
+            {archiveLoad.failed && <LoadError compact onRetry={() => void archiveLoad.reload()} />}
+            {archive.length === 0 ? (
+              <p className="text-ink-soft">Past questions will collect here day by day.</p>
+            ) : (
+              <>
+                <ul className="flex flex-col gap-3">
+                  {visibleArchive.map((entry) => (
+                    <li key={`${entry.date}-${entry.question_id}`} className="flex flex-col gap-2 rounded-2xl bg-bg p-4">
+                      <p className="text-xs font-semibold text-ink-soft">{formatDay(entry.date)}</p>
+                      <p className="font-heading text-base font-semibold text-ink">{entry.question_text}</p>
+                      <p className="text-sm text-ink">
+                        <span className="font-semibold">You: </span>
+                        {entry.myAnswer ?? <span className="text-ink-soft">no answer</span>}
+                      </p>
+                      <p className="text-sm text-ink">
+                        <span className="font-semibold">{otherName}: </span>
+                        {entry.otherAnswer ? (
+                          entry.otherAnswer
+                        ) : (
+                          <span className="text-ink-soft">
+                            {entry.myAnswer ? 'no answer' : 'hidden until you have both answered'}
+                          </span>
+                        )}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+                {archive.length > archiveLimit && (
+                  <button
+                    type="button"
+                    className="btn-soft self-start text-sm"
+                    onClick={() => setArchiveLimit((n) => n + 5)}
+                  >
+                    Show more
+                  </button>
+                )}
+              </>
             )}
           </>
         )}

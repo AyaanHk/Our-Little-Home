@@ -5,6 +5,7 @@ export function buildBadges(d: CornerData | null, meId: string): Record<string, 
   if (!d) return {}
   const waitingForMe = d.selfies.filter((s) => s.author_id !== meId && s.status === 'pending').length
   const counts: Record<string, number> = {
+    'mood-weather': d.carePackagesUnseen,
     'reach-out': d.feelingsUnseen + d.lettersWaiting,
     memories: d.capsulesWaiting,
     'show-up': waitingForMe,

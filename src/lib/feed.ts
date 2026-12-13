@@ -1,10 +1,12 @@
 import type { CornerData } from './cornerData'
+import { PATHS } from './paths'
 import { whenPhrase } from './time'
 
 export interface FeedItem {
   key: string
   emoji: string
   text: string
+  to?: string
 }
 
 const FEELINGS: Record<string, { emoji: string; label: string }> = {
@@ -35,6 +37,7 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
         key: `feeling-${f.id}`,
         emoji: '🎁',
         text: item ? `${who} sent you a care package: ${item}` : `${who} sent you a care package`,
+        to: PATHS.comfort,
       })
       continue
     }

@@ -2,7 +2,7 @@
 
 A tiny private website for two. React + Vite + Tailwind on the front, Supabase for the database, sign-in and storage, GitHub Pages for hosting. Everything here runs on free plans.
 
-> **Build status:** Phase 3 of 8 done (version 0.3.0): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, and Daily Notes. See "What works today" at the bottom.
+> **Build status:** Phase 3 of 8 done (version 0.3.4): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, Daily Notes, and Phase 3 hardening. See "What works today" at the bottom.
 
 ## Selfies: how they work
 
@@ -26,7 +26,7 @@ You need: a GitHub account (you have this), a free Supabase account, and Node.js
 1. In your project, open **SQL Editor** and click **New query**.
 2. Open `supabase/migrations/0001_init.sql` from this folder, copy everything, paste it in, and click **Run**. It should say "Success". This also creates the three private storage buckets.
    - It is all-or-nothing: if anything goes wrong, nothing is half-created, and you can simply run it again.
-   - **Started over / ran an older version?** If you have saved nothing real yet, first run `supabase/reset_before_launch.sql` (it wipes everything the setup created but keeps your two sign-in accounts), then run `0001_init.sql` again. Never run the reset once you're really using the site.
+   - **Started over / ran an older version?** If you have saved nothing real yet, first run `supabase/reset_before_launch.sql` (**DANGER:** it permanently destroys all tables, data, functions, triggers, and storage policies created by `0001`–`0004` while keeping your two sign-in accounts), then re-run `0001_init.sql`, `0002_nicknames_by_each_other.sql`, `0003_mood_weather_daily_notes.sql`, and `0004_phase3_hardening.sql` in order, followed by `select public.setup_two_profiles();`. **Never** run `reset_before_launch.sql` on a live production database.
    - When creating the project, leave "Grant API access to new tables automatically" **off** and keep the Data API **on**. The setup file works either way.
 
 ### 3. Connect the app
@@ -82,7 +82,7 @@ Open the address it prints. Sign in. The first time each of you signs in, you'll
 - `npm run lint`: code checks
 
 ## Tests for the privacy rules
-`supabase/tests/rls_test.sql` checks the privacy rules: strangers see nothing, answers and weekly reviews stay hidden until both have submitted (and become final once revealed), letters and capsules stay sealed, draft wishes stay private and shared wishes cannot revert to drafts, wish status changes go through `set_wish_status`, care packages cannot be altered by the receiver, mood check-ins merge safely and reject out-of-range days, selfies reveal only after you post yours, the 24-hour life can't be extended, and expired photos can't be opened. It was run against PostgreSQL with Supabase's `auth` and `storage` parts stubbed, both with and without automatic table grants, and every check passed. Re-run it against your real project only on a throwaway copy, never on the live one.
+`supabase/tests/rls_test.sql` checks the privacy rules: strangers see nothing, answers and weekly reviews stay hidden until both have submitted (and become final once revealed, with `DELETE` revoked so they cannot be rewritten), letters and capsules stay sealed, draft and soft-deleted wishes/notes stay private (both in `public.notes` and in the `memories` storage bucket) and shared wishes cannot revert to drafts, wish status changes go through `set_wish_status`, gratitude jar `kind` (`gratitude` / `love`) is validated up to 280 characters, weekly reviews enforce a lower date bound, care packages and feelings validate `type` and prevent resetting `seen_at` back to `NULL`, mood check-ins merge safely and reject out-of-range days, selfies reveal only after you post yours, the 24-hour life can't be extended, and expired photos can't be opened. It is designed to run against a throwaway PostgreSQL instance with Supabase's `auth` and `storage` parts stubbed, both with and without automatic table grants. Re-run it only on a throwaway copy, never on your live project.
 
 ### Version 0.2.0: the town
 - **No database changes this time.** Just update the code (copy the files in, commit and push).
@@ -95,6 +95,54 @@ Open the address it prints. Sign in. The first time each of you signs in, you'll
 - New:
   - **Mood & Weather:** Check-in Orb (8 moods with faces + 5 shapes + note, updating the top bar and Today ribbon), Our Weather (combined forecast + 8-week history grid), Battery Meter (0–100 energy slider + "what would help" + gentle low-battery nudge), and Comfort Menu (your comfort list with 10-second Undo, plus sending and receiving care packages).
   - **Daily Notes:** Sweet Things & Little Wishes (cards and sortable/filterable table, compressed WebP photos, private drafts, wish statuses with a "resolved" stamp, and 10-second Undo delete), Gratitude Jar (glowing jar of sweet things + quick thank-yous, tap to pull a memory), Question of the Day (160 seeded questions, hidden-until-both reveal, archive, and add your own), and Weekly Review (Sunday window with week-long catch-up, hidden-until-both reveal, and archive).
+
+## Manual Steps Required for This Update (v0.3.4)
+
+Follow these steps in order after pulling or copying the `v0.3.4` changes. No data is deleted when applying `0004_phase3_hardening.sql`.
+
+### Step 1: Install updated dependencies (security fixes)
+This update upgrades `react-router-dom` (to v7, resolving the `react-router` open-redirect and ReDoS advisories) and dev tooling (`vite`, `@vitejs/plugin-react`, `vitest`) so `npm audit` reports 0 vulnerabilities.
+```
+npm ci
+```
+(Or `npm install` if you prefer.)
+
+### Step 2: Apply database migration `0004_phase3_hardening.sql`
+Run the SQL migrations in order (`0001` → `0002` → `0003` → `0004`). If your live project already has `0001` through `0003` applied, run **only `0004_phase3_hardening.sql`**:
+1. Open your Supabase Dashboard → **SQL Editor** → **New query**.
+2. Open `supabase/migrations/0004_phase3_hardening.sql` from this repository, copy the entire file, and paste it into the editor.
+3. Click **Run** (if prompted, choose **"Run with RLS"**). It runs inside a single transaction (`begin; ... commit;`) and should report **Success**.
+4. What this migration safely updates:
+   - Adds `gratitude_items.kind` (`'gratitude'` | `'love'`) and backfills any existing `'Love you: '` entries without losing text.
+   - Revokes `DELETE` on `question_answers` and `weekly_reviews` so final answers and reviews cannot be rewritten.
+   - Tightens `public.notes` `SELECT` RLS so soft-deleted notes stay hidden from the other person while the author keeps Undo access.
+   - Tightens `storage.objects` policies for the `memories` bucket so `notes/` photos belonging to drafts or soft-deleted notes cannot be read by the other person.
+   - Adds a lower date bound on `weekly_reviews`, constrains `feelings.type`, and prevents `feelings.seen_at` from being reset back to `NULL`.
+5. **Important:** Do **NOT** run `supabase/reset_before_launch.sql` on your live database—it wipes all data and is only for resetting an unused test project before launch.
+
+### Step 3: Verify live Storage policies in Supabase Dashboard
+1. In your Supabase Dashboard, go to **Storage → Policies** and locate the **`memories`** bucket (under `storage.objects`).
+2. Visually confirm that:
+   - **`memories+voice: open`** (`SELECT`) is present and restricts paths under `notes/` so only the owner's folder (`(storage.foldername(name))[2] = auth.uid()::text`) or photos linked to a published, non-deleted row in `public.notes` (`not n.is_draft and n.deleted_at is null`) can be read.
+   - **`memories+voice: upload`** (`INSERT`) is present and restricts `notes/` uploads to the uploader's own `notes/<auth.uid()>/...` folder.
+   - No older permissive `SELECT` policy remains on the `memories` bucket that would bypass the `notes/` restriction.
+
+### Step 4: Edge Functions
+**No Edge Function redeployments are required for `v0.3.4`.** Neither `cleanup-selfies` nor `reset-other-password` was modified.
+
+### Step 5: Run local verification checks
+Before pushing or deploying, confirm everything passes locally:
+```
+npm run lint
+npm test
+npm run build
+npm audit
+```
+Every command should succeed with zero errors (and `npm audit` should report `0 vulnerabilities`). After deploying, optionally do a quick sanity check in the app:
+- Tuck a 280-character love note into the Gratitude Jar and confirm it saves and displays with the `💞 love note` badge.
+- Check that Weekly Review opens a confirmation dialog before submitting.
+- In Notes → Table view on a narrow mobile screen, verify the **Sort by** dropdown and direction button sort the list.
+- Send a care package and verify the Home **Right now** item links straight to **Mood & Weather → Comfort Menu** and the unread badge appears on **Mood & Weather**.
 
 ## What works today (Phase 3)
 - Sign-in, private two-person access, "this corner is private" screen for anyone else

@@ -1,4 +1,8 @@
 import {
+  BATTERY_DEFAULT,
+  BATTERY_LOW_MAX,
+  BATTERY_MID_MAX,
+  BATTERY_STEP,
   MOODS,
   SHAPE_CHOICES,
   WEATHER,
@@ -6,6 +10,7 @@ import {
   buildHistory,
   forecastFor,
   moodFor,
+  orbAriaLabel,
   weatherFor,
 } from './moods'
 import { ORB_SHAPES, orbFill } from './orb'
@@ -111,13 +116,29 @@ describe('weather and forecast', () => {
 })
 
 describe('batteryInfo', () => {
-  it('classifies low, mid, and high battery ranges', () => {
+  it('classifies low, mid, and high battery ranges consistently with slider defaults', () => {
+    expect(BATTERY_LOW_MAX).toBe(30)
+    expect(BATTERY_MID_MAX).toBe(65)
+    expect(BATTERY_DEFAULT).toBe(70)
+    expect(BATTERY_STEP).toBe(5)
     expect(batteryInfo(0)).toEqual({ label: 'Running low', level: 'low' })
-    expect(batteryInfo(20)).toEqual({ label: 'Running low', level: 'low' })
-    expect(batteryInfo(21)).toEqual({ label: 'Half charged', level: 'mid' })
-    expect(batteryInfo(55)).toEqual({ label: 'Half charged', level: 'mid' })
-    expect(batteryInfo(56)).toEqual({ label: 'Plenty of energy', level: 'high' })
+    expect(batteryInfo(25)).toEqual({ label: 'Running low', level: 'low' })
+    expect(batteryInfo(30)).toEqual({ label: 'Running low', level: 'low' })
+    expect(batteryInfo(31)).toEqual({ label: 'Half charged', level: 'mid' })
+    expect(batteryInfo(65)).toEqual({ label: 'Half charged', level: 'mid' })
+    expect(batteryInfo(66)).toEqual({ label: 'Plenty of energy', level: 'high' })
     expect(batteryInfo(100)).toEqual({ label: 'Plenty of energy', level: 'high' })
+  })
+})
+
+describe('orbAriaLabel', () => {
+  it('announces the mood word when set and reports unset for weather-only rows', () => {
+    expect(orbAriaLabel('Sunny', 'sky')).toBe("Sunny's mood today: Calm")
+    expect(orbAriaLabel('Sunny', 'butter')).toBe("Sunny's mood today: Sunny")
+    expect(orbAriaLabel('Sunny', '#FFAA00')).toBe("Sunny's mood today")
+    expect(orbAriaLabel('Sunny', null)).toBe("Sunny hasn't set a mood today")
+    expect(orbAriaLabel('Sunny', undefined)).toBe("Sunny hasn't set a mood today")
+    expect(orbAriaLabel('Sunny', 'not-a-color')).toBe("Sunny hasn't set a mood today")
   })
 })
 
@@ -179,13 +200,14 @@ describe('gratitude jar', () => {
     makeNote({ id: 'n-del', created_at: '2026-12-07T10:00:00Z', kind: 'sweet', body: 'Deleted', deleted_at: '2026-12-07T11:00:00Z' }),
   ]
   const thanks: GratitudeRow[] = [
-    { id: 't1', created_at: '2026-12-09T10:00:00Z', author_id: ME, body: 'Thanks for coffee', source_note_id: null },
-    { id: 't2', created_at: '2026-12-08T10:00:00Z', author_id: OTHER, body: 'Linked copy', source_note_id: 'n-sweet' },
+    { id: 't1', created_at: '2026-12-09T10:00:00Z', author_id: ME, body: 'Thanks for coffee', kind: 'gratitude', source_note_id: null },
+    { id: 't2', created_at: '2026-12-08T10:00:00Z', author_id: OTHER, body: 'Linked copy', kind: 'gratitude', source_note_id: 'n-sweet' },
+    { id: 'l1', created_at: '2026-12-10T10:00:00Z', author_id: OTHER, body: 'Being my safe space', kind: 'love', source_note_id: null },
   ]
 
-  it('combines non-deleted sweet notes and standalone thank-yous newest first', () => {
+  it('combines non-deleted sweet notes, thank-yous, and love notes newest first', () => {
     const items = jarItems(notes, thanks)
-    expect(items.map((i) => `${i.id}:${i.kind}`)).toEqual(['t1:thanks', 'n-sweet:sweet'])
+    expect(items.map((i) => `${i.id}:${i.kind}`)).toEqual(['l1:love', 't1:thanks', 'n-sweet:sweet'])
   })
 
   it('caps jarLevel between 0 and 1 (full at 50 items)', () => {

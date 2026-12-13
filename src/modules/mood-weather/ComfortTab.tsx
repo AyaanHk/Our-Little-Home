@@ -69,7 +69,7 @@ export function ComfortTab() {
   )
 
   if (!profile) return null
-  if (loaded.failed) return <LoadError onRetry={() => void loaded.reload()} />
+  if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />
   if (loaded.loading && !loaded.data) {
     return (
       <div className="flex flex-col gap-4" aria-hidden="true">
@@ -158,6 +158,7 @@ export function ComfortTab() {
 
   return (
     <div className="flex flex-col gap-5">
+      {loaded.failed && <LoadError compact onRetry={() => void loaded.reload()} />}
       {/* 1. Care packages for you */}
       <section aria-label="Care packages for you" className="card flex flex-col gap-3">
         <h2 className="text-xl font-semibold">Care packages for you</h2>

@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import { classifyAuthLoad } from '../lib/authStatus'
 import { isConfigured, supabase } from '../lib/supabase'
 import type { AppSettings, Profile } from '../lib/types'
 
-type Status = 'loading' | 'unconfigured' | 'signed-out' | 'no-access' | 'ready'
+type Status = 'loading' | 'unconfigured' | 'signed-out' | 'no-access' | 'connection-error' | 'ready'
 
 interface AuthValue {
   status: Status
@@ -23,8 +24,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [other, setOther] = useState<Profile | null>(null)
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const sessionRef = useRef<Session | null>(null)
+  const loadSeqRef = useRef(0)
 
   const load = useCallback(async (session: Session | null) => {
+    const seq = ++loadSeqRef.current
     sessionRef.current = session
     if (!session) {
       setProfile(null)
@@ -33,26 +36,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStatus('signed-out')
       return
     }
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-    const claimed = await supabase.rpc('claim_first_login', { tz })
-    const [p, s] = await Promise.all([
-      supabase.from('profiles').select('*'),
-      supabase.from('app_settings').select('*').limit(1).maybeSingle(),
-    ])
-    const people = (p.data ?? []) as Profile[]
-    const me = people.find((row) => row.id === session.user.id)
-    if (claimed.error || p.error || !me) {
-      // Signed in, but not one of the two people this corner belongs to.
+
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+      const claimed = await supabase.rpc('claim_first_login', { tz })
+      const [p, s] = await Promise.all([
+        supabase.from('profiles').select('*'),
+        supabase.from('app_settings').select('*').limit(1).maybeSingle(),
+      ])
+      if (seq !== loadSeqRef.current) return
+
+      const people = (p.data ?? []) as Profile[]
+      const me = people.find((row) => row.id === session.user.id)
+      const outcome = classifyAuthLoad({
+        claimedError: claimed.error,
+        profilesError: p.error,
+        hasProfile: Boolean(me),
+      })
+
+      if (outcome !== 'ready' || !me) {
+        setProfile(null)
+        setOther(null)
+        setSettings(null)
+        setStatus(outcome === 'no-access' ? 'no-access' : 'connection-error')
+        return
+      }
+
+      setProfile(me)
+      setOther(people.find((row) => row.id !== me.id) ?? null)
+      setSettings((s.data as AppSettings | null) ?? null)
+      setStatus('ready')
+    } catch {
+      if (seq !== loadSeqRef.current) return
       setProfile(null)
       setOther(null)
       setSettings(null)
-      setStatus('no-access')
-      return
+      setStatus('connection-error')
     }
-    setProfile(me)
-    setOther(people.find((row) => row.id !== me.id) ?? null)
-    setSettings((s.data as AppSettings | null) ?? null)
-    setStatus('ready')
   }, [])
 
   useEffect(() => {
@@ -65,7 +85,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => data.subscription.unsubscribe()
   }, [load])
 
-  const refresh = useCallback(() => load(sessionRef.current), [load])
+  const refresh = useCallback(async () => {
+    let session = sessionRef.current
+    if (!session) {
+      try {
+        const { data } = await supabase.auth.getSession()
+        session = data.session
+      } catch {
+        setStatus('connection-error')
+        return
+      }
+    }
+    await load(session)
+  }, [load])
+
   const signOut = useCallback(async () => {
     await supabase.auth.signOut()
   }, [])

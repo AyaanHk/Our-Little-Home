@@ -120,51 +120,54 @@ export function WeatherTab() {
           </p>
         </div>
 
-        {history.failed ? (
+        {history.failed && !history.data ? (
           <LoadError onRetry={() => void history.reload()} />
         ) : history.loading && !history.data ? (
           <div aria-hidden="true" className="h-56 w-full animate-pulse rounded-2xl bg-card2" />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full table-fixed border-separate border-spacing-1 text-center">
-              <thead>
-                <tr>
-                  {WEEKDAYS.map((d, idx) => (
-                    <th key={idx} scope="col" className="pb-1 text-xs font-semibold text-ink-soft">
-                      <span aria-hidden="true">{d.short}</span>
-                      <span className="sr-only">{d.full}</span>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {grid.map((week, wi) => (
-                  <tr key={week[0]?.day ?? wi}>
-                    {week.map((cell) => {
-                      const m = weatherFor(cell.mine)
-                      const t = weatherFor(cell.theirs)
-                      const isToday = cell.day === today
-                      return (
-                        <td
-                          key={cell.day}
-                          className={`rounded-xl px-1 py-1.5 align-middle ${isToday ? 'border-2 border-primary bg-card2' : 'bg-bg'
-                            } ${cell.future ? 'opacity-40' : ''}`}
-                        >
-                          <div aria-hidden="true" className="flex flex-col items-center text-sm leading-tight">
-                            <span>{m ? m.emoji : '·'}</span>
-                            <span>{t ? t.emoji : '·'}</span>
-                          </div>
-                          <span className="sr-only">
-                            {cell.day}: You {m ? m.label : 'none'}, {otherName} {t ? t.label : 'none'}
-                          </span>
-                        </td>
-                      )
-                    })}
+          <>
+            {history.failed && <LoadError compact onRetry={() => void history.reload()} />}
+            <div className="overflow-x-auto">
+              <table className="w-full table-fixed border-separate border-spacing-1 text-center">
+                <thead>
+                  <tr>
+                    {WEEKDAYS.map((d, idx) => (
+                      <th key={idx} scope="col" className="pb-1 text-xs font-semibold text-ink-soft">
+                        <span aria-hidden="true">{d.short}</span>
+                        <span className="sr-only">{d.full}</span>
+                      </th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {grid.map((week, wi) => (
+                    <tr key={week[0]?.day ?? wi}>
+                      {week.map((cell) => {
+                        const m = weatherFor(cell.mine)
+                        const t = weatherFor(cell.theirs)
+                        const isToday = cell.day === today
+                        return (
+                          <td
+                            key={cell.day}
+                            className={`rounded-xl px-1 py-1.5 align-middle ${isToday ? 'border-2 border-primary bg-card2' : 'bg-bg'
+                              } ${cell.future ? 'opacity-40' : ''}`}
+                          >
+                            <div aria-hidden="true" className="flex flex-col items-center text-sm leading-tight">
+                              <span>{m ? m.emoji : '·'}</span>
+                              <span>{t ? t.emoji : '·'}</span>
+                            </div>
+                            <span className="sr-only">
+                              {cell.day}: You {m ? m.label : 'none'}, {otherName} {t ? t.label : 'none'}
+                            </span>
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
     </div>

@@ -3,6 +3,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { LoadError } from '../../components/LoadError'
+import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/moodApi'
 import { reviewWeek, weekLabel } from '../../lib/review'
 import { supabase } from '../../lib/supabase'
@@ -54,6 +55,7 @@ export function ReviewTab() {
   const [low, setLow] = useState('')
   const [nextWeek, setNextWeek] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
 
   const loaded = useLoad<ReviewRow[]>(
     async () => {
@@ -70,7 +72,7 @@ export function ReviewTab() {
   )
 
   if (!profile) return null
-  if (loaded.failed) return <LoadError onRetry={() => void loaded.reload()} />
+  if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />
   if (loaded.loading && !loaded.data) {
     return <div aria-hidden="true" className="h-64 animate-pulse rounded-card bg-card" />
   }
@@ -84,8 +86,13 @@ export function ReviewTab() {
   const otherCurrent = rows.find((r) => r.week_start === win.weekStart && r.author_id !== profile.id) ?? null
   const canSubmit = Boolean(high.trim() || low.trim() || nextWeek.trim())
 
-  async function onSubmit(e: FormEvent) {
+  function onSubmit(e: FormEvent) {
     e.preventDefault()
+    if (!canSubmit || busy) return
+    setConfirmOpen(true)
+  }
+
+  async function confirmSubmit() {
     if (!canSubmit || busy) return
     setBusy(true)
     const { error } = await supabase.from('weekly_reviews').insert({
@@ -95,6 +102,7 @@ export function ReviewTab() {
       next_week: nextWeek.trim() || null,
     })
     setBusy(false)
+    setConfirmOpen(false)
     if (error) {
       show({ message: SAVE_PROBLEM })
       return
@@ -119,6 +127,7 @@ export function ReviewTab() {
 
   return (
     <div className="flex flex-col gap-5">
+      {loaded.failed && <LoadError compact onRetry={() => void loaded.reload()} />}
       <section aria-label="Current weekly review" className="card flex flex-col gap-4">
         <div className="flex flex-col gap-1">
           <p className="text-xs font-semibold text-ink-soft">Week of {weekLabel(win.weekStart)}</p>
@@ -220,6 +229,39 @@ export function ReviewTab() {
           </ul>
         )}
       </section>
+
+      <Sheet
+        open={confirmOpen}
+        onClose={() => {
+          if (!busy) setConfirmOpen(false)
+        }}
+        title="Submit this week's review?"
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-ink-soft">
+            Once you submit your weekly review for {weekLabel(win.weekStart)}, it can&apos;t be edited or deleted.{' '}
+            {otherName} will only see it after they submit theirs too.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busy}
+              onClick={() => void confirmSubmit()}
+            >
+              {busy ? 'Submitting…' : 'Yes, submit review'}
+            </button>
+            <button
+              type="button"
+              className="btn-soft"
+              disabled={busy}
+              onClick={() => setConfirmOpen(false)}
+            >
+              Keep editing
+            </button>
+          </div>
+        </div>
+      </Sheet>
     </div>
   )
 }

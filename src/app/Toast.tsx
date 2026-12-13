@@ -9,6 +9,7 @@ export interface ToastOptions {
 
 interface ToastState extends ToastOptions {
   id: number
+  actionable: boolean
 }
 
 interface ToastContextValue {
@@ -17,39 +18,73 @@ interface ToastContextValue {
 
 const Ctx = createContext<ToastContextValue>({ show: () => undefined })
 
-/** One gentle toast at a time, floating safely above the bottom navigation bar and sheets. */
+const MAX_ACTIONABLE = 3
+
+/** Gentle toasts floating safely above the bottom navigation bar. Actionable (Undo) toasts are never clobbered by status messages. */
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toast, setToast] = useState<ToastState | null>(null)
-  const timerRef = useRef<number | null>(null)
+  const [toasts, setToasts] = useState<ToastState[]>([])
+  const timersRef = useRef<Map<number, number>>(new Map())
   const idRef = useRef(0)
 
-  const clearTimer = useCallback(() => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current)
-      timerRef.current = null
+  const clearTimer = useCallback((id: number) => {
+    const t = timersRef.current.get(id)
+    if (t !== undefined) {
+      window.clearTimeout(t)
+      timersRef.current.delete(id)
     }
   }, [])
 
-  const dismiss = useCallback(() => {
-    clearTimer()
-    setToast(null)
-  }, [clearTimer])
-
-  const show = useCallback(
-    (opts: ToastOptions) => {
-      clearTimer()
-      const id = ++idRef.current
-      setToast({ ...opts, id })
-      const duration = opts.durationMs ?? 4000
-      timerRef.current = window.setTimeout(() => {
-        setToast((cur) => (cur?.id === id ? null : cur))
-        timerRef.current = null
-      }, duration)
+  const dismiss = useCallback(
+    (id: number) => {
+      clearTimer(id)
+      setToasts((cur) => cur.filter((item) => item.id !== id))
     },
     [clearTimer],
   )
 
-  useEffect(() => clearTimer, [clearTimer])
+  const show = useCallback(
+    (opts: ToastOptions) => {
+      const id = ++idRef.current
+      const actionable = Boolean(opts.actionLabel && opts.onAction)
+      const nextToast: ToastState = { ...opts, id, actionable }
+
+      setToasts((cur) => {
+        if (!actionable) {
+          // Replace any older non-actionable status toast while keeping all Undo/actionable toasts intact.
+          for (const t of cur) {
+            if (!t.actionable) clearTimer(t.id)
+          }
+          return [...cur.filter((t) => t.actionable), nextToast]
+        }
+
+        // Preserve existing actionable toasts (cap to avoid overflowing small screens).
+        const existingActionable = cur.filter((t) => t.actionable)
+        const nonActionable = cur.filter((t) => !t.actionable)
+        const trimmedActionable = [...existingActionable, nextToast]
+        while (trimmedActionable.length > MAX_ACTIONABLE) {
+          const dropped = trimmedActionable.shift()
+          if (dropped) clearTimer(dropped.id)
+        }
+        return [...trimmedActionable, ...nonActionable]
+      })
+
+      const duration = opts.durationMs ?? 4000
+      const timer = window.setTimeout(() => {
+        timersRef.current.delete(id)
+        setToasts((cur) => cur.filter((item) => item.id !== id))
+      }, duration)
+      timersRef.current.set(id, timer)
+    },
+    [clearTimer],
+  )
+
+  useEffect(() => {
+    const timers = timersRef.current
+    return () => {
+      for (const t of timers.values()) window.clearTimeout(t)
+      timers.clear()
+    }
+  }, [])
 
   const value = useMemo(() => ({ show }), [show])
 
@@ -59,10 +94,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-4 z-[60] flex justify-center"
+        className="pointer-events-none fixed inset-x-4 z-[60] flex flex-col items-center gap-2"
         style={{ bottom: 'calc(max(0.75rem, env(safe-area-inset-bottom)) + 5.5rem)' }}
       >
-        {toast && (
+        {toasts.map((toast) => (
           <div
             key={toast.id}
             className="pop-in pointer-events-auto flex max-w-md items-center gap-3 rounded-full border-2 border-line bg-card px-5 py-2 text-sm font-semibold text-ink shadow-lift"
@@ -74,7 +109,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 className="btn-primary min-h-[44px] !px-4 text-sm"
                 onClick={() => {
                   const fn = toast.onAction
-                  dismiss()
+                  dismiss(toast.id)
                   fn?.()
                 }}
               >
@@ -82,7 +117,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               </button>
             )}
           </div>
-        )}
+        ))}
       </div>
     </Ctx.Provider>
   )

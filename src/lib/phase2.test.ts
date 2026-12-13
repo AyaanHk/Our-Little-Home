@@ -28,9 +28,11 @@ const empty = (over: Partial<CornerData> = {}): CornerData => ({
   moods: [],
   selfies: [],
   hasQuestionToday: false,
+  todayQuestionId: null,
   answers: [],
   pet: null,
   surprise: null,
+  carePackagesUnseen: 0,
   feelingsUnseen: 0,
   recentFeelings: [],
   lettersWaiting: 0,
@@ -86,9 +88,15 @@ describe('Today ribbon', () => {
 })
 
 describe('badges', () => {
-  it('counts only what is new for me, and leaves empty ones out', () => {
-    const d = empty({ feelingsUnseen: 2, lettersWaiting: 1, capsulesWaiting: 0, selfies: [{ author_id: OTHER, status: 'pending' }, { author_id: ME, status: 'pending' }] })
-    expect(buildBadges(d, ME)).toEqual({ 'reach-out': 3, 'show-up': 1 })
+  it('counts only what is new for me, routes care packages to mood-weather, and leaves empty ones out', () => {
+    const d = empty({
+      carePackagesUnseen: 2,
+      feelingsUnseen: 1,
+      lettersWaiting: 1,
+      capsulesWaiting: 0,
+      selfies: [{ author_id: OTHER, status: 'pending' }, { author_id: ME, status: 'pending' }],
+    })
+    expect(buildBadges(d, ME)).toEqual({ 'mood-weather': 2, 'reach-out': 2, 'show-up': 1 })
     expect(buildBadges(null, ME)).toEqual({})
   })
 })
@@ -115,8 +123,8 @@ describe('"Right now" feed', () => {
       ],
     })
     expect(buildFeed(d, names, ME, 'UTC', NOW)).toEqual([
-      { key: 'feeling-f1', emoji: '🎁', text: 'Moonie sent you a care package: warm soup' },
-      { key: 'feeling-f2', emoji: '🎁', text: 'Moonie sent you a care package' },
+      { key: 'feeling-f1', emoji: '🎁', text: 'Moonie sent you a care package: warm soup', to: PATHS.comfort },
+      { key: 'feeling-f2', emoji: '🎁', text: 'Moonie sent you a care package', to: PATHS.comfort },
       { key: 'feeling-f3', emoji: '🤗', text: 'Moonie sent you a hug' },
     ])
   })

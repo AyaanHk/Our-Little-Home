@@ -24,8 +24,9 @@ alter table storage.objects enable row level security;
 
 do $$
 declare a uuid; b uuid; c uuid; q uuid; n bigint; tbl text; sid uuid; exp timestamptz;
-  -- Phase 3 (section 16). d0 = today in UTC (the server's idea of "today").
+  -- Phase 3 (section 16) and hardening (section 17). d0 = today in UTC (the server's idea of "today").
   q1 uuid; q2 uuid; q3 uuid; wid uuid; nid uuid; wish uuid; draft uuid; cp uuid;
+  gid uuid; soft_id uuid; draft_pic_id uuid; pub_pic_id uuid;
   d0 date := (now() at time zone 'utc')::date;
   mon date := date_trunc('week', (now() at time zone 'utc')::date)::date;
 begin
@@ -329,6 +330,86 @@ begin
   update public.moods set orb_color = 'rose' where author_id = a;  -- not B's row: nothing happens
   perform t.logout();
   assert (select orb_color from public.moods where author_id = a and day = d0) = 'sky', 'B changed A mood';
+
+  -- 17. Phase 3 hardening (0004): gratitude kind, no delete on answers/reviews, soft-deleted notes & storage, tightened rules
+  -- 17a. gratitude_items.kind: defaults to 'gratitude', accepts 'love' up to 280 chars, rejects invalid kind or >280 chars
+  perform t.login('A');
+  insert into public.gratitude_items(body) values (repeat('g', 280)) returning id into gid;
+  assert (select kind from public.gratitude_items where id = gid) = 'gratitude', 'gratitude_items.kind must default to gratitude';
+  insert into public.gratitude_items(body, kind) values (repeat('l', 280), 'love') returning id into gid;
+  assert (select kind = 'love' and char_length(body) = 280 from public.gratitude_items where id = gid), '280-char love note must save cleanly';
+  assert t.fails('insert into public.gratitude_items(body, kind) values (''hi'', ''bogus'')'), 'invalid gratitude kind accepted';
+  assert t.fails('insert into public.gratitude_items(body, kind) values (repeat(''x'', 281), ''love'')'), '281-char love note accepted';
+  perform t.logout();
+
+  -- 17b. Final answers and weekly reviews cannot be deleted to rewrite them
+  perform t.login('A');
+  assert t.fails(format('delete from public.question_answers where question_id = %L and author_id = %L', q1, a)), 'A must not delete own question answer';
+  assert t.fails(format('delete from public.weekly_reviews where id = %L', wid)), 'A must not delete own weekly review';
+  perform t.logout();
+  assert (select count(*) from public.question_answers where question_id = q1 and author_id = a) = 1, 'question answer disappeared';
+  assert (select count(*) from public.weekly_reviews where id = wid) = 1, 'weekly review disappeared';
+
+  -- 17c. Soft-deleted notes are hidden from the other member via RLS, while author can still see and restore them
+  perform t.login('A');
+  insert into public.notes(kind, body) values ('sweet', 'soft delete test') returning id into soft_id;
+  perform t.logout();
+  perform t.login('B');
+  assert t.n(format('select count(*) from public.notes where id = %L', soft_id)) = 1, 'B should see published note';
+  perform t.logout();
+  perform t.login('A');
+  update public.notes set deleted_at = now() where id = soft_id;
+  assert t.n(format('select count(*) from public.notes where id = %L', soft_id)) = 1, 'A must still see own soft-deleted note for undo';
+  perform t.logout();
+  perform t.login('B');
+  assert t.n(format('select count(*) from public.notes where id = %L', soft_id)) = 0, 'B saw a soft-deleted note';
+  perform t.logout();
+  perform t.login('A');
+  update public.notes set deleted_at = null where id = soft_id;
+  perform t.logout();
+  perform t.login('B');
+  assert t.n(format('select count(*) from public.notes where id = %L', soft_id)) = 1, 'restored note should be visible to B again';
+  perform t.logout();
+
+  -- 17d. Storage policy for notes/ in memories: draft, soft-deleted, and orphan note photos are hidden from the other member
+  insert into storage.objects(bucket_id, name, owner_id) values
+    ('memories', 'notes/' || a || '/draft-pic.webp', a),
+    ('memories', 'notes/' || a || '/pub-pic.webp', a),
+    ('memories', 'notes/' || a || '/orphan.webp', a);
+  perform t.login('A');
+  insert into public.notes(kind, body, is_draft, photo_path) values ('wish', 'draft with pic', true, 'notes/' || a || '/draft-pic.webp') returning id into draft_pic_id;
+  insert into public.notes(kind, body, photo_path) values ('sweet', 'published with pic', 'notes/' || a || '/pub-pic.webp') returning id into pub_pic_id;
+  assert t.n('select count(*) from storage.objects where bucket_id = ''memories'' and name like ''notes/%''') = 3, 'A should see own note photos';
+  perform t.logout();
+  perform t.login('B');
+  assert t.n('select count(*) from storage.objects where bucket_id = ''memories'' and name like ''notes/%''') = 1, 'B should see only published note photo';
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'notes/' || a || '/pub-pic.webp')) = 1, 'B cannot see published note photo';
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'notes/' || a || '/draft-pic.webp')) = 0, 'B saw draft note photo';
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'notes/' || a || '/orphan.webp')) = 0, 'B saw orphan note photo';
+  perform t.logout();
+  perform t.login('A');
+  update public.notes set deleted_at = now() where id = pub_pic_id;
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'notes/' || a || '/pub-pic.webp')) = 1, 'A should still see own soft-deleted note photo';
+  perform t.logout();
+  perform t.login('B');
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'notes/' || a || '/pub-pic.webp')) = 0, 'B saw soft-deleted note photo';
+  perform t.logout();
+  perform t.login('A');
+  update public.notes set deleted_at = null where id = pub_pic_id;
+  perform t.logout();
+  perform t.login('B');
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'notes/' || a || '/pub-pic.webp')) = 1, 'B should see restored note photo again';
+  perform t.logout();
+
+  -- 17e. Tightened DB rules: weekly_reviews lower bound, feelings.type check, feelings.seen_at cannot be reset to NULL
+  perform t.login('A');
+  assert t.fails(format('insert into public.weekly_reviews(week_start, high) values (%L, ''way back'')', mon - 28)), 'too-old weekly review accepted';
+  assert t.fails(format('insert into public.feelings(to_id, type) values (%L, ''bogus'')', b)), 'unknown feeling type accepted';
+  perform t.logout();
+  perform t.login('B');
+  assert t.fails(format('update public.feelings set seen_at = null where id = %L', cp)), 'receiver must not reset seen_at back to null';
+  perform t.logout();
+  assert (select seen_at is not null from public.feelings where id = cp), 'seen_at was cleared';
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

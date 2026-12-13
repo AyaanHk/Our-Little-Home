@@ -1,4 +1,4 @@
-import type { OrbShape } from './orb'
+import { orbFill, type OrbShape } from './orb'
 
 export type Face = 'smile' | 'excited' | 'content' | 'cozy' | 'loved' | 'sleepy' | 'sad' | 'wobbly'
 
@@ -153,8 +153,22 @@ export function buildHistory(rows: MoodRow[], meId: string, today: string, weeks
   return grid
 }
 
+/** Single source of truth for battery thresholds and slider defaults (0–30 low, 31–65 mid, 66–100 high). */
+export const BATTERY_LOW_MAX = 30
+export const BATTERY_MID_MAX = 65
+export const BATTERY_DEFAULT = 70
+export const BATTERY_STEP = 5
+
 export function batteryInfo(value: number): { label: string; level: 'low' | 'mid' | 'high' } {
-  if (value <= 20) return { label: 'Running low', level: 'low' }
-  if (value <= 55) return { label: 'Half charged', level: 'mid' }
+  if (value <= BATTERY_LOW_MAX) return { label: 'Running low', level: 'low' }
+  if (value <= BATTERY_MID_MAX) return { label: 'Half charged', level: 'mid' }
   return { label: 'Plenty of energy', level: 'high' }
+}
+
+/** Accessible label for a person's mood orb, naming the mood word when set and staying accurate for weather-only rows. */
+export function orbAriaLabel(name: string, color?: string | null): string {
+  const def = moodFor(color)
+  if (def) return `${name}'s mood today: ${def.label}`
+  if (orbFill(color)) return `${name}'s mood today`
+  return `${name} hasn't set a mood today`
 }

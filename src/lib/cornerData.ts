@@ -29,15 +29,22 @@ export interface RecentFeeling {
   seen_at: string | null
 }
 
+export interface CachedQuestion {
+  day: string
+  questionId: string
+}
+
 /** Everything the home screen, top bar and Today page need, gathered in one place. */
 export interface CornerData {
   day: string
   moods: CornerMood[]
   selfies: { author_id: string; status: string }[]
   hasQuestionToday: boolean
+  todayQuestionId?: string | null
   answers: { author_id: string }[]
   pet: { name: string; last_fed_at: string | null } | null
   surprise: { content: Record<string, unknown> } | null
+  carePackagesUnseen: number
   feelingsUnseen: number
   recentFeelings: RecentFeeling[]
   lettersWaiting: number
@@ -60,28 +67,50 @@ async function rows<T>(query: Result<T>): Promise<T[]> {
   }
 }
 
-export async function loadCornerData(meId: string, timeZone: string, now: Date = new Date()): Promise<CornerData> {
+async function resolveTodayQuestionId(day: string, cached?: CachedQuestion | null): Promise<string | null> {
+  if (cached && cached.day === day && cached.questionId) {
+    return cached.questionId
+  }
+  try {
+    const { data, error } = await supabase.rpc('todays_question', { p_day: day })
+    if (error || !data) return null
+    const list = Array.isArray(data) ? data : [data]
+    const first = list[0] as { question_id?: string } | undefined
+    return first?.question_id ?? null
+  } catch {
+    return null
+  }
+}
+
+async function loadQuestionAndAnswers(
+  day: string,
+  cached?: CachedQuestion | null,
+): Promise<{ questionId: string | null; answers: { author_id: string }[] }> {
+  const questionId = await resolveTodayQuestionId(day, cached)
+  if (!questionId) return { questionId: null, answers: [] }
+  const answers = await rows<{ author_id: string }>(
+    supabase.from('question_answers').select('author_id').eq('question_id', questionId),
+  )
+  return { questionId, answers }
+}
+
+export async function loadCornerData(
+  meId: string,
+  timeZone: string,
+  now: Date = new Date(),
+  cachedQuestion?: CachedQuestion | null,
+): Promise<CornerData> {
   const day = todayIn(timeZone, now)
   const nowIso = now.toISOString()
   const since = new Date(now.getTime() - 86_400_000).toISOString()
 
-  try {
-    await supabase.rpc('todays_question', { p_day: day })
-  } catch {
-    // Ignore: home screen remains tolerant if the RPC fails or is unavailable.
-  }
-
-  const assignment = (await rows<{ question_id: string }>(
-    supabase.from('daily_question_assignments').select('question_id').eq('date', day).limit(1),
-  ))[0]
-
   const [
     moods,
     selfies,
-    answers,
+    questionInfo,
     pet,
     surprise,
-    feelings,
+    unseenFeelings,
     recentFeelings,
     letters,
     capsules,
@@ -94,12 +123,10 @@ export async function loadCornerData(meId: string, timeZone: string, now: Date =
       supabase.from('moods').select('author_id, orb_color, orb_shape, note, weather, battery, battery_note').eq('day', day),
     ),
     rows<CornerData['selfies'][number]>(supabase.from('selfies').select('author_id, status').eq('day', day)),
-    assignment
-      ? rows<{ author_id: string }>(supabase.from('question_answers').select('author_id').eq('question_id', assignment.question_id))
-      : Promise.resolve([] as { author_id: string }[]),
+    loadQuestionAndAnswers(day, cachedQuestion),
     rows<{ name: string; last_fed_at: string | null }>(supabase.from('pet_state').select('name, last_fed_at').limit(1)),
     rows<{ content: Record<string, unknown> }>(supabase.from('daily_surprises').select('content').eq('day', day).limit(1)),
-    rows<{ id: string }>(supabase.from('feelings').select('id').eq('to_id', meId).is('seen_at', null)),
+    rows<{ id: string; type: string }>(supabase.from('feelings').select('id, type').eq('to_id', meId).is('seen_at', null)),
     rows<RecentFeeling>(
       supabase
         .from('feelings')
@@ -118,15 +145,20 @@ export async function loadCornerData(meId: string, timeZone: string, now: Date =
     rows<CornerData['upcomingCapsules'][number]>(supabase.rpc('upcoming_capsules')),
   ])
 
+  const carePackagesUnseen = unseenFeelings.filter((f) => f.type === 'care-package').length
+  const feelingsUnseen = unseenFeelings.length - carePackagesUnseen
+
   return {
     day,
     moods,
     selfies,
-    hasQuestionToday: Boolean(assignment),
-    answers,
+    hasQuestionToday: Boolean(questionInfo.questionId),
+    todayQuestionId: questionInfo.questionId,
+    answers: questionInfo.answers,
     pet: pet[0] ?? null,
     surprise: surprise[0] ?? null,
-    feelingsUnseen: feelings.length,
+    carePackagesUnseen,
+    feelingsUnseen,
     recentFeelings,
     lettersWaiting: letters.length,
     capsulesWaiting: capsules.filter((c) => c.author_id !== meId && !c.opened_at).length,

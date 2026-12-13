@@ -6,4 +6,5 @@ export const PATHS = {
   surprise: '/surprises/daily-surprise-box',
   sendFeeling: '/reach-out/send-a-feeling',
   addNote: '/daily-notes/sweet-things-little-wishes',
+  comfort: '/mood-weather/comfort-menu',
 } as const

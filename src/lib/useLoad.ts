@@ -7,7 +7,7 @@ export interface LoadState<T> {
   reload: () => Promise<void>
 }
 
-/** Loads async data on mount/key change, polls optionally, and refreshes when the tab regains focus. */
+/** Loads async data on mount/key change, polls only while visible, and keeps existing data on refresh failures. */
 export function useLoad<T>(fetcher: () => Promise<T>, key: string, pollMs?: number): LoadState<T> {
   const [data, setData] = useState<T | null>(null)
   const [loading, setLoading] = useState(true)
@@ -30,6 +30,7 @@ export function useLoad<T>(fetcher: () => Promise<T>, key: string, pollMs?: numb
       setLoading(false)
     } catch {
       if (!aliveRef.current || seq !== seqRef.current) return
+      // Keep any previously loaded data intact so transient poll failures do not wipe the screen.
       setFailed(true)
       setLoading(false)
     }
@@ -37,15 +38,35 @@ export function useLoad<T>(fetcher: () => Promise<T>, key: string, pollMs?: numb
 
   useEffect(() => {
     aliveRef.current = true
+    let timer: number | null = null
+
+    const stopTimer = () => {
+      if (timer !== null) {
+        window.clearInterval(timer)
+        timer = null
+      }
+    }
+    const startTimer = () => {
+      if (pollMs && pollMs > 0 && timer === null && document.visibilityState === 'visible') {
+        timer = window.setInterval(() => void run(false), pollMs)
+      }
+    }
+
     void run(true)
-    const timer = pollMs && pollMs > 0 ? window.setInterval(() => void run(false), pollMs) : null
+    startTimer()
+
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void run(false)
+      if (document.visibilityState === 'hidden') {
+        stopTimer()
+      } else if (document.visibilityState === 'visible') {
+        void run(false)
+        startTimer()
+      }
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       aliveRef.current = false
-      if (timer !== null) window.clearInterval(timer)
+      stopTimer()
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [key, pollMs, run])

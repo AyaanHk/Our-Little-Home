@@ -111,11 +111,14 @@ export function sortNotes(notes: Note[], key: SortKey, dir: SortDir, names: Reco
   })
 }
 
+export type GratitudeKind = 'gratitude' | 'love'
+
 export interface GratitudeRow {
   id: string
   created_at: string
   author_id: string
   body: string
+  kind: GratitudeKind
   source_note_id: string | null
 }
 
@@ -124,7 +127,7 @@ export interface JarItem {
   created_at: string
   author_id: string
   body: string
-  kind: 'sweet' | 'thanks'
+  kind: 'sweet' | 'thanks' | 'love'
 }
 
 export function jarItems(
@@ -136,7 +139,13 @@ export function jarItems(
     .map((n) => ({ id: n.id, created_at: n.created_at, author_id: n.author_id, body: n.body, kind: 'sweet' }))
   const fromThanks: JarItem[] = thanks
     .filter((t) => t.source_note_id == null)
-    .map((t) => ({ id: t.id, created_at: t.created_at, author_id: t.author_id, body: t.body, kind: 'thanks' }))
+    .map((t) => ({
+      id: t.id,
+      created_at: t.created_at,
+      author_id: t.author_id,
+      body: t.body,
+      kind: t.kind === 'love' ? 'love' : 'thanks',
+    }))
   return [...fromNotes, ...fromThanks].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
 }
 

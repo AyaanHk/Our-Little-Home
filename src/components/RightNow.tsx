@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useAuth } from '../app/AuthProvider'
 import { useCornerData } from '../app/CornerData'
 import { buildFeed } from '../lib/feed'
@@ -18,9 +19,26 @@ export function RightNow() {
       ) : (
         <ul className="flex flex-col gap-2">
           {items.map((item) => (
-            <li key={item.key} className="flex items-center gap-3">
-              <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-card2 text-lg">{item.emoji}</span>
-              {item.text}
+            <li key={item.key}>
+              {item.to ? (
+                <Link
+                  to={item.to}
+                  className="-mx-2 flex min-h-[44px] items-center gap-3 rounded-2xl px-2 py-1 transition-colors hover:bg-card2"
+                >
+                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card2 text-lg">
+                    {item.emoji}
+                  </span>
+                  <span>{item.text}</span>
+                  <span aria-hidden="true" className="ml-auto text-ink-soft">→</span>
+                </Link>
+              ) : (
+                <div className="flex items-center gap-3">
+                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card2 text-lg">
+                    {item.emoji}
+                  </span>
+                  <span>{item.text}</span>
+                </div>
+              )}
             </li>
           ))}
         </ul>
