@@ -27,6 +27,8 @@ export function JarTab() {
   const [picked, setPicked] = useState<JarItem | null>(null)
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
+  const [loveBody, setLoveBody] = useState('')
+  const [loveBusy, setLoveBusy] = useState(false)
 
   const loaded = useLoad<JarItem[]>(
     async () => {
@@ -74,6 +76,21 @@ export function JarTab() {
     }
     setBody('')
     show({ message: 'Dropped into the jar ✨' })
+    await loaded.reload()
+  }
+  async function addLoveYou(e: FormEvent) {
+    e.preventDefault()
+    const trimmed = loveBody.trim()
+    if (!trimmed || loveBusy) return
+    setLoveBusy(true)
+    const { error } = await supabase.from('gratitude_items').insert({ body: `Love you: ${trimmed}` })
+    setLoveBusy(false)
+    if (error) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+    setLoveBody('')
+    show({ message: 'Dropped into the jar 💗' })
     await loaded.reload()
   }
 
@@ -181,7 +198,7 @@ export function JarTab() {
       </section>
 
       {items.length === 0 && (
-        <EmptyState title="The jar is waiting">Add a sweet thing or drop a quick thank-you note below.</EmptyState>
+        <EmptyState title="The jar is waiting">Drop a quick thanku or a sweet I love you note below</EmptyState>
       )}
 
       <form onSubmit={addThankYou} className="card flex flex-col gap-3">
@@ -201,6 +218,25 @@ export function JarTab() {
           Drop into the jar ✨
         </button>
       </form>
+
+      <form onSubmit={addLoveYou} className="card flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">Drop a quick love-you</h2>
+        <label className="flex flex-col gap-1 text-sm font-semibold">
+          I love you because…
+          <input
+            type="text"
+            className="field"
+            maxLength={280}
+            placeholder="The way you make me laugh…"
+            value={loveBody}
+            onChange={(e) => setLoveBody(e.target.value)}
+          />
+        </label>
+        <button type="submit" className="btn-primary self-start" disabled={!loveBody.trim() || loveBusy}>
+          Drop into the jar 💗
+        </button>
+      </form>
+
     </div>
   )
 }
