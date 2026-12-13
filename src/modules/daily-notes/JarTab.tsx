@@ -198,18 +198,18 @@ export function JarTab() {
       </section>
 
       {items.length === 0 && (
-        <EmptyState title="The jar is waiting">Drop a quick thanku or a sweet I love you note below</EmptyState>
+        <EmptyState title="The jar is waiting">Drop a little thanku or a sweet love note in the jar💮</EmptyState>
       )}
 
       <form onSubmit={addThankYou} className="card flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Drop a quick thank-you</h2>
+        <h2 className="text-lg font-semibold">Tuck in a tiny thanku</h2>
         <label className="flex flex-col gap-1 text-sm font-semibold">
-          Thank you for…
+          Thank you for/cuz…
           <input
             type="text"
             className="field"
             maxLength={280}
-            placeholder="Checking in on me today…"
+            placeholder="Listening to me ramble today…"
             value={body}
             onChange={(e) => setBody(e.target.value)}
           />
@@ -220,14 +220,14 @@ export function JarTab() {
       </form>
 
       <form onSubmit={addLoveYou} className="card flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Drop a quick love-you</h2>
+        <h2 className="text-lg font-semibold">Tuck in a tiny love note</h2>
         <label className="flex flex-col gap-1 text-sm font-semibold">
-          I love you because…
+          I love you cuz/for…
           <input
             type="text"
             className="field"
             maxLength={280}
-            placeholder="The way you make me laugh…"
+            placeholder="Being my safe space today…"
             value={loveBody}
             onChange={(e) => setLoveBody(e.target.value)}
           />

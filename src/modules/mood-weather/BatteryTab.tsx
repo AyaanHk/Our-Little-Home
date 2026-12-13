@@ -21,7 +21,7 @@ export function BatteryTab() {
   const mySaved = data?.moods.find((m) => m.author_id === profile.id)
   const otherSaved = other ? data?.moods.find((m) => m.author_id === other.id) : undefined
 
-  const value = draftVal ?? mySaved?.battery ?? 70
+  const value = draftVal ?? mySaved?.battery ?? 50
   const note = draftNote ?? mySaved?.battery_note ?? ''
   const info = batteryInfo(value)
   const otherLow = other && otherSaved?.battery !== null && otherSaved?.battery !== undefined && otherSaved.battery <= 30
@@ -87,7 +87,7 @@ export function BatteryTab() {
             type="range"
             min={0}
             max={100}
-            step={5}
+            step={1}
             value={value}
             aria-valuetext={`${value} percent, ${info.label}`}
             onChange={(e) => setDraftVal(Number(e.target.value))}

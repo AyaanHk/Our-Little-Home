@@ -90,7 +90,7 @@ export function NotesTab() {
           aria-expanded={composing}
           onClick={() => setComposing((v) => !v)}
         >
-          {composing ? 'Close composer' : 'Add a sweet thing or a wish 💗'}
+          {composing ? 'Close composer' : 'Something sweet I noticed, or a tiny wish 🎀'}
         </button>
 
         <div className="flex gap-2" role="group" aria-label="View mode">
