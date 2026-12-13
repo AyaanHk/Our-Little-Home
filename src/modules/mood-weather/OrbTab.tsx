@@ -1,0 +1,150 @@
+import { useState, type FormEvent } from 'react'
+import { useAuth } from '../../app/AuthProvider'
+import { useCornerData } from '../../app/CornerData'
+import { useToast } from '../../app/Toast'
+import { MoodOrb } from '../../components/MoodOrb'
+import { MOODS, SHAPE_CHOICES, moodFor } from '../../lib/moods'
+import { orbShape, type OrbShape } from '../../lib/orb'
+import { SAVE_PROBLEM, saveMood } from '../../lib/moodApi'
+
+export function OrbTab() {
+  const { profile, other } = useAuth()
+  const { data, refresh } = useCornerData()
+  const { show } = useToast()
+
+  const [draftColor, setDraftColor] = useState<string | undefined>(undefined)
+  const [draftShape, setDraftShape] = useState<OrbShape | undefined>(undefined)
+  const [draftNote, setDraftNote] = useState<string | undefined>(undefined)
+  const [busy, setBusy] = useState(false)
+
+  if (!profile) return null
+
+  const mySaved = data?.moods.find((m) => m.author_id === profile.id)
+  const otherSaved = other ? data?.moods.find((m) => m.author_id === other.id) : undefined
+
+  const color = draftColor ?? mySaved?.orb_color ?? null
+  const shape = draftShape ?? orbShape(mySaved?.orb_shape)
+  const note = draftNote ?? mySaved?.note ?? ''
+
+  const myDef = moodFor(mySaved?.orb_color)
+  const otherDef = moodFor(otherSaved?.orb_color)
+  const otherName = other?.display_name ?? ''
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    if (!profile || !data || !color) return
+    setBusy(true)
+    const ok = await saveMood(profile.id, data.day, {
+      orb_color: color,
+      orb_shape: shape,
+      note: note.trim() || null,
+    })
+    setBusy(false)
+    if (!ok) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+    setDraftColor(undefined)
+    setDraftShape(undefined)
+    setDraftNote(undefined)
+    await refresh()
+    show({ message: 'Your orb is shining ☁️' })
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <section aria-label="Today's mood orbs" className="card grid grid-cols-1 gap-6 sm:grid-cols-2">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <MoodOrb
+            size={92}
+            color={mySaved?.orb_color}
+            shape={mySaved?.orb_shape}
+            label={myDef ? `You feel ${myDef.label}` : "You haven't shared a mood yet today"}
+          />
+          <p className="font-heading text-lg font-semibold">You</p>
+          <p className="text-sm text-ink-soft">{myDef ? myDef.label : 'not shared yet'}</p>
+          {mySaved?.note && <p className="font-hand text-2xl text-ink">“{mySaved.note}”</p>}
+        </div>
+
+        {other && (
+          <div className="flex flex-col items-center gap-2 text-center">
+            <MoodOrb
+              size={92}
+              color={otherSaved?.orb_color}
+              shape={otherSaved?.orb_shape}
+              label={otherDef ? `${otherName} feels ${otherDef.label}` : `${otherName} hasn't shared a mood yet today`}
+            />
+            <p className="font-heading text-lg font-semibold">{otherName}</p>
+            <p className="text-sm text-ink-soft">{otherDef ? otherDef.label : 'not shared yet'}</p>
+            {otherSaved?.note && <p className="font-hand text-2xl text-ink">“{otherSaved.note}”</p>}
+          </div>
+        )}
+      </section>
+
+      <form onSubmit={onSubmit} className="card flex flex-col gap-5">
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 font-heading text-lg font-semibold">How are you feeling today?</legend>
+          <div className="grid grid-cols-4 gap-2">
+            {MOODS.map((m) => {
+              const selected = color === m.color
+              return (
+                <button
+                  key={m.color}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setDraftColor(m.color)}
+                  className={`flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-2xl border-2 px-1 py-2 text-xs font-semibold transition-transform active:scale-95 sm:text-sm ${
+                    selected ? 'border-primary bg-card2 text-ink shadow-soft' : 'border-transparent bg-bg text-ink-soft'
+                  }`}
+                >
+                  <span aria-hidden="true">
+                    <MoodOrb color={m.color} shape={shape} size={40} label="" />
+                  </span>
+                  <span>{m.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 font-heading text-base font-semibold">Pick a shape</legend>
+          <div className="flex flex-wrap gap-2">
+            {SHAPE_CHOICES.map((s) => {
+              const selected = shape === s.id
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setDraftShape(s.id)}
+                  className={`min-h-[44px] rounded-full border-2 px-4 py-2 text-sm font-semibold transition-transform active:scale-95 ${
+                    selected ? 'border-primary bg-primary text-on-primary shadow-soft' : 'border-line bg-bg text-ink'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              )
+            })}
+          </div>
+        </fieldset>
+
+        <label className="flex flex-col gap-1 text-sm font-semibold">
+          A little note (optional)
+          <input
+            type="text"
+            className="field"
+            maxLength={140}
+            placeholder="What's on your mind?"
+            value={note}
+            onChange={(e) => setDraftNote(e.target.value)}
+          />
+        </label>
+
+        <button type="submit" className="btn-primary self-start" disabled={!data || !color || busy}>
+          {mySaved?.orb_color ? 'Update my orb' : 'Share my orb'}
+        </button>
+      </form>
+    </div>
+  )
+}

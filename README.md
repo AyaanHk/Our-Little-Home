@@ -2,7 +2,7 @@
 
 A tiny private website for two. React + Vite + Tailwind on the front, Supabase for the database, sign-in and storage, GitHub Pages for hosting. Everything here runs on free plans.
 
-> **Build status:** Phase 2 of 8 done (version 0.2.0): foundation, nicknames and passwords, and the illustrated home town. See "What works today" at the bottom.
+> **Build status:** Phase 3 of 8 done (version 0.3.0): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, and Daily Notes. See "What works today" at the bottom.
 
 ## Selfies: how they work
 
@@ -77,25 +77,34 @@ Open the address it prints. Sign in. The first time each of you signs in, you'll
 
 ## Commands
 - `npm run dev`: run locally
-- `npm test`: unit tests (selfie handling, save-to-phone, countdown, date maths, password rules, both edge functions, copy rules)
+- `npm test`: unit tests (selfie handling, save-to-phone, countdown, date maths, password rules, mood/weather/notes/jar/review logic, both edge functions, copy and styling rules)
 - `npm run build`: production build
 - `npm run lint`: code checks
 
 ## Tests for the privacy rules
-`supabase/tests/rls_test.sql` checks the privacy rules: strangers see nothing, answers stay hidden until both have answered, letters and capsules stay sealed, selfies reveal only after you post yours, the 24-hour life can't be extended, and expired photos can't be opened. It was run against PostgreSQL 16 with Supabase's `auth` and `storage` parts stubbed, both with and without automatic table grants, and after a reset-and-rerun, and every check passed. Re-run it against your real project only on a throwaway copy, never on the live one.
+`supabase/tests/rls_test.sql` checks the privacy rules: strangers see nothing, answers and weekly reviews stay hidden until both have submitted (and become final once revealed), letters and capsules stay sealed, draft wishes stay private and shared wishes cannot revert to drafts, wish status changes go through `set_wish_status`, care packages cannot be altered by the receiver, mood check-ins merge safely and reject out-of-range days, selfies reveal only after you post yours, the 24-hour life can't be extended, and expired photos can't be opened. It was run against PostgreSQL with Supabase's `auth` and `storage` parts stubbed, both with and without automatic table grants, and every check passed. Re-run it against your real project only on a throwaway copy, never on the live one.
 
 ### Version 0.2.0: the town
 - **No database changes this time.** Just update the code (copy the files in, commit and push).
 - New: the illustrated town on the home screen (tablet and desktop), a sky header with the puppy on phones, both mood orbs in the top bar, the "today" ribbon, a "right now" feed, small "new" badges on buildings, and the floating heart with quick actions on phones.
 - The ribbon, orbs, badges and feed already read the real tables. They stay empty or unticked until the modules that fill them are built (mood in Phase 3, selfies in Phase 4, and so on).
 
-## What works today (Phase 2)
+### Version 0.3.0: Mood & Weather + Daily Notes
+- **Run `supabase/migrations/0003_mood_weather_daily_notes.sql`** once in a **New query** in Supabase SQL Editor, click **Run**, and choose **"Run with RLS"** when asked. Nothing is deleted.
+- **No new edge functions** are needed for this update.
+- New:
+  - **Mood & Weather:** Check-in Orb (8 moods with faces + 5 shapes + note, updating the top bar and Today ribbon), Our Weather (combined forecast + 8-week history grid), Battery Meter (0–100 energy slider + "what would help" + gentle low-battery nudge), and Comfort Menu (your comfort list with 10-second Undo, plus sending and receiving care packages).
+  - **Daily Notes:** Sweet Things & Little Wishes (cards and sortable/filterable table, compressed WebP photos, private drafts, wish statuses with a "resolved" stamp, and 10-second Undo delete), Gratitude Jar (glowing jar of sweet things + quick thank-yous, tap to pull a memory), Question of the Day (160 seeded questions, hidden-until-both reveal, archive, and add your own), and Weekly Review (Sunday window with week-long catch-up, hidden-until-both reveal, and archive).
+
+## What works today (Phase 3)
 - Sign-in, private two-person access, "this corner is private" screen for anyone else
 - Pastel design system, day and night modes, mobile bottom bar, desktop nav, Ctrl/Cmd+K jump menu
 - Home: an illustrated, softly animated town (clouds, sun and moon, stars at night, season particles, a wandering puppy that sleeps late at night). Each building opens its module. On phones it becomes a sky header and bubble cards.
-- Today ribbon (mood, selfie, question, feed the puppy, surprise box), mood orbs, "right now" feed, badges and the quick-action heart
+- Today ribbon (mood, selfie, question, feed the puppy, surprise box), mood orbs with faces, "right now" feed (including care packages), badges and the quick-action heart
+- **Mood & Weather:** Check-in Orb, Our Weather + 8-week history, Battery Meter, and Comfort Menu with care packages
+- **Daily Notes:** Sweet Things & Little Wishes (with photos, drafts, statuses and table view), Gratitude Jar, Question of the Day (160 seeded questions), and Weekly Review
 - Settings: your name, a nickname for each other, change your password, help the other person back in, theme
 - Full database with privacy rules, private storage buckets, 24-hour selfie rules and hourly cleanup
 - Selfie and photo handling code (uncompressed selfies, save to phone, countdown), unit tested
 
-Not built yet: the rest of every module (notes, selfie booth, pet, games, adventures, reach out, memories, mood, surprises), notifications, offline mode and export.
+Not built yet: Show Up (selfie booth), Our Little World (pet and room), stars/streaks/badges engine, Play Together, Adventures & Dreams, Reach Out (feelings, promises, mailbox, voice drawer), Time Capsule & Memories, Surprises & Rewards, notifications, realtime, offline mode and export.

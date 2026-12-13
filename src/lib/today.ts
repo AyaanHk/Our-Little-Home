@@ -20,7 +20,9 @@ export interface Chip {
 
 export function buildChips(d: CornerData | null, meId: string, otherId: string | null, timeZone: string, now: Date = new Date()): Chip[] {
   const has = (list: { author_id: string }[], id: string | null) => (id ? list.some((r) => r.author_id === id) : false)
-  const myMood = has(d?.moods ?? [], meId)
+  // Mood rows are shared by orb, weather and battery; only an orb colour counts as sharing a mood orb.
+  const orbMoods = (d?.moods ?? []).filter((m) => Boolean(m.orb_color))
+  const myMood = has(orbMoods, meId)
   const mySelfie = has(d?.selfies ?? [], meId)
   const myAnswer = has(d?.answers ?? [], meId)
   const petFedToday = Boolean(d?.pet?.last_fed_at && todayIn(timeZone, new Date(d.pet.last_fed_at)) === todayIn(timeZone, now))
@@ -28,7 +30,7 @@ export function buildChips(d: CornerData | null, meId: string, otherId: string |
   const surpriseOpened = Array.isArray(opened) && opened.includes(meId)
 
   return [
-    { id: 'mood', label: 'Mood', emoji: '☁️', to: PATHS.mood, people: { me: myMood, other: has(d?.moods ?? [], otherId) }, done: myMood },
+    { id: 'mood', label: 'Mood', emoji: '☁️', to: PATHS.mood, people: { me: myMood, other: has(orbMoods, otherId) }, done: myMood },
     // The other person's selfie and answer only become visible once you have posted yours.
     { id: 'selfie', label: 'Selfie', emoji: '📸', to: PATHS.selfie, people: { me: mySelfie, other: mySelfie ? has(d?.selfies ?? [], otherId) : null }, done: mySelfie },
     { id: 'question', label: 'Question', emoji: '💭', to: PATHS.question, people: { me: myAnswer, other: myAnswer ? has(d?.answers ?? [], otherId) : null }, done: myAnswer },

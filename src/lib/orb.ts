@@ -1,16 +1,17 @@
-export type OrbShape = 'round' | 'star' | 'heart' | 'cloud'
-export const ORB_SHAPES: OrbShape[] = ['round', 'star', 'heart', 'cloud']
+export type OrbShape = 'round' | 'cloud' | 'flower' | 'star' | 'heart'
+export const ORB_SHAPES: OrbShape[] = ['round', 'cloud', 'flower', 'star', 'heart']
 
+// Fixed hex (not theme variables) so the orb and its face stay readable in night mode too.
 const NAMED: Record<string, string> = {
-  blush: 'var(--blush)', rose: 'var(--rose)', berry: 'var(--berry)', lavender: 'var(--lavender)',
-  periwinkle: 'var(--periwinkle)', butter: 'var(--butter)', peach: 'var(--peach)', mint: 'var(--mint)', sky: 'var(--sky)',
+  blush: '#FFD6E0', rose: '#F4A6BC', berry: '#E8799A', lavender: '#E4D9FF',
+  periwinkle: '#B9B4F5', butter: '#FFF1B8', peach: '#FFD9C0', mint: '#D4F1E4', sky: '#CFE8FF',
 }
 
 /** A palette name or #RRGGBB becomes a fill colour. Anything else (or nothing) is null: "no mood shared yet". */
 export function orbFill(color?: string | null): string | null {
   if (!color) return null
   const c = color.trim().toLowerCase()
-  if (c in NAMED) return NAMED[c]
+  if (Object.prototype.hasOwnProperty.call(NAMED, c)) return NAMED[c]
   return /^#[0-9a-f]{6}$/.test(c) ? c : null
 }
 

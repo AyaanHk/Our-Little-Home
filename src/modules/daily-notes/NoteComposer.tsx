@@ -1,0 +1,234 @@
+import { useRef, useState, type FormEvent } from 'react'
+import { useAuth } from '../../app/AuthProvider'
+import { useToast } from '../../app/Toast'
+import { ImageError, compressImage } from '../../lib/image'
+import { SAVE_PROBLEM } from '../../lib/moodApi'
+import { TAG_LABEL, type Note, type NoteKind, type WishTag } from '../../lib/notes'
+import { supabase } from '../../lib/supabase'
+
+interface NoteComposerProps {
+  editing?: Note
+  onDone: () => void
+  onCancel?: () => void
+}
+
+const TAGS: WishTag[] = ['tiny', 'medium', 'lets_talk']
+
+export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
+  const { profile } = useAuth()
+  const { show } = useToast()
+
+  const [kind, setKind] = useState<NoteKind>(editing?.kind ?? 'sweet')
+  const [body, setBody] = useState(editing?.body ?? '')
+  const [tag, setTag] = useState<WishTag>(editing?.tag ?? 'tiny')
+  const [isDraft, setIsDraft] = useState(editing?.is_draft ?? false)
+  const [file, setFile] = useState<File | null>(null)
+  const [errorMsg, setErrorMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  if (!profile) return null
+
+  const isWish = kind === 'wish'
+  const prompt = isWish ? "Something I'd love a little more of…" : 'Something sweet I noticed…'
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    if (!profile || busy) return
+    const trimmed = body.trim()
+    if (!trimmed) {
+      setErrorMsg('Write a little something first.')
+      return
+    }
+    setErrorMsg('')
+    setBusy(true)
+
+    if (editing) {
+      const patch: Record<string, unknown> = { body: trimmed }
+      if (editing.kind === 'wish') {
+        patch.tag = tag
+        if (editing.is_draft && !isDraft) patch.is_draft = false
+      }
+      const { error } = await supabase.from('notes').update(patch).eq('id', editing.id)
+      setBusy(false)
+      if (error) {
+        show({ message: SAVE_PROBLEM })
+        return
+      }
+      show({ message: 'Saved ☁️' })
+      onDone()
+      return
+    }
+
+    let uploadedPath: string | null = null
+    if (file) {
+      try {
+        const webp = await compressImage(file)
+        const path = `notes/${profile.id}/${crypto.randomUUID()}.webp`
+        const { error: upErr } = await supabase.storage
+          .from('memories')
+          .upload(path, webp, { contentType: 'image/webp' })
+        if (upErr) {
+          setBusy(false)
+          show({ message: SAVE_PROBLEM })
+          return
+        }
+        uploadedPath = path
+      } catch (err) {
+        setBusy(false)
+        if (err instanceof ImageError) {
+          setErrorMsg(err.message)
+        } else {
+          show({ message: SAVE_PROBLEM })
+        }
+        return
+      }
+    }
+
+    const { error } = await supabase.from('notes').insert({
+      kind,
+      body: trimmed,
+      tag: isWish ? tag : null,
+      is_draft: isWish ? isDraft : false,
+      photo_path: uploadedPath,
+    })
+
+    if (error) {
+      if (uploadedPath) {
+        await supabase.storage.from('memories').remove([uploadedPath])
+      }
+      setBusy(false)
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+
+    setBusy(false)
+    setBody('')
+    setFile(null)
+    setIsDraft(false)
+    setTag('tiny')
+    if (fileInputRef.current) fileInputRef.current.value = ''
+
+    if (!isWish) show({ message: 'Added something sweet 💗' })
+    else if (isDraft) show({ message: 'Saved as a draft only you can see 🌱' })
+    else show({ message: 'Little wish added 🌱' })
+    onDone()
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="card flex flex-col gap-4">
+      {!editing && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Note type">
+          <button
+            type="button"
+            aria-pressed={kind === 'sweet'}
+            onClick={() => setKind('sweet')}
+            className={`min-h-[44px] rounded-full border-2 px-4 py-2 text-sm font-semibold ${
+              kind === 'sweet' ? 'border-primary bg-primary text-on-primary shadow-soft' : 'border-line bg-bg text-ink'
+            }`}
+          >
+            Sweet thing 💗
+          </button>
+          <button
+            type="button"
+            aria-pressed={kind === 'wish'}
+            onClick={() => setKind('wish')}
+            className={`min-h-[44px] rounded-full border-2 px-4 py-2 text-sm font-semibold ${
+              kind === 'wish' ? 'border-primary bg-primary text-on-primary shadow-soft' : 'border-line bg-bg text-ink'
+            }`}
+          >
+            Little wish 🌱
+          </button>
+        </div>
+      )}
+
+      <label className="flex flex-col gap-1 text-sm font-semibold">
+        {prompt}
+        <textarea
+          className="field min-h-[110px] py-3"
+          maxLength={2000}
+          placeholder={prompt}
+          value={body}
+          onChange={(e) => {
+            setBody(e.target.value)
+            if (errorMsg) setErrorMsg('')
+          }}
+        />
+      </label>
+
+      {isWish && (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <label className="flex flex-col gap-1 text-sm font-semibold sm:min-w-[180px]">
+            Size
+            <select className="field" value={tag} onChange={(e) => setTag(e.target.value as WishTag)}>
+              {TAGS.map((t) => (
+                <option key={t} value={t}>
+                  {TAG_LABEL[t]}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {(!editing || editing.is_draft) && (
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-semibold">
+              <input
+                type="checkbox"
+                className="h-5 w-5 accent-[var(--primary)]"
+                checked={isDraft}
+                onChange={(e) => setIsDraft(e.target.checked)}
+              />
+              Keep this as a draft only I can see
+            </label>
+          )}
+        </div>
+      )}
+
+      {!editing && (
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1 text-sm font-semibold">
+            Add a photo (optional)
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="field py-2 text-sm"
+              onChange={(e) => {
+                setFile(e.target.files?.[0] ?? null)
+                if (errorMsg) setErrorMsg('')
+              }}
+            />
+          </label>
+          {file && (
+            <button
+              type="button"
+              className="self-start text-xs font-semibold text-ink-soft underline"
+              onClick={() => {
+                setFile(null)
+                if (fileInputRef.current) fileInputRef.current.value = ''
+              }}
+            >
+              Remove photo
+            </button>
+          )}
+        </div>
+      )}
+
+      {errorMsg && (
+        <p role="alert" className="text-sm font-semibold text-primary">
+          {errorMsg}
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className="btn-primary" disabled={busy}>
+          {busy ? 'Saving…' : editing ? 'Save changes' : isWish && isDraft ? 'Save draft' : 'Save note'}
+        </button>
+        {onCancel && (
+          <button type="button" className="btn-soft" disabled={busy} onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
+  )
+}

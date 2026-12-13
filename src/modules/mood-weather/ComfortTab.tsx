@@ -1,0 +1,301 @@
+import { useState, type FormEvent } from 'react'
+import { useAuth } from '../../app/AuthProvider'
+import { useCornerData } from '../../app/CornerData'
+import { useToast } from '../../app/Toast'
+import { EmptyState } from '../../components/EmptyState'
+import { LoadError } from '../../components/LoadError'
+import { SAVE_PROBLEM } from '../../lib/moodApi'
+import { supabase } from '../../lib/supabase'
+import { useLoad } from '../../lib/useLoad'
+
+interface ComfortItem {
+  id: string
+  owner_id: string
+  text: string
+}
+
+interface CarePackage {
+  id: string
+  from_id: string
+  type: string
+  item: string | null
+  note: string | null
+  created_at: string
+  seen_at: string | null
+}
+
+interface ComfortData {
+  items: ComfortItem[]
+  packages: CarePackage[]
+}
+
+function shortDate(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone }).format(new Date(iso))
+}
+
+export function ComfortTab() {
+  const { profile, other } = useAuth()
+  const { refresh } = useCornerData()
+  const { show } = useToast()
+
+  const [newItem, setNewItem] = useState('')
+  const [sendingItemId, setSendingItemId] = useState<string | null>(null)
+  const [packageNote, setPackageNote] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const meId = profile?.id ?? ''
+  const loaded = useLoad<ComfortData>(
+    async () => {
+      if (!meId) return { items: [], packages: [] }
+      const [itemsRes, pkgRes] = await Promise.all([
+        supabase.from('comfort_items').select('id, owner_id, text').order('created_at', { ascending: true }),
+        supabase
+          .from('feelings')
+          .select('id, from_id, type, item, note, created_at, seen_at')
+          .eq('type', 'care-package')
+          .eq('to_id', meId)
+          .order('created_at', { ascending: false })
+          .limit(20),
+      ])
+      if (itemsRes.error) throw itemsRes.error
+      if (pkgRes.error) throw pkgRes.error
+      return {
+        items: (itemsRes.data ?? []) as ComfortItem[],
+        packages: (pkgRes.data ?? []) as CarePackage[],
+      }
+    },
+    `comfort|${meId}`,
+    30_000,
+  )
+
+  if (!profile) return null
+  if (loaded.failed) return <LoadError onRetry={() => void loaded.reload()} />
+  if (loaded.loading && !loaded.data) {
+    return (
+      <div className="flex flex-col gap-4" aria-hidden="true">
+        <div className="h-32 animate-pulse rounded-card bg-card" />
+        <div className="h-32 animate-pulse rounded-card bg-card" />
+      </div>
+    )
+  }
+
+  const items = loaded.data?.items ?? []
+  const packages = loaded.data?.packages ?? []
+  const myItems = items.filter((i) => i.owner_id === profile.id)
+  const otherItems = other ? items.filter((i) => i.owner_id === other.id) : []
+
+  async function markSeen(id: string) {
+    setBusy(true)
+    const { error } = await supabase.from('feelings').update({ seen_at: new Date().toISOString() }).eq('id', id)
+    setBusy(false)
+    if (error) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+    await loaded.reload()
+    await refresh()
+  }
+
+  async function sendPackage(e: FormEvent, itemText: string) {
+    e.preventDefault()
+    if (!other || busy) return
+    setBusy(true)
+    const { error } = await supabase.from('feelings').insert({
+      to_id: other.id,
+      type: 'care-package',
+      item: itemText,
+      note: packageNote.trim() || null,
+    })
+    setBusy(false)
+    if (error) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+    setSendingItemId(null)
+    setPackageNote('')
+    show({ message: `Care package on its way to ${other.display_name} 🎁` })
+  }
+
+  async function addItem(e: FormEvent) {
+    e.preventDefault()
+    const cleaned = newItem.trim()
+    if (!cleaned || busy) return
+    setBusy(true)
+    const { error } = await supabase.from('comfort_items').insert({ text: cleaned })
+    setBusy(false)
+    if (error) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+    setNewItem('')
+    await loaded.reload()
+    show({ message: 'Added to your comfort menu 💗' })
+  }
+
+  async function removeItem(item: ComfortItem) {
+    if (busy) return
+    setBusy(true)
+    const { error } = await supabase.from('comfort_items').delete().eq('id', item.id)
+    setBusy(false)
+    if (error) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+    await loaded.reload()
+    show({
+      message: 'Removed from your list',
+      actionLabel: 'Undo',
+      durationMs: 10_000,
+      onAction: () => {
+        void (async () => {
+          const { error: undoErr } = await supabase.from('comfort_items').insert({ text: item.text })
+          if (undoErr) show({ message: SAVE_PROBLEM })
+          else await loaded.reload()
+        })()
+      },
+    })
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      {/* 1. Care packages for you */}
+      <section aria-label="Care packages for you" className="card flex flex-col gap-3">
+        <h2 className="text-xl font-semibold">Care packages for you</h2>
+        {packages.length === 0 ? (
+          <p className="text-ink-soft">No care packages waiting right now 🎁</p>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {packages.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-bg p-4">
+                <div className="flex flex-col gap-1">
+                  <p className="font-heading text-base font-semibold">
+                    <span aria-hidden="true">🎁 </span>
+                    {p.item || 'A little care package'}
+                  </p>
+                  {p.note && <p className="font-hand text-2xl text-ink">“{p.note}”</p>}
+                  <p className="text-xs text-ink-soft">{shortDate(p.created_at, profile.timezone)}</p>
+                </div>
+                {!p.seen_at ? (
+                  <button type="button" className="btn-primary text-sm" disabled={busy} onClick={() => void markSeen(p.id)}>
+                    Got it 💗
+                  </button>
+                ) : (
+                  <span className="rounded-full bg-done px-3 py-1 text-xs font-semibold text-ink">Received ✓</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* 2. Things that help the other person */}
+      {other && (
+        <section aria-label={`Things that help ${other.display_name}`} className="card flex flex-col gap-3">
+          <h2 className="text-xl font-semibold">Things that help {other.display_name}</h2>
+          {otherItems.length === 0 ? (
+            <p className="text-ink-soft">{other.display_name} hasn&apos;t added anything to their menu yet.</p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {otherItems.map((it) => {
+                const open = sendingItemId === it.id
+                return (
+                  <li key={it.id} className="flex flex-col gap-3 rounded-2xl bg-bg p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-ink">{it.text}</span>
+                      <button
+                        type="button"
+                        className="btn-soft text-sm"
+                        aria-expanded={open}
+                        disabled={busy}
+                        onClick={() => {
+                          setSendingItemId(open ? null : it.id)
+                          setPackageNote('')
+                        }}
+                      >
+                        Send 🎁
+                      </button>
+                    </div>
+                    {open && (
+                      <form onSubmit={(e) => void sendPackage(e, it.text)} className="flex flex-col gap-2 border-t border-line pt-3">
+                        <label className="flex flex-col gap-1 text-sm font-semibold">
+                          Add a little note (optional)
+                          <input
+                            type="text"
+                            className="field"
+                            maxLength={280}
+                            placeholder="Thinking of you…"
+                            value={packageNote}
+                            onChange={(e) => setPackageNote(e.target.value)}
+                          />
+                        </label>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="submit" className="btn-primary text-sm" disabled={busy}>
+                            Send care package
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-soft text-sm"
+                            onClick={() => {
+                              setSendingItemId(null)
+                              setPackageNote('')
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {/* 3. My list */}
+      <section aria-label="My comfort list" className="card flex flex-col gap-4">
+        <h2 className="text-xl font-semibold">My list</h2>
+        <p className="text-sm text-ink-soft">Things that help when you&apos;re feeling low or tired.</p>
+
+        {myItems.length === 0 ? (
+          <EmptyState title="Your comfort list is empty">Add a snack, a song, or a tiny thing that helps.</EmptyState>
+        ) : (
+          <ul className="flex flex-wrap gap-2">
+            {myItems.map((it) => (
+              <li key={it.id} className="inline-flex items-center gap-1 rounded-full bg-card2 pl-4 pr-1 text-sm font-semibold text-ink">
+                <span>{it.text}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${it.text}`}
+                  disabled={busy}
+                  onClick={() => void removeItem(it)}
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-ink-soft hover:text-ink"
+                >
+                  <span aria-hidden="true">✕</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <form onSubmit={addItem} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <label className="flex flex-1 flex-col gap-1 text-sm font-semibold">
+            Something that helps me
+            <input
+              type="text"
+              className="field"
+              maxLength={80}
+              placeholder="Warm tea, a voice note, cozy movie…"
+              value={newItem}
+              onChange={(e) => setNewItem(e.target.value)}
+            />
+          </label>
+          <button type="submit" className="btn-primary self-start sm:self-end" disabled={!newItem.trim() || busy}>
+            Add
+          </button>
+        </form>
+      </section>
+    </div>
+  )
+}

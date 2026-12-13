@@ -1,0 +1,206 @@
+import { useState, type FormEvent } from 'react'
+import { useAuth } from '../../app/AuthProvider'
+import { useToast } from '../../app/Toast'
+import { EmptyState } from '../../components/EmptyState'
+import { LoadError } from '../../components/LoadError'
+import { SAVE_PROBLEM } from '../../lib/moodApi'
+import { jarItems, jarLevel, pickMemory, type GratitudeRow, type JarItem, type Note } from '../../lib/notes'
+import { rand } from '../../lib/rand'
+import { supabase } from '../../lib/supabase'
+import { useLoad } from '../../lib/useLoad'
+import { whenLabel } from './NoteCard'
+
+const JAR_COLORS = ['#FFF1B8', '#FFD6E0', '#FFD9C0', '#D4F1E4', '#CFE8FF', '#E4D9FF']
+
+function hashId(s: string): number {
+  let h = 0
+  for (let i = 0; i < s.length; i++) {
+    h = (h * 31 + s.charCodeAt(i)) | 0
+  }
+  return Math.abs(h)
+}
+
+export function JarTab() {
+  const { profile, other } = useAuth()
+  const { show } = useToast()
+
+  const [picked, setPicked] = useState<JarItem | null>(null)
+  const [body, setBody] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const loaded = useLoad<JarItem[]>(
+    async () => {
+      const [notesRes, thanksRes] = await Promise.all([
+        supabase
+          .from('notes')
+          .select('id, created_at, author_id, body, kind, deleted_at')
+          .eq('kind', 'sweet')
+          .is('deleted_at', null),
+        supabase.from('gratitude_items').select('id, created_at, author_id, body, source_note_id'),
+      ])
+      if (notesRes.error) throw notesRes.error
+      if (thanksRes.error) throw thanksRes.error
+      return jarItems((notesRes.data ?? []) as Note[], (thanksRes.data ?? []) as GratitudeRow[])
+    },
+    `jar|${profile?.id ?? ''}`,
+    30_000,
+  )
+
+  if (!profile) return null
+  if (loaded.failed) return <LoadError onRetry={() => void loaded.reload()} />
+  if (loaded.loading && !loaded.data) {
+    return <div aria-hidden="true" className="h-72 animate-pulse rounded-card bg-card" />
+  }
+
+  const items = loaded.data ?? []
+  const level = jarLevel(items.length)
+  const visible = items.slice(0, 60)
+
+  function pullMemory() {
+    const next = pickMemory(items, new Date(), Math.random, picked?.id)
+    setPicked(next)
+  }
+
+  async function addThankYou(e: FormEvent) {
+    e.preventDefault()
+    const trimmed = body.trim()
+    if (!trimmed || busy) return
+    setBusy(true)
+    const { error } = await supabase.from('gratitude_items').insert({ body: trimmed })
+    setBusy(false)
+    if (error) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+    setBody('')
+    show({ message: 'Dropped into the jar ✨' })
+    await loaded.reload()
+  }
+
+  // Interior fill bounds in viewBox 0 0 220 260: interior y runs 72..236 (height 164)
+  const fillH = Math.max(items.length > 0 ? 34 : 0, Math.round(level * 158))
+  const fillTop = 236 - fillH
+
+  return (
+    <div className="flex flex-col gap-5">
+      <section aria-label="Gratitude jar" className="card flex flex-col items-center gap-4 text-center">
+        <button
+          type="button"
+          disabled={items.length === 0}
+          onClick={pullMemory}
+          aria-label={items.length === 0 ? 'Gratitude jar is empty' : 'Tap the jar to pull out a memory'}
+          className="rounded-3xl p-2 transition-transform active:scale-95 disabled:opacity-80"
+        >
+          <svg width="200" height="236" viewBox="0 0 220 260" aria-hidden="true">
+            {/* Lid */}
+            <rect x="64" y="14" width="92" height="22" rx="9" fill="var(--wood)" stroke="var(--line)" strokeWidth="3" />
+            <rect x="74" y="34" width="72" height="14" rx="5" fill="var(--card2)" stroke="var(--line)" strokeWidth="3" />
+            {/* Jar body */}
+            <path
+              d="M68 48 H152 C176 58 188 78 188 104 V214 C188 234 174 246 154 246 H66 C46 246 32 234 32 214 V104 C32 78 44 58 68 48 Z"
+              fill="var(--bg)"
+              stroke="var(--line)"
+              strokeWidth="4"
+            />
+            {/* Soft fill glow */}
+            {fillH > 0 && (
+              <rect
+                x="40"
+                y={fillTop}
+                width="140"
+                height={fillH}
+                rx="18"
+                fill="var(--butter)"
+                opacity="0.22"
+              />
+            )}
+            {/* Glowing stars (sweet notes) and hearts (thank-yous) */}
+            {visible.map((item, idx) => {
+              const h = hashId(item.id)
+              const x = 52 + rand(h, 1) * 116
+              const minY = Math.max(72, fillTop + 8)
+              const y = minY + rand(h, 2) * Math.max(10, 228 - minY)
+              const col = JAR_COLORS[h % JAR_COLORS.length]
+              const delay = `${((idx % 7) * 0.45).toFixed(2)}s`
+              return (
+                <g key={item.id} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}>
+                  <g className="jar-item" style={{ animationDelay: delay }}>
+                    {item.kind === 'sweet' ? (
+                      <polygon
+                        points="0,-9 2.4,-2.6 9,-2.2 3.8,1.9 5.5,8.5 0,4.7 -5.5,8.5 -3.8,1.9 -9,-2.2 -2.4,-2.6"
+                        fill={col}
+                        stroke="#5B4466"
+                        strokeOpacity="0.25"
+                        strokeWidth="1"
+                      />
+                    ) : (
+                      <path
+                        d="M0 7 C-8 1 -9 -5 -4.5 -7 C-2 -8 0 -6 0 -4 C0 -6 2 -8 4.5 -7 C9 -5 8 1 0 7 Z"
+                        fill={col}
+                        stroke="#5B4466"
+                        strokeOpacity="0.25"
+                        strokeWidth="1"
+                      />
+                    )}
+                  </g>
+                </g>
+              )
+            })}
+            {/* Glass highlight */}
+            <path d="M52 84 V194" stroke="#ffffff" strokeWidth="6" strokeLinecap="round" opacity="0.45" />
+          </svg>
+        </button>
+
+        <p className="text-sm font-semibold text-ink-soft">
+          {items.length} little {items.length === 1 ? 'treasure' : 'treasures'} so far
+        </p>
+
+        <button type="button" className="btn-primary" disabled={items.length === 0} onClick={pullMemory}>
+          Pull out a memory ✨
+        </button>
+
+        <div aria-live="polite" className="w-full max-w-md">
+          {picked && (
+            <div key={picked.id} className="pop-in flex flex-col items-center gap-2 rounded-2xl bg-bg p-5 text-center shadow-soft">
+              <span className="rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink">
+                {picked.kind === 'sweet' ? '💗 sweet thing' : '✨ thank you'}
+              </span>
+              <p className="font-hand text-2xl text-ink whitespace-pre-wrap break-words">“{picked.body}”</p>
+              <p className="text-xs text-ink-soft">
+                {picked.author_id === profile.id ? 'You' : (other?.display_name ?? 'Someone')} ·{' '}
+                {whenLabel(picked.created_at, profile.timezone)}
+              </p>
+              {items.length > 1 && (
+                <button type="button" className="btn-soft mt-1 text-sm" onClick={pullMemory}>
+                  Another one
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {items.length === 0 && (
+        <EmptyState title="The jar is waiting">Add a sweet thing or drop a quick thank-you note below.</EmptyState>
+      )}
+
+      <form onSubmit={addThankYou} className="card flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">Drop a quick thank-you</h2>
+        <label className="flex flex-col gap-1 text-sm font-semibold">
+          Thank you for…
+          <input
+            type="text"
+            className="field"
+            maxLength={280}
+            placeholder="Checking in on me today…"
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+          />
+        </label>
+        <button type="submit" className="btn-primary self-start" disabled={!body.trim() || busy}>
+          Drop into the jar ✨
+        </button>
+      </form>
+    </div>
+  )
+}

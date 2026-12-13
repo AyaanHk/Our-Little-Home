@@ -9,6 +9,7 @@ import { NamePrompt } from '../components/NamePrompt'
 import { OrbPair } from '../components/OrbPair'
 import { Fab } from '../components/Fab'
 import { CornerDataProvider } from './CornerData'
+import { ToastProvider } from './Toast'
 import { daysOfUs, greetingFor } from '../lib/time'
 
 const NAV = [
@@ -112,7 +113,9 @@ function Shell() {
 export function Layout() {
   return (
     <CornerDataProvider>
-      <Shell />
+      <ToastProvider>
+        <Shell />
+      </ToastProvider>
     </CornerDataProvider>
   )
 }

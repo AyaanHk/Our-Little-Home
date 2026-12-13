@@ -24,6 +24,10 @@ alter table storage.objects enable row level security;
 
 do $$
 declare a uuid; b uuid; c uuid; q uuid; n bigint; tbl text; sid uuid; exp timestamptz;
+  -- Phase 3 (section 16). d0 = today in UTC (the server's idea of "today").
+  q1 uuid; q2 uuid; q3 uuid; wid uuid; nid uuid; wish uuid; draft uuid; cp uuid;
+  d0 date := (now() at time zone 'utc')::date;
+  mon date := date_trunc('week', (now() at time zone 'utc')::date)::date;
 begin
   insert into auth.users default values returning id into a; insert into t.ids values ('A', a);
   insert into auth.users default values returning id into b; insert into t.ids values ('B', b);
@@ -187,6 +191,144 @@ begin
   perform set_config('role', 'anon', true); assert t.fails(format('select public.set_nickname(%L, ''x'')', b)), 'anon set a nickname'; perform t.logout();
   perform t.login('B'); perform public.set_nickname(a, ''); perform t.logout();
   assert (select nickname from public.profiles where id = a) is null, 'empty nickname clears it';
+
+  -- 16. Phase 3 (0003): question of the day, answers, weekly reviews, notes, care packages, moods
+  -- 16a. Question of the day: same for both, different tomorrow, nothing far away, members only
+  assert (select count(*) from public.questions where category in ('gentle', 'fun', 'deep')) >= 150, 'at least 150 seeded questions';
+  perform t.login('A'); select x.question_id into q1 from public.todays_question(d0) x; perform t.logout();
+  perform t.login('B'); select x.question_id into q2 from public.todays_question(d0) x; perform t.logout();
+  assert q1 is not null and q1 = q2, 'both people must get the same question today';
+  perform t.login('A');
+  select x.question_id into q3 from public.todays_question(d0 + 1) x;
+  assert q3 is not null and q3 <> q1, 'tomorrow must get a different question';
+  assert t.fails(format('select * from public.todays_question(%L::date)', d0 + 5)), 'a day far away must fail';
+  assert t.fails('insert into public.questions(text, category) values (''hi'', ''ours'')'), 'too-short question accepted';
+  assert t.fails('insert into public.questions(text, category) values (''What is your favourite cloud?'', ''spooky'')'), 'unknown category accepted';
+  insert into public.questions(text, category) values ('What is a tiny thing you noticed about me today?', 'ours');
+  perform t.logout();
+  assert (select count(*) from public.questions where category = 'ours') = 1, 'own question not saved';
+  assert (select count(*) from public.daily_question_assignments where date = d0) = 1, 'exactly one assignment for today';
+  perform t.login('C'); assert t.fails(format('select * from public.todays_question(%L::date)', d0)), 'stranger got a question'; perform t.logout();
+  perform set_config('role', 'anon', true); assert t.fails(format('select * from public.todays_question(%L::date)', d0)), 'anon got a question'; perform t.logout();
+
+  -- 16b. Answers: hidden until both, nobody edits the other's, final once both answered
+  perform t.login('A');
+  assert t.fails(format('insert into public.question_answers(question_id, body) values (%L, ''   '')', q1)), 'empty answer accepted';
+  insert into public.question_answers(question_id, body) values (q1, 'a cozy answer');
+  update public.question_answers set body = 'a cozier answer' where question_id = q1;  -- still allowed: B has not answered yet
+  perform t.logout();
+  perform t.login('B');
+  assert t.n(format('select count(*) from public.question_answers where question_id = %L', q1)) = 0, 'B saw A answer before answering (0003)';
+  update public.question_answers set body = 'hacked' where question_id = q1;
+  insert into public.question_answers(question_id, body) values (q1, 'my answer');
+  update public.question_answers set body = 'hacked' where question_id = q1 and author_id = a;
+  perform t.logout();
+  assert (select body from public.question_answers where question_id = q1 and author_id = a) = 'a cozier answer', 'B edited A answer';
+  perform t.login('A');
+  assert t.fails(format('update public.question_answers set body = ''changed'' where question_id = %L and author_id = %L', q1, a)), 'answers must be final once both answered';
+  assert t.n(format('select count(*) from public.question_answers where question_id = %L', q1)) = 2, 'A should see both answers';
+  perform t.logout();
+  perform t.login('B'); assert t.n(format('select count(*) from public.question_answers where question_id = %L', q1)) = 2, 'B should see both answers'; perform t.logout();
+
+  -- 16c. Weekly reviews: Mondays only, not in the future, not empty, hidden until both submit, final
+  perform t.login('A');
+  assert t.fails(format('insert into public.weekly_reviews(week_start, high) values (%L, ''x'')', mon + 1)), 'non-Monday week accepted';
+  assert t.fails(format('insert into public.weekly_reviews(week_start, high) values (%L, ''x'')', mon + 14)), 'future week accepted';
+  assert t.fails(format('insert into public.weekly_reviews(week_start, high, low, next_week) values (%L, ''  '', null, '''')', mon)), 'empty review accepted';
+  assert t.fails(format('insert into public.weekly_reviews(week_start, high) values (%L, repeat(''x'', 601))', mon)), 'too-long review accepted';
+  insert into public.weekly_reviews(week_start, high, submitted_at) values (mon, 'a sunny walk', null) returning id into wid;
+  assert (select submitted_at from public.weekly_reviews where id = wid) is not null, 'submitted_at must be set by the server';
+  perform t.logout();
+  perform t.login('B');
+  assert t.n(format('select count(*) from public.weekly_reviews where week_start = %L', mon)) = 0, 'B saw A review before submitting';
+  insert into public.weekly_reviews(week_start, low) values (mon, 'a rainy monday');
+  assert t.n(format('select count(*) from public.weekly_reviews where week_start = %L', mon)) = 2, 'B should see both reviews';
+  perform t.logout();
+  perform t.login('A');
+  assert t.n(format('select count(*) from public.weekly_reviews where week_start = %L', mon)) = 2, 'A should see both reviews';
+  assert t.fails(format('update public.weekly_reviews set high = ''changed'' where id = %L', wid)), 'reviews must be final';
+  perform t.logout();
+  assert (select high from public.weekly_reviews where id = wid) = 'a sunny walk', 'review text changed';
+
+  -- 16d. Notes: server-decided status, own photo folder, drafts, wish status by either person
+  perform t.login('A');
+  insert into public.notes(kind, body, tag, status, is_draft) values ('sweet', 'you made me tea', 'tiny', 'resolved', true) returning id into nid;
+  assert (select tag is null and status is null and resolved_at is null and not is_draft from public.notes where id = nid), 'sweet notes carry no tag/status/draft';
+  insert into public.notes(kind, body, tag, status, resolved_at) values ('wish', 'more walks please', 'lets_talk', 'resolved', now()) returning id into wish;
+  assert (select status = 'open' and resolved_at is null from public.notes where id = wish), 'a wish must start open';
+  assert t.fails('insert into public.notes(kind, body) values (''sweet'', ''   '')'), 'empty note accepted';
+  assert t.fails(format('insert into public.notes(kind, body, photo_path) values (''sweet'', ''pic'', %L)', 'notes/' || b || '/x.webp')), 'photo in the other person''s folder accepted';
+  assert t.fails(format('insert into public.notes(kind, body, photo_path) values (''sweet'', ''pic'', %L)', 'misc/' || a || '/x.webp')), 'photo outside notes/ accepted';
+  insert into public.notes(kind, body, photo_path) values ('sweet', 'pic', 'notes/' || a || '/x.webp');
+  insert into public.notes(kind, body, is_draft) values ('wish', 'secret draft', true) returning id into draft;
+  perform t.logout();
+  perform t.login('B');
+  assert t.n(format('select count(*) from public.notes where id = %L', draft)) = 0, 'B saw A draft (0003)';
+  perform public.set_wish_status(wish, 'talked_about');
+  assert coalesce(current_setting('olc.status_change', true), '0') = '0', 'status flag leaked after set_wish_status';
+  perform t.logout();
+  assert (select status from public.notes where id = wish) = 'talked_about', 'B could not mark talked about';
+  perform t.login('B'); perform public.set_wish_status(wish, 'resolved'); perform t.logout();
+  assert (select status = 'resolved' and resolved_at is not null from public.notes where id = wish), 'resolved must set resolved_at';
+  perform t.login('B');
+  perform public.set_wish_status(wish, 'open');
+  assert t.fails(format('select public.set_wish_status(%L, ''bogus'')', wish)), 'bogus status accepted';
+  assert t.fails(format('select public.set_wish_status(%L, ''resolved'')', draft)), 'status on someone else''s draft accepted';
+  assert t.fails(format('select public.set_wish_status(%L, ''resolved'')', nid)), 'status on a sweet note accepted';
+  update public.notes set body = 'hacked' where id = wish;  -- not B's note: nothing happens
+  perform t.logout();
+  assert (select status = 'open' and resolved_at is null and body = 'more walks please' from public.notes where id = wish), 'back to open must clear resolved_at; B must not edit A note';
+  perform t.login('A');
+  assert t.fails(format('select public.set_wish_status(%L, ''resolved'')', draft)), 'status on own draft accepted';
+  update public.notes set status = 'resolved', resolved_at = now() where id = wish;
+  assert (select status = 'open' and resolved_at is null from public.notes where id = wish), 'direct status edits must be ignored';
+  assert coalesce(current_setting('olc.status_change', true), '0') = '0', 'status flag set outside set_wish_status';
+  update public.notes set is_draft = true where id = wish;
+  assert (select not is_draft from public.notes where id = wish), 'a shared wish must not become a draft again';
+  update public.notes set kind = 'sweet', author_id = b where id = wish;
+  assert (select kind = 'wish' and author_id = a from public.notes where id = wish), 'kind and author must not change';
+  update public.notes set is_draft = false where id = draft;  -- sharing a draft is allowed
+  perform t.logout();
+  perform t.login('B'); assert t.n(format('select count(*) from public.notes where id = %L', draft)) = 1, 'shared draft should be visible'; perform t.logout();
+  perform t.login('C'); assert t.fails(format('select public.set_wish_status(%L, ''resolved'')', wish)), 'stranger changed a wish'; perform t.logout();
+
+  -- 16e. Care packages: sender writes item + note; receiver may only mark it seen
+  perform t.login('A');
+  insert into public.feelings(to_id, type, item, note) values (b, 'care-package', 'warm soup', 'get cozy soon') returning id into cp;
+  assert t.fails(format('insert into public.feelings(to_id, type, item, note) values (%L, ''care-package'', ''tea'', repeat(''x'', 281))', b)), 'care package note over 280 accepted';
+  assert t.fails(format('insert into public.feelings(to_id, type, item) values (%L, ''care-package'', repeat(''x'', 81))', b)), 'care package item over 80 accepted';
+  perform t.logout();
+  perform t.login('B');
+  update public.feelings set seen_at = now() where id = cp;
+  assert t.fails(format('update public.feelings set item = ''hacked'' where id = %L', cp)), 'receiver changed the item';
+  assert t.fails(format('update public.feelings set note = ''hacked'' where id = %L', cp)), 'receiver changed the note';
+  perform t.logout();
+  assert (select seen_at is not null and item = 'warm soup' and note = 'get cozy soon' from public.feelings where id = cp), 'care package not stored or seen correctly';
+
+  -- 16f. Moods: orb, weather and battery merge into one row; bad values refused
+  perform t.login('A');
+  insert into public.moods(day, orb_color, orb_shape, note) values (d0, 'sky', 'flower', 'calm')
+    on conflict (author_id, day) do update set orb_color = excluded.orb_color, orb_shape = excluded.orb_shape, note = excluded.note;
+  insert into public.moods(day, weather) values (d0, 'rainbow')
+    on conflict (author_id, day) do update set weather = excluded.weather;
+  insert into public.moods(day, battery, battery_note) values (d0, 40, 'tea please')
+    on conflict (author_id, day) do update set battery = excluded.battery, battery_note = excluded.battery_note;
+  assert t.n(format('select count(*) from public.moods where author_id = %L and day = %L', a, d0)) = 1, 'mood parts must share one row';
+  assert (select orb_color || '/' || orb_shape || '/' || weather || '/' || battery || '/' || note from public.moods where author_id = a and day = d0) = 'sky/flower/rainbow/40/calm', 'partial saves overwrote other parts';
+  assert t.fails(format('insert into public.moods(day, orb_color) values (%L, ''red'') on conflict (author_id, day) do update set orb_color = excluded.orb_color', d0)), 'bad colour accepted';
+  assert t.fails(format('insert into public.moods(day, orb_shape) values (%L, ''blob'') on conflict (author_id, day) do update set orb_shape = excluded.orb_shape', d0)), 'bad shape accepted';
+  assert t.fails(format('insert into public.moods(day, weather) values (%L, ''foggy'') on conflict (author_id, day) do update set weather = excluded.weather', d0)), 'bad weather accepted';
+  assert t.fails(format('insert into public.moods(day, battery) values (%L, 101) on conflict (author_id, day) do update set battery = excluded.battery', d0)), 'battery 101 accepted';
+  assert t.fails(format('insert into public.moods(day, note) values (%L, repeat(''x'', 141)) on conflict (author_id, day) do update set note = excluded.note', d0)), 'long mood note accepted';
+  assert t.fails(format('insert into public.moods(day, orb_color) values (%L, ''sky'')', d0 + 10)), 'a day far away accepted';
+  update public.moods set day = d0 - 30 where author_id = a and day = d0;
+  assert t.n(format('select count(*) from public.moods where author_id = %L and day = %L', a, d0)) = 1, 'mood day must not change';
+  perform t.logout();
+  perform t.login('B');
+  assert t.n(format('select count(*) from public.moods where author_id = %L', a)) = 1, 'B should read A mood';
+  update public.moods set orb_color = 'rose' where author_id = a;  -- not B's row: nothing happens
+  perform t.logout();
+  assert (select orb_color from public.moods where author_id = a and day = d0) = 'sky', 'B changed A mood';
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

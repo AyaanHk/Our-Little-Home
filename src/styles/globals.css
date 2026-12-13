@@ -131,3 +131,53 @@
 /* Tailwind can't add opacity to colours that come from CSS variables, so these are written by hand. */
 .scrim { background: color-mix(in srgb, var(--plum) 45%, transparent); }
 .bar-bg { background: color-mix(in srgb, var(--bg) 82%, transparent); }
+
+/* ---------------------------------------------------------- Phase 3 motion & tables */
+@keyframes stamp-in {
+  0% { transform: scale(2.2) rotate(-18deg); opacity: 0; }
+  100% { transform: scale(1) rotate(-8deg); opacity: 1; }
+}
+.stamp {
+  display: inline-block;
+  animation: stamp-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes reveal-in {
+  0% { opacity: 0; transform: translateY(14px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.reveal { animation: reveal-in 0.6s ease-out both; }
+.reveal-2 { animation: reveal-in 0.6s ease-out 0.35s both; }
+
+@keyframes jar-glow {
+  0%, 100% { opacity: 0.78; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+.jar-item { transform-box: fill-box; transform-origin: center; animation: jar-glow 3.4s ease-in-out infinite; }
+
+@media (max-width: 767px) {
+  .stack-table,
+  .stack-table tbody,
+  .stack-table tr,
+  .stack-table td {
+    display: block;
+    width: 100%;
+  }
+  .stack-table thead { display: none; }
+  .stack-table tr {
+    margin-bottom: 0.75rem;
+    padding: 0.85rem 1rem;
+    border-radius: 20px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
+  .stack-table td {
+    padding: 0.25rem 0;
+    border: 0;
+  }
+  .stack-table td[data-label]::before {
+    content: attr(data-label) ': ';
+    font-weight: 700;
+    color: var(--ink-soft);
+  }
+}
