@@ -152,7 +152,8 @@ describe('PetCornerTab', () => {
     await renderCorner()
 
     expect(container.textContent).toContain('Biscuit')
-    expect(container.textContent).toContain('120 stars')
+    const starPill = container.querySelector('.pet-star-pill')
+    expect(starPill?.textContent).toContain('120 stars')
     expect(container.textContent).toContain('Level 3')
     expect(container.textContent).toContain('20 / 50 XP')
     expect(container.textContent).toContain('Fullness')

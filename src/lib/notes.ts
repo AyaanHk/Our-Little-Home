@@ -15,6 +15,8 @@ export interface Note {
   is_draft: boolean
   photo_path: string | null
   resolved_at: string | null
+  resolve_requested_by?: string | null
+  resolve_requested_at?: string | null
   deleted_at: string | null
 }
 
@@ -151,6 +153,33 @@ export function jarItems(
 
 export const NOTES_PAGE_SIZE = 50
 export const JAR_PAGE_SIZE = 50
+export const NOTE_EDIT_WINDOW_MS = 15 * 60 * 1000
+export const NOTE_DELETE_WINDOW_MS = 48 * 60 * 60 * 1000
+export const NOTE_PURGE_DELAY_MS = 24 * 60 * 60 * 1000
+
+/** Own notes/wishes can be edited for 15 minutes after sending (private drafts stay editable until shared). */
+export function canEditNote(
+  note: Pick<Note, 'created_at' | 'is_draft' | 'deleted_at'>,
+  now: Date = new Date(),
+): boolean {
+  if (note.deleted_at) return false
+  if (note.is_draft) return true
+  const createdMs = Date.parse(note.created_at)
+  if (!Number.isFinite(createdMs)) return false
+  return now.getTime() - createdMs <= NOTE_EDIT_WINDOW_MS
+}
+
+/** Own notes/wishes can be deleted for 48 hours (2 days) after sending (private drafts stay deletable until shared). */
+export function canDeleteNote(
+  note: Pick<Note, 'created_at' | 'is_draft' | 'deleted_at'>,
+  now: Date = new Date(),
+): boolean {
+  if (note.deleted_at) return false
+  if (note.is_draft) return true
+  const createdMs = Date.parse(note.created_at)
+  if (!Number.isFinite(createdMs)) return false
+  return now.getTime() - createdMs <= NOTE_DELETE_WINDOW_MS
+}
 
 /** Collapses line breaks and repeated whitespace for a clean single-line table preview. */
 export function notePreview(body: string): string {

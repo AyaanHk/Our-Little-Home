@@ -206,7 +206,7 @@ export function PetCornerTab() {
       {/* Hero pet stage */}
       <section aria-label={`${pet.name}'s corner`} className="card flex flex-col items-center gap-3 text-center">
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <span className="rounded-full bg-butter px-3 py-1 text-xs font-semibold text-ink">
+          <span className="pet-star-pill rounded-full px-3 py-1 text-xs font-semibold">
             ⭐ {totalStars} {totalStars === 1 ? 'star' : 'stars'}
           </span>
           <span className="rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink">

@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ToastProvider } from '../../app/Toast'
-import { notePreview, type Note, type WishStatus } from '../../lib/notes'
+import { canDeleteNote, canEditNote, notePreview, type Note, type WishStatus } from '../../lib/notes'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -138,6 +138,41 @@ describe('notePreview', () => {
   })
 })
 
+describe('canEditNote and canDeleteNote time windows', () => {
+  const sentAt = '2026-12-14T10:00:00Z'
+  const base = makeNote({ created_at: sentAt })
+
+  it('allows editing only within 15 minutes and deleting only within 48 hours of sending', () => {
+    const at14m = new Date('2026-12-14T10:14:59Z')
+    const at16m = new Date('2026-12-14T10:16:00Z')
+    const at47h = new Date('2026-12-16T09:59:59Z')
+    const at49h = new Date('2026-12-16T11:00:00Z')
+
+    expect(canEditNote(base, at14m)).toBe(true)
+    expect(canDeleteNote(base, at14m)).toBe(true)
+
+    expect(canEditNote(base, at16m)).toBe(false)
+    expect(canDeleteNote(base, at16m)).toBe(true)
+
+    expect(canEditNote(base, at47h)).toBe(false)
+    expect(canDeleteNote(base, at47h)).toBe(true)
+
+    expect(canEditNote(base, at49h)).toBe(false)
+    expect(canDeleteNote(base, at49h)).toBe(false)
+  })
+
+  it('keeps private drafts editable and deletable until shared, and blocks deleted notes', () => {
+    const at100h = new Date('2026-12-18T14:00:00Z')
+    const draft = makeNote({ created_at: sentAt, kind: 'wish', is_draft: true })
+    const deleted = makeNote({ created_at: sentAt, deleted_at: '2026-12-14T10:05:00Z' })
+
+    expect(canEditNote(draft, at100h)).toBe(true)
+    expect(canDeleteNote(draft, at100h)).toBe(true)
+    expect(canEditNote(deleted, new Date('2026-12-14T10:06:00Z'))).toBe(false)
+    expect(canDeleteNote(deleted, new Date('2026-12-14T10:06:00Z'))).toBe(false)
+  })
+})
+
 describe('NotesTab table preview and detail modal', () => {
   let container: HTMLDivElement
   let root: ReturnType<typeof createRoot>
@@ -155,27 +190,56 @@ describe('NotesTab table preview and detail modal', () => {
       new File([new Uint8Array(4)], filename, { type: 'image/webp' }),
     )
     saveFileToPhoneMock.mockResolvedValue('downloaded')
-    rpcMock.mockImplementation((fn: string, args: { p_note: string; p_status: WishStatus }) => {
-      if (fn === 'set_wish_status') {
-        store.notes = store.notes.map((n) =>
-          n.id === args.p_note
-            ? { ...n, status: args.p_status, resolved_at: args.p_status === 'resolved' ? '2026-12-14T12:00:00Z' : null }
-            : n,
-        )
-      }
-      return Promise.resolve({ error: null })
-    })
+    rpcMock.mockImplementation(
+      (fn: string, args: { p_note: string; p_status?: WishStatus; p_approve?: boolean }) => {
+        if (fn === 'set_wish_status' && args.p_status) {
+          store.notes = store.notes.map((n) =>
+            n.id === args.p_note
+              ? {
+                  ...n,
+                  status: args.p_status!,
+                  resolved_at: args.p_status === 'resolved' ? '2026-12-14T12:00:00Z' : null,
+                  resolve_requested_by: args.p_status === 'resolved' ? null : n.resolve_requested_by,
+                  resolve_requested_at: args.p_status === 'resolved' ? null : n.resolve_requested_at,
+                }
+              : n,
+          )
+        } else if (fn === 'request_wish_resolve') {
+          store.notes = store.notes.map((n) =>
+            n.id === args.p_note
+              ? { ...n, resolve_requested_by: ME_ID, resolve_requested_at: '2026-12-14T12:00:00Z' }
+              : n,
+          )
+        } else if (fn === 'respond_wish_resolve') {
+          store.notes = store.notes.map((n) =>
+            n.id === args.p_note
+              ? args.p_approve
+                ? {
+                    ...n,
+                    status: 'resolved',
+                    resolved_at: '2026-12-14T12:00:00Z',
+                    resolve_requested_by: null,
+                    resolve_requested_at: null,
+                  }
+                : { ...n, resolve_requested_by: null, resolve_requested_at: null }
+              : n,
+          )
+        }
+        return Promise.resolve({ error: null })
+      },
+    )
+    const nowMs = Date.now()
     store.notes = [
       makeNote({
         id: 'n-long',
-        created_at: '2026-12-14T11:00:00Z',
+        created_at: new Date(nowMs - 2 * 60_000).toISOString(),
         kind: 'sweet',
         body: longDots,
         photo_path: `notes/${ME_ID}/pic.webp`,
       }),
       makeNote({
         id: 'n-wish',
-        created_at: '2026-12-14T10:00:00Z',
+        created_at: new Date(nowMs - 5 * 60_000).toISOString(),
         kind: 'wish',
         body: 'More evening walks\ntogether please',
         tag: 'tiny',
@@ -289,9 +353,26 @@ describe('NotesTab table preview and detail modal', () => {
       resolvedBtn!.click()
     })
 
+    // Author must confirm before wish is marked resolved
+    expect(rpcMock).not.toHaveBeenCalled()
+    const confirmDialog = document.body.querySelector<HTMLDivElement>('[data-wish-confirm="author-resolve"]')
+    expect(confirmDialog).not.toBeNull()
+    const confirmBtn = Array.from(confirmDialog!.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Yes, mark resolved',
+    )
+    expect(confirmBtn).toBeDefined()
+    await act(async () => {
+      confirmBtn!.click()
+    })
+
     expect(rpcMock).toHaveBeenCalledWith('set_wish_status', { p_note: 'n-wish', p_status: 'resolved' })
-    // Both opened NoteCard and underlying table row update to resolved
-    expect(container.querySelector('[role="dialog"]')?.textContent).toContain('resolved ✓')
+    // Both opened NoteCard and underlying table row update to resolved, and open/talked about are now locked
+    const updatedDialog = container.querySelector('[role="dialog"]')
+    expect(updatedDialog?.textContent).toContain('resolved ✓')
+    const openBtn = Array.from(updatedDialog!.querySelectorAll('button')).find((b) => b.textContent === 'open')
+    const talkedBtn = Array.from(updatedDialog!.querySelectorAll('button')).find((b) => b.textContent === 'talked about')
+    expect(openBtn?.disabled).toBe(true)
+    expect(talkedBtn?.disabled).toBe(true)
     expect(container.querySelectorAll('tbody tr')[1].textContent).toContain('resolved')
   })
 
@@ -476,5 +557,168 @@ describe('NotesTab table preview and detail modal', () => {
     })
     expect(document.body.querySelector('[data-lightbox="true"]')).toBeNull()
     expect(container.querySelector('[data-sheet-size="media"]')).not.toBeNull()
+  })
+
+  it('hides Edit after 15 minutes and hides Delete after 48 hours while keeping wish status and draft actions available', async () => {
+    const nowMs = Date.now()
+    store.notes = [
+      makeNote({
+        id: 'n-20m',
+        created_at: new Date(nowMs - 20 * 60_000).toISOString(),
+        kind: 'sweet',
+        body: 'Sent twenty minutes ago',
+      }),
+      makeNote({
+        id: 'n-49h',
+        created_at: new Date(nowMs - 49 * 60 * 60_000).toISOString(),
+        kind: 'wish',
+        body: 'Sent two days ago',
+        tag: 'tiny',
+        status: 'open',
+      }),
+      makeNote({
+        id: 'n-old-draft',
+        created_at: new Date(nowMs - 72 * 60 * 60_000).toISOString(),
+        kind: 'wish',
+        body: 'Unshared private draft',
+        tag: 'tiny',
+        status: 'open',
+        is_draft: true,
+      }),
+    ]
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <NotesTab />
+        </ToastProvider>,
+      )
+    })
+
+    const cards = Array.from(container.querySelectorAll('article.card'))
+    expect(cards).toHaveLength(3)
+
+    // 20m old note: Edit hidden, Delete still shown
+    expect(cards[0].textContent).not.toContain('Edit')
+    expect(cards[0].textContent).toContain('Delete')
+
+    // 49h old wish: both Edit and Delete hidden (no footer), wish status buttons still shown
+    expect(cards[1].querySelector('footer')).toBeNull()
+    expect(cards[1].textContent).not.toContain('Edit')
+    expect(cards[1].textContent).not.toContain('Delete')
+    expect(cards[1].textContent).toContain('resolved')
+
+    // 72h old private draft: Share it, Edit, and Delete all still shown
+    expect(cards[2].textContent).toContain('Share it')
+    expect(cards[2].textContent).toContain('Edit')
+    expect(cards[2].textContent).toContain('Delete')
+  })
+
+  it('prompts non-author to send a resolve request (keeping wish unresolved) and lets them cancel it', async () => {
+    store.notes = [
+      makeNote({
+        id: 'n-other-wish',
+        created_at: new Date().toISOString(),
+        author_id: OTHER_ID,
+        kind: 'wish',
+        body: 'More stargazing nights',
+        tag: 'medium',
+        status: 'open',
+      }),
+    ]
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <NotesTab />
+        </ToastProvider>,
+      )
+    })
+
+    // Non-author can still move wish to talked about directly
+    const talkedBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'talked about')
+    await act(async () => {
+      talkedBtn!.click()
+    })
+    expect(rpcMock).toHaveBeenCalledWith('set_wish_status', { p_note: 'n-other-wish', p_status: 'talked_about' })
+    rpcMock.mockClear()
+
+    // Clicking resolved opens the approval-request prompt instead of resolving directly
+    const resolvedBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'resolved')
+    await act(async () => {
+      resolvedBtn!.click()
+    })
+    const prompt = document.body.querySelector<HTMLDivElement>('[data-wish-confirm="other-request"]')
+    expect(prompt).not.toBeNull()
+    expect(prompt?.textContent).toContain('Moonie')
+    expect(rpcMock).not.toHaveBeenCalled()
+
+    // Confirm sending for approval
+    const sendBtn = Array.from(prompt!.querySelectorAll('button')).find((b) => b.textContent === 'Send for approval')
+    await act(async () => {
+      sendBtn!.click()
+    })
+    expect(rpcMock).toHaveBeenCalledWith('request_wish_resolve', { p_note: 'n-other-wish' })
+    // Wish remains in talked_about (not resolved) with a waiting banner + Cancel request button
+    expect(store.notes[0].status).toBe('talked_about')
+    expect(container.textContent).not.toContain('resolved ✓')
+    expect(container.textContent).toContain('Waiting for Moonie to approve')
+
+    // Non-author can cancel their pending request
+    const cancelReqBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Cancel request')
+    expect(cancelReqBtn).toBeDefined()
+    await act(async () => {
+      cancelReqBtn!.click()
+    })
+    expect(rpcMock).toHaveBeenCalledWith('respond_wish_resolve', { p_note: 'n-other-wish', p_approve: false })
+    expect(store.notes[0].resolve_requested_by).toBeNull()
+  })
+
+  it('lets the wish author decline or confirm-approve a pending resolve request', async () => {
+    store.notes = [
+      makeNote({
+        id: 'n-my-wish',
+        created_at: new Date().toISOString(),
+        author_id: ME_ID,
+        kind: 'wish',
+        body: 'Cozy Sunday pancakes',
+        tag: 'tiny',
+        status: 'talked_about',
+        resolve_requested_by: OTHER_ID,
+        resolve_requested_at: new Date().toISOString(),
+      }),
+    ]
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <NotesTab />
+        </ToastProvider>,
+      )
+    })
+
+    expect(container.textContent).toContain('Moonie asked to mark this wish resolved')
+
+    // Click Approve & resolve -> shows confirmation prompt first
+    const approveBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Approve & resolve',
+    )
+    expect(approveBtn).toBeDefined()
+    await act(async () => {
+      approveBtn!.click()
+    })
+    const confirmDialog = document.body.querySelector<HTMLDivElement>('[data-wish-confirm="author-approve"]')
+    expect(confirmDialog).not.toBeNull()
+    expect(rpcMock).not.toHaveBeenCalled()
+
+    const yesBtn = Array.from(confirmDialog!.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Yes, mark resolved',
+    )
+    await act(async () => {
+      yesBtn!.click()
+    })
+    expect(rpcMock).toHaveBeenCalledWith('respond_wish_resolve', { p_note: 'n-my-wish', p_approve: true })
+    expect(store.notes[0].status).toBe('resolved')
+    expect(container.textContent).toContain('resolved ✓')
   })
 })

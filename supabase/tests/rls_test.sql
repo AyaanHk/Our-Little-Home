@@ -27,6 +27,7 @@ declare a uuid; b uuid; c uuid; q uuid; n bigint; tbl text; sid uuid; exp timest
   -- Phase 3 (section 16) and hardening (section 17). d0 = today in UTC (the server's idea of "today").
   q1 uuid; q2 uuid; q3 uuid; wid uuid; nid uuid; wish uuid; draft uuid; cp uuid;
   gid uuid; soft_id uuid; draft_pic_id uuid; pub_pic_id uuid;
+  win_sweet uuid; win_wish uuid; win_draft uuid; win_del uuid;
   -- Phase 4 (section 18)
   sa uuid; sb uuid; goal_id uuid; dd date; brk date; expected int; ps public.pet_state; mood_id uuid;
   d0 date := (now() at time zone 'utc')::date;
@@ -271,8 +272,6 @@ begin
   assert coalesce(current_setting('olc.status_change', true), '0') = '0', 'status flag leaked after set_wish_status';
   perform t.logout();
   assert (select status from public.notes where id = wish) = 'talked_about', 'B could not mark talked about';
-  perform t.login('B'); perform public.set_wish_status(wish, 'resolved'); perform t.logout();
-  assert (select status = 'resolved' and resolved_at is not null from public.notes where id = wish), 'resolved must set resolved_at';
   perform t.login('B');
   perform public.set_wish_status(wish, 'open');
   assert t.fails(format('select public.set_wish_status(%L, ''bogus'')', wish)), 'bogus status accepted';
@@ -619,6 +618,100 @@ begin
   assert (select skip_pose_prompt from public.profiles where id = a), 'own skip_pose_prompt not saved';
   assert not (select skip_pose_prompt from public.profiles where id = b), 'A changed B skip_pose_prompt';
   assert (select xp from public.pet_state) = (select sum(amount) from public.star_ledger), 'pet xp must still equal all stars ever earned';
+
+  -- 19. Notes time windows (0006): 15-min edit, 48-hour delete, 24-hour post-delete purge
+  perform t.login('A');
+  insert into public.notes(kind, body) values ('sweet', 'fresh sweet') returning id into win_sweet;
+  insert into public.notes(kind, body, tag) values ('wish', 'fresh wish', 'tiny') returning id into win_wish;
+  insert into public.notes(kind, body, is_draft) values ('wish', 'old draft', true) returning id into win_draft;
+  update public.notes set body = 'edited within 15m' where id = win_sweet;
+  perform t.logout();
+  assert (select body from public.notes where id = win_sweet) = 'edited within 15m', 'edit within 15m failed';
+
+  -- Move created_at to 20 minutes ago: edit must fail, wish status & soft-delete must still succeed
+  update public.notes set created_at = now() - interval '20 minutes' where id in (win_sweet, win_wish);
+  perform t.login('A');
+  assert t.fails(format('update public.notes set body = ''too late'' where id = %L', win_sweet)), 'edit after 15m accepted';
+  assert t.fails(format('update public.notes set tag = ''medium'' where id = %L', win_wish)), 'wish tag edit after 15m accepted';
+  perform public.set_wish_status(win_wish, 'talked_about');
+  update public.notes set deleted_at = now() where id = win_sweet;
+  perform t.logout();
+  assert (select status = 'talked_about' from public.notes where id = win_wish), 'wish status should still change after 15m';
+  assert (select deleted_at is not null from public.notes where id = win_sweet), 'soft-delete within 48h failed';
+
+  -- Move created_at to 49 hours ago: both soft-delete and hard DELETE must fail
+  update public.notes set created_at = now() - interval '49 hours' where id = win_wish;
+  perform t.login('A');
+  assert t.fails(format('update public.notes set deleted_at = now() where id = %L', win_wish)), 'soft-delete after 48h accepted';
+  assert t.fails(format('delete from public.notes where id = %L', win_wish)), 'hard delete after 48h accepted';
+  perform t.logout();
+
+  -- Private draft older than 48h can still be edited and shared (sharing starts fresh clock)
+  update public.notes set created_at = now() - interval '72 hours' where id = win_draft;
+  perform t.login('A');
+  update public.notes set body = 'refined draft', is_draft = false where id = win_draft;
+  perform t.logout();
+  assert (select not is_draft and created_at > now() - interval '1 minute' from public.notes where id = win_draft), 'sharing draft must start fresh window';
+
+  -- Soft-deleted note stays 24h, then purge_deleted_notes() permanently removes it
+  perform t.login('A');
+  insert into public.notes(kind, body) values ('sweet', 'to be purged') returning id into win_del;
+  update public.notes set deleted_at = now() where id = win_del;
+  assert t.fails('select public.purge_deleted_notes()'), 'authenticated must not call purge_deleted_notes';
+  perform t.logout();
+  update public.notes set deleted_at = now() - interval '23 hours' where id = win_del;
+  perform public.purge_deleted_notes();
+  assert (select count(*) from public.notes where id = win_del) = 1, 'deleted note purged before 24h';
+  update public.notes set deleted_at = now() - interval '25 hours' where id = win_del;
+  perform public.purge_deleted_notes();
+  assert (select count(*) from public.notes where id = win_del) = 0, 'deleted note not purged after 24h';
+
+  -- 20. Wish resolution ownership, approval flow & finality (0007)
+  perform t.login('B');
+  assert t.fails(format('select public.set_wish_status(%L, ''resolved'')', wish)), 'non-author must not resolve wish directly';
+  perform public.set_wish_status(wish, 'talked_about');
+  perform public.request_wish_resolve(wish);
+  assert coalesce(current_setting('olc.status_change', true), '0') = '0', 'status flag leaked after request_wish_resolve';
+  assert t.fails(format('select public.respond_wish_resolve(%L, true)', wish)), 'non-author must not approve own resolve request';
+  perform t.logout();
+  assert (select status = 'talked_about' and resolve_requested_by = b and resolve_requested_at is not null from public.notes where id = wish), 'wish must stay talked_about while awaiting author approval';
+
+  -- Requester cancels own request
+  perform t.login('B'); perform public.respond_wish_resolve(wish, false); perform t.logout();
+  assert (select status = 'talked_about' and resolve_requested_by is null from public.notes where id = wish), 'requester must be able to cancel resolve request';
+
+  -- Author declines a request, then approves a new request
+  perform t.login('B'); perform public.request_wish_resolve(wish); perform t.logout();
+  perform t.login('A'); perform public.respond_wish_resolve(wish, false); perform t.logout();
+  assert (select status = 'talked_about' and resolve_requested_by is null from public.notes where id = wish), 'author decline must clear request without resolving';
+
+  perform t.login('A');
+  update public.notes set resolve_requested_by = b where id = wish;
+  perform t.logout();
+  assert (select resolve_requested_by is null from public.notes where id = wish), 'direct resolve_requested_by edit must be ignored';
+
+  perform t.login('B'); perform public.request_wish_resolve(wish); perform t.logout();
+  perform t.login('A'); perform public.respond_wish_resolve(wish, true); perform t.logout();
+  assert (select status = 'resolved' and resolved_at is not null and resolve_requested_by is null from public.notes where id = wish), 'author approval must resolve wish and clear request';
+
+  -- Resolved is final: neither A nor B can revert it or request resolve again
+  perform t.login('A');
+  assert t.fails(format('select public.set_wish_status(%L, ''open'')', wish)), 'author must not revert resolved wish to open';
+  assert t.fails(format('select public.set_wish_status(%L, ''talked_about'')', wish)), 'author must not revert resolved wish to talked_about';
+  perform t.logout();
+  perform t.login('B');
+  assert t.fails(format('select public.set_wish_status(%L, ''open'')', wish)), 'non-author must not revert resolved wish';
+  assert t.fails(format('select public.request_wish_resolve(%L)', wish)), 'must not request resolve on already resolved wish';
+  perform t.logout();
+
+  -- Stranger / anon blocked
+  perform t.login('C');
+  assert t.fails(format('select public.request_wish_resolve(%L)', draft)), 'stranger requested resolve';
+  assert t.fails(format('select public.respond_wish_resolve(%L, true)', draft)), 'stranger responded to resolve';
+  perform t.logout();
+  perform set_config('role', 'anon', true);
+  assert t.fails(format('select public.request_wish_resolve(%L)', draft)), 'anon requested resolve';
+  perform t.logout();
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

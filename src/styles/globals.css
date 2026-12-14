@@ -295,3 +295,11 @@
 .pet-meter-track {
   background: color-mix(in srgb, var(--line) 45%, var(--bg));
 }
+.pet-star-pill {
+  background: var(--butter);
+  color: var(--ink);
+}
+:root[data-theme='night'] .pet-star-pill {
+  background: var(--butter);
+  color: var(--on-primary);
+}

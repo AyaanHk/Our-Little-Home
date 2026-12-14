@@ -1,14 +1,28 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { useToast } from '../../app/Toast'
 import { Avatar } from '../../components/Avatar'
 import { SignedImage, type ImageDimensions } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
-import { STATUS_LABEL, STATUS_ORDER, TAG_LABEL, type Note, type WishStatus } from '../../lib/notes'
+import {
+  NOTE_DELETE_WINDOW_MS,
+  NOTE_EDIT_WINDOW_MS,
+  STATUS_LABEL,
+  STATUS_ORDER,
+  TAG_LABEL,
+  canDeleteNote,
+  canEditNote,
+  type Note,
+  type WishStatus,
+} from '../../lib/notes'
 import { selfieFilename } from '../../lib/saveToPhone'
+import { lockBodyScroll } from '../../lib/scrollLock'
 import { supabase } from '../../lib/supabase'
 import { whenLabel } from '../../lib/time'
 import { NoteComposer } from './NoteComposer'
+
+type ConfirmMode = 'author-resolve' | 'author-approve' | 'other-request' | 'other-cancel'
 
 interface NoteCardProps {
   note: Note
@@ -34,10 +48,55 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
   const { show } = useToast()
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [confirmMode, setConfirmMode] = useState<ConfirmMode | null>(null)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const confirmRef = useRef<HTMLDivElement>(null)
+  const busyRef = useRef(false)
+  busyRef.current = busy
+
+  const mine = Boolean(profile && note.author_id === profile.id)
+
+  useEffect(() => {
+    if (!confirmMode) return
+    const previous = document.activeElement as HTMLElement | null
+    const unlockScroll = lockBodyScroll()
+    confirmRef.current?.querySelector<HTMLElement>('button')?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        e.stopImmediatePropagation()
+        if (!busyRef.current) setConfirmMode(null)
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      unlockScroll()
+      previous?.focus()
+    }
+  }, [confirmMode])
+
+  useEffect(() => {
+    if (!mine || note.is_draft || note.deleted_at) return
+    const createdMs = Date.parse(note.created_at)
+    if (!Number.isFinite(createdMs)) return
+    const editUntil = createdMs + NOTE_EDIT_WINDOW_MS
+    const deleteUntil = createdMs + NOTE_DELETE_WINDOW_MS
+    const nextCutoff = nowMs <= editUntil ? editUntil : nowMs <= deleteUntil ? deleteUntil : null
+    if (nextCutoff === null) return
+    const delay = nextCutoff - nowMs + 50
+    if (delay > 24 * 60 * 60 * 1000) return
+    const timer = window.setTimeout(() => setNowMs(Date.now()), Math.max(50, delay))
+    return () => window.clearTimeout(timer)
+  }, [mine, note.created_at, note.deleted_at, note.is_draft, nowMs])
 
   if (!profile) return null
 
-  const mine = note.author_id === profile.id
+  const now = new Date(nowMs)
+  const canEdit = mine && canEditNote(note, now)
+  const canDelete = mine && canDeleteNote(note, now)
+  const canShareDraft = mine && note.kind === 'wish' && note.is_draft
   const authorName = mine ? 'You' : (other?.display_name ?? 'Someone')
   const authorRole: 'a' | 'b' = mine ? profile.role : (other?.role ?? (profile.role === 'a' ? 'b' : 'a'))
 
@@ -54,16 +113,67 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
     )
   }
 
+  const isResolved = note.kind === 'wish' && note.status === 'resolved'
+  const pendingResolve = Boolean(note.kind === 'wish' && !note.is_draft && !isResolved && note.resolve_requested_by)
+  const iRequestedResolve = Boolean(pendingResolve && note.resolve_requested_by === profile.id)
+  const awaitingMyApproval = Boolean(pendingResolve && mine)
+  const otherLabel = other?.display_name ?? 'The other person'
+
   async function setStatus(status: WishStatus) {
-    if (busy || note.status === status) return
+    if (busy || note.status === status || isResolved) return
     setBusy(true)
     const { error } = await supabase.rpc('set_wish_status', { p_note: note.id, p_status: status })
     setBusy(false)
+    setConfirmMode(null)
     if (error) {
       show({ message: SAVE_PROBLEM })
       return
     }
+    if (status === 'resolved') show({ message: 'Wish resolved ✓' })
     onChanged()
+  }
+
+  async function requestResolve() {
+    if (busy || isResolved || mine) return
+    setBusy(true)
+    const { error } = await supabase.rpc('request_wish_resolve', { p_note: note.id })
+    setBusy(false)
+    setConfirmMode(null)
+    if (error) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+    show({ message: `Sent to ${authorName} for approval ✨` })
+    onChanged()
+  }
+
+  async function respondResolve(approve: boolean) {
+    if (busy || isResolved) return
+    setBusy(true)
+    const { error } = await supabase.rpc('respond_wish_resolve', { p_note: note.id, p_approve: approve })
+    setBusy(false)
+    setConfirmMode(null)
+    if (error) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+    if (approve) show({ message: 'Wish resolved ✓' })
+    else if (iRequestedResolve) show({ message: 'Resolve request cancelled' })
+    else show({ message: 'Kept open for now 🌱' })
+    onChanged()
+  }
+
+  function handleStatusClick(status: WishStatus) {
+    if (busy || isResolved) return
+    if (status === 'resolved') {
+      if (mine) {
+        setConfirmMode(awaitingMyApproval ? 'author-approve' : 'author-resolve')
+      } else {
+        setConfirmMode(iRequestedResolve ? 'other-cancel' : 'other-request')
+      }
+      return
+    }
+    void setStatus(status)
   }
 
   async function shareDraft() {
@@ -81,11 +191,17 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
 
   async function softDelete() {
     if (busy) return
+    if (!canDeleteNote(note)) {
+      setNowMs(Date.now())
+      show({ message: 'Notes can only be deleted within 2 days of sending.' })
+      return
+    }
     setBusy(true)
     const { error } = await supabase.from('notes').update({ deleted_at: new Date().toISOString() }).eq('id', note.id)
     setBusy(false)
     if (error) {
-      show({ message: SAVE_PROBLEM })
+      const msg = /2 days/i.test(error.message ?? '') ? 'Notes can only be deleted within 2 days of sending.' : SAVE_PROBLEM
+      show({ message: msg })
       return
     }
     onDeleted?.()
@@ -153,42 +269,231 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
       )}
 
       {note.kind === 'wish' && !note.is_draft && (
-        <div className="flex flex-wrap gap-2 pt-1" role="group" aria-label="Wish status">
-          {STATUS_ORDER.map((s) => {
-            const active = note.status === s
-            return (
+        <div className="flex flex-col gap-2 pt-1">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Wish status">
+            {STATUS_ORDER.map((s) => {
+              const active = note.status === s
+              const locked = isResolved && s !== 'resolved'
+              const requestedPill = s === 'resolved' && pendingResolve
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={busy || locked}
+                  title={locked ? 'Resolved wishes cannot be changed back' : undefined}
+                  onClick={() => handleStatusClick(s)}
+                  className={`min-h-[44px] rounded-full border-2 px-4 py-1.5 text-xs font-semibold transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 ${
+                    active
+                      ? 'border-primary bg-primary text-on-primary shadow-soft'
+                      : requestedPill
+                        ? 'border-dashed border-primary bg-card2 text-ink'
+                        : 'border-line bg-bg text-ink'
+                  }`}
+                >
+                  {STATUS_LABEL[s]}
+                </button>
+              )
+            })}
+          </div>
+
+          {awaitingMyApproval && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-card2 px-3.5 py-2.5 text-sm"
+            >
+              <span className="font-semibold text-ink">
+                {otherLabel} asked to mark this wish resolved ✨
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="btn-primary min-h-[44px] !px-4 text-xs"
+                  disabled={busy}
+                  onClick={() => setConfirmMode('author-approve')}
+                >
+                  Approve &amp; resolve
+                </button>
+                <button
+                  type="button"
+                  className="btn-soft min-h-[44px] !px-4 text-xs"
+                  disabled={busy}
+                  onClick={() => void respondResolve(false)}
+                >
+                  Not yet
+                </button>
+              </div>
+            </div>
+          )}
+
+          {iRequestedResolve && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-line bg-bg px-3.5 py-2.5 text-sm"
+            >
+              <span className="text-ink-soft">
+                Waiting for {authorName} to approve marking this resolved ✨
+              </span>
               <button
-                key={s}
                 type="button"
-                aria-pressed={active}
+                className="btn-soft min-h-[44px] !px-4 text-xs"
                 disabled={busy}
-                onClick={() => void setStatus(s)}
-                className={`min-h-[44px] rounded-full border-2 px-4 py-1.5 text-xs font-semibold transition-transform active:scale-95 disabled:opacity-60 ${
-                  active ? 'border-primary bg-primary text-on-primary shadow-soft' : 'border-line bg-bg text-ink'
-                }`}
+                onClick={() => void respondResolve(false)}
               >
-                {STATUS_LABEL[s]}
+                Cancel request
               </button>
-            )
-          })}
+            </div>
+          )}
         </div>
       )}
 
-      {mine && (
+      {(canShareDraft || canEdit || canDelete) && (
         <footer className="flex flex-wrap gap-2 border-t border-line pt-3">
-          {note.kind === 'wish' && note.is_draft && (
+          {canShareDraft && (
             <button type="button" className="btn-primary text-sm" disabled={busy} onClick={() => void shareDraft()}>
               Share it
             </button>
           )}
-          <button type="button" className="btn-soft text-sm" disabled={busy} onClick={() => setEditing(true)}>
-            Edit
-          </button>
-          <button type="button" className="btn-soft text-sm" disabled={busy} onClick={() => void softDelete()}>
-            Delete
-          </button>
+          {canEdit && (
+            <button type="button" className="btn-soft text-sm" disabled={busy} onClick={() => setEditing(true)}>
+              Edit
+            </button>
+          )}
+          {canDelete && (
+            <button type="button" className="btn-soft text-sm" disabled={busy} onClick={() => void softDelete()}>
+              Delete
+            </button>
+          )}
         </footer>
       )}
+
+      {confirmMode &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[55] flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6"
+            onMouseDown={() => {
+              if (!busy) setConfirmMode(null)
+            }}
+          >
+            <div
+              ref={confirmRef}
+              role="dialog"
+              aria-modal="true"
+              data-wish-confirm={confirmMode}
+              aria-label={
+                confirmMode === 'author-resolve' || confirmMode === 'author-approve'
+                  ? 'Mark this wish as resolved?'
+                  : confirmMode === 'other-request'
+                    ? 'Send resolve request?'
+                    : 'Cancel resolve request?'
+              }
+              className="pop-in safe-bottom max-h-[85dvh] w-full max-w-md overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-bubble bg-bg p-5 shadow-lift md:rounded-bubble"
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="text-xl font-semibold">
+                  {confirmMode === 'author-resolve' || confirmMode === 'author-approve'
+                    ? 'Mark this wish as resolved?'
+                    : confirmMode === 'other-request'
+                      ? 'Send resolve request?'
+                      : 'Cancel resolve request?'}
+                </h2>
+                <button
+                  type="button"
+                  className="btn-soft shrink-0 !px-4"
+                  disabled={busy}
+                  onClick={() => setConfirmMode(null)}
+                  aria-label="Close"
+                >
+                  <span aria-hidden="true">✕</span>
+                </button>
+              </div>
+
+              {(confirmMode === 'author-resolve' || confirmMode === 'author-approve') && (
+                <div className="flex flex-col gap-4">
+                  <p className="text-sm text-ink-soft">
+                    Once this wish is marked resolved, it can&apos;t be changed back to open or talked about.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={busy}
+                      onClick={() =>
+                        void (confirmMode === 'author-approve' ? respondResolve(true) : setStatus('resolved'))
+                      }
+                    >
+                      {busy ? 'Saving…' : 'Yes, mark resolved'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-soft"
+                      disabled={busy}
+                      onClick={() => setConfirmMode(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {confirmMode === 'other-request' && (
+                <div className="flex flex-col gap-4">
+                  <p className="text-sm text-ink-soft">
+                    Only {authorName} can mark this wish as resolved. It will stay{' '}
+                    <strong>{STATUS_LABEL[note.status ?? 'open']}</strong> until {authorName} approves your request.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={busy}
+                      onClick={() => void requestResolve()}
+                    >
+                      {busy ? 'Sending…' : 'Send for approval'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-soft"
+                      disabled={busy}
+                      onClick={() => setConfirmMode(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {confirmMode === 'other-cancel' && (
+                <div className="flex flex-col gap-4">
+                  <p className="text-sm text-ink-soft">
+                    You already asked {authorName} to approve marking this wish as resolved. Would you like to cancel
+                    that request?
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="btn-soft"
+                      disabled={busy}
+                      onClick={() => void respondResolve(false)}
+                    >
+                      {busy ? 'Cancelling…' : 'Cancel request'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={busy}
+                      onClick={() => setConfirmMode(null)}
+                    >
+                      Keep waiting
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
     </article>
   )
 }

@@ -52,7 +52,12 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
       const { error } = await supabase.from('notes').update(patch).eq('id', editing.id)
       setBusy(false)
       if (error) {
-        show({ message: SAVE_PROBLEM })
+        if (/15 minutes/i.test(error.message ?? '')) {
+          show({ message: 'Notes can only be edited within 15 minutes of sending.' })
+          onCancel?.()
+        } else {
+          show({ message: SAVE_PROBLEM })
+        }
         return
       }
       show({ message: 'Saved ☁️' })
