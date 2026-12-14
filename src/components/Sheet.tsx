@@ -1,4 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { lockBodyScroll } from '../lib/scrollLock'
 
 export interface SheetMediaDimensions {
   width: number
@@ -30,6 +31,7 @@ export function Sheet({
   useEffect(() => {
     if (!open) return
     const previous = document.activeElement as HTMLElement | null
+    const unlockScroll = lockBodyScroll()
     ref.current?.querySelector<HTMLElement>('input, a, button')?.focus()
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCloseRef.current()
@@ -37,6 +39,7 @@ export function Sheet({
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
+      unlockScroll()
       previous?.focus()
     }
   }, [open])
@@ -54,7 +57,7 @@ export function Sheet({
         : undefined
 
     return (
-      <div className="fixed inset-0 z-50 flex items-end justify-center scrim p-0 md:items-center md:p-6" onMouseDown={onClose}>
+      <div className="fixed inset-0 z-50 flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6" onMouseDown={onClose}>
         <div
           ref={ref}
           role="dialog"
@@ -71,7 +74,7 @@ export function Sheet({
               <span aria-hidden="true">✕</span>
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pb-4 sm:px-5 sm:pb-5">
+          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-4 sm:px-5 sm:pb-5">
             {children}
           </div>
         </div>
@@ -80,14 +83,14 @@ export function Sheet({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center scrim p-0 md:items-center md:p-6" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6" onMouseDown={onClose}>
       <div
         ref={ref}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         data-sheet-size="default"
-        className="pop-in safe-bottom max-h-[85dvh] w-full max-w-lg overflow-y-auto overflow-x-hidden rounded-t-bubble bg-bg p-5 shadow-lift md:rounded-bubble"
+        className="pop-in safe-bottom max-h-[85dvh] w-full max-w-lg overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-bubble bg-bg p-5 shadow-lift md:rounded-bubble"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">

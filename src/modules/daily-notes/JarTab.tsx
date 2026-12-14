@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
+import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import {
   JAR_PAGE_SIZE,
@@ -62,6 +63,10 @@ function hashId(s: string): number {
   return Math.abs(h)
 }
 
+export function isLongJarNote(body: string): boolean {
+  return body.trim().length > 120 || body.split('\n').length > 3
+}
+
 function JarEntryForm({ kind, onAdded }: { kind: GratitudeKind; onAdded: () => Promise<void> }) {
   const { show } = useToast()
   const [body, setBody] = useState('')
@@ -109,16 +114,29 @@ export function JarTab() {
   const { profile, other } = useAuth()
   const { show } = useToast()
   const [picked, setPicked] = useState<JarItem | null>(null)
+  const [detailOpen, setDetailOpen] = useState(false)
+  const [textOverflowing, setTextOverflowing] = useState(false)
   const [olderItems, setOlderItems] = useState<JarItem[]>([])
   const [hasMoreOlder, setHasMoreOlder] = useState<boolean | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
+  const slipTextRef = useRef<HTMLParagraphElement>(null)
 
   const meId = profile?.id ?? ''
 
   useEffect(() => {
     setOlderItems([])
     setHasMoreOlder(null)
+    setDetailOpen(false)
   }, [meId])
+
+  useEffect(() => {
+    const el = slipTextRef.current
+    if (!picked || !el) {
+      setTextOverflowing(false)
+      return
+    }
+    setTextOverflowing(el.scrollHeight > el.clientHeight + 1)
+  }, [picked])
 
   // Background polling only refreshes the latest page while exact counts keep the jar level accurate.
   const loaded = useLoad<JarPage>(
@@ -172,6 +190,7 @@ export function JarTab() {
 
   function pullMemory() {
     const next = pickMemory(items, new Date(), Math.random, picked?.id)
+    setDetailOpen(false)
     setPicked(next)
   }
 
@@ -248,7 +267,7 @@ export function JarTab() {
                 opacity="0.22"
               />
             )}
-            {/* Glowing stars (sweet notes), hearts (love notes), and sparkles (thank-yous) */}
+            {/* Glowing ribbons (sweet notes), hearts (love notes), and 4-point stars (thank-yous) */}
             {visible.map((item, idx) => {
               const h = hashId(item.id)
               const x = 52 + rand(h, 1) * 116
@@ -260,15 +279,19 @@ export function JarTab() {
                 <g key={item.id} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}>
                   <g className="jar-item" style={{ animationDelay: delay }}>
                     {item.kind === 'sweet' ? (
-                      <polygon
-                        points="0,-9 2.4,-2.6 9,-2.2 3.8,1.9 5.5,8.5 0,4.7 -5.5,8.5 -3.8,1.9 -9,-2.2 -2.4,-2.6"
-                        fill={col}
-                        stroke="#5B4466"
-                        strokeOpacity="0.25"
-                        strokeWidth="1"
-                      />
+                      <text
+                        x="0"
+                        y="1"
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize="15"
+                        data-jar-shape="ribbon"
+                      >
+                        🎀
+                      </text>
                     ) : item.kind === 'love' ? (
                       <path
+                        data-jar-shape="heart"
                         d="M0 7 C-8 1 -9 -5 -4.5 -7 C-2 -8 0 -6 0 -4 C0 -6 2 -8 4.5 -7 C9 -5 8 1 0 7 Z"
                         fill={col}
                         stroke="#5B4466"
@@ -277,6 +300,7 @@ export function JarTab() {
                       />
                     ) : (
                       <polygon
+                        data-jar-shape="star4"
                         points="0,-9 2.6,-2.6 9,0 2.6,2.6 0,9 -2.6,2.6 -9,0 -2.6,-2.6"
                         fill={col}
                         stroke="#5B4466"
@@ -313,24 +337,56 @@ export function JarTab() {
           )}
         </div>
 
-        <div aria-live="polite" className="w-full max-w-md">
-          {picked && (
-            <div key={picked.id} className="pop-in flex flex-col items-center gap-2 rounded-2xl bg-bg p-5 text-center shadow-soft">
-              <span className="rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink">
-                {JAR_BADGE[picked.kind]}
-              </span>
-              <p className="font-hand text-2xl text-ink whitespace-pre-wrap break-words">“{picked.body}”</p>
-              <p className="text-xs text-ink-soft">
-                {picked.author_id === profile.id ? 'You' : (other?.display_name ?? 'Someone')} ·{' '}
-                {whenLabel(picked.created_at, profile.timezone)}
-              </p>
-              {items.length > 1 && (
-                <button type="button" className="btn-soft mt-1 text-sm" onClick={pullMemory}>
-                  Another one
-                </button>
-              )}
-            </div>
-          )}
+        <div aria-live="polite" className="w-full max-w-md min-w-0">
+          {picked && (() => {
+            const canExpand = isLongJarNote(picked.body) || textOverflowing
+            const pickedAuthor = picked.author_id === profile.id ? 'You' : (other?.display_name ?? 'Someone')
+            const handleSlipClick = (e: MouseEvent<HTMLDivElement>) => {
+              if (!canExpand) return
+              if ((e.target as HTMLElement).closest('button, a')) return
+              setDetailOpen(true)
+            }
+            return (
+              <div
+                key={picked.id}
+                onClick={handleSlipClick}
+                className={`pop-in flex w-full min-w-0 flex-col items-center gap-2 overflow-hidden rounded-2xl bg-bg p-5 text-center shadow-soft ${
+                  canExpand ? 'cursor-pointer transition-colors hover:bg-card2' : ''
+                }`}
+              >
+                <span className="rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink">
+                  {JAR_BADGE[picked.kind]}
+                </span>
+                <p
+                  ref={slipTextRef}
+                  className="line-clamp-4 w-full min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-hand text-2xl leading-snug text-ink"
+                >
+                  “{picked.body}”
+                </p>
+                <p className="text-xs text-ink-soft">
+                  {pickedAuthor} · {whenLabel(picked.created_at, profile.timezone)}
+                </p>
+                {(canExpand || items.length > 1) && (
+                  <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                    {canExpand && (
+                      <button
+                        type="button"
+                        className="btn-soft text-sm"
+                        onClick={() => setDetailOpen(true)}
+                      >
+                        Read full note
+                      </button>
+                    )}
+                    {items.length > 1 && (
+                      <button type="button" className="btn-soft text-sm" onClick={pullMemory}>
+                        Another one
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          })()}
         </div>
       </section>
 
@@ -340,6 +396,29 @@ export function JarTab() {
 
       <JarEntryForm kind="gratitude" onAdded={loaded.reload} />
       <JarEntryForm kind="love" onAdded={loaded.reload} />
+
+      <Sheet
+        open={detailOpen && Boolean(picked)}
+        onClose={() => setDetailOpen(false)}
+        title={picked?.kind === 'sweet' ? 'Sweet thing' : picked?.kind === 'love' ? 'Love note' : 'Thank you'}
+      >
+        {picked && (
+          <article className="card flex min-w-0 flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink">
+                {JAR_BADGE[picked.kind]}
+              </span>
+              <span className="text-xs text-ink-soft">
+                {picked.author_id === profile.id ? 'You' : (other?.display_name ?? 'Someone')} ·{' '}
+                {whenLabel(picked.created_at, profile.timezone)}
+              </span>
+            </div>
+            <p className="w-full min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-hand text-2xl leading-relaxed text-ink">
+              “{picked.body}”
+            </p>
+          </article>
+        )}
+      </Sheet>
     </div>
   )
 }

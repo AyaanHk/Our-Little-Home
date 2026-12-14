@@ -8,10 +8,12 @@ import { notePreview, type Note, type WishStatus } from '../../lib/notes'
 const ME_ID = 'user-me'
 const OTHER_ID = 'user-other'
 
-const { store, refreshCornerMock, rpcMock } = vi.hoisted(() => ({
+const { store, refreshCornerMock, rpcMock, fetchImageFileMock, saveFileToPhoneMock } = vi.hoisted(() => ({
   store: { notes: [] as Note[] },
   refreshCornerMock: vi.fn(async () => undefined),
   rpcMock: vi.fn(),
+  fetchImageFileMock: vi.fn(),
+  saveFileToPhoneMock: vi.fn(),
 }))
 
 vi.mock('../../app/AuthProvider', () => ({
@@ -50,37 +52,25 @@ vi.mock('../../app/CornerData', () => ({
   }),
 }))
 
-vi.mock('../../components/SignedImage', () => ({
-  SignedImage: ({
-    path,
-    alt,
-    fit,
-    onImageLoad,
-  }: {
-    path: string
-    alt: string
-    fit?: 'cover' | 'natural'
-    onImageLoad?: (dims: { width: number; height: number }) => void
-  }) => (
-    <img
-      data-testid="signed-image"
-      data-path={path}
-      data-fit={fit ?? 'cover'}
-      alt={alt}
-      onLoad={(e) => {
-        const img = e.currentTarget
-        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-          onImageLoad?.({ width: img.naturalWidth, height: img.naturalHeight })
-        }
-      }}
-    />
-  ),
-}))
+vi.mock('../../lib/saveToPhone', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/saveToPhone')>()
+  return {
+    ...actual,
+    fetchImageFile: fetchImageFileMock,
+    saveFileToPhone: saveFileToPhoneMock,
+  }
+})
 
 vi.mock('../../lib/supabase', () => ({
   isConfigured: true,
   supabase: {
     rpc: rpcMock,
+    storage: {
+      from: () => ({
+        createSignedUrl: (path: string) =>
+          Promise.resolve({ data: { signedUrl: `https://example.test/${path}` }, error: null }),
+      }),
+    },
     from: (table: string) => {
       if (table !== 'notes') throw new Error(`Unexpected table: ${table}`)
       return {
@@ -159,6 +149,12 @@ describe('NotesTab table preview and detail modal', () => {
     root = createRoot(container)
     refreshCornerMock.mockClear()
     rpcMock.mockReset()
+    fetchImageFileMock.mockReset()
+    saveFileToPhoneMock.mockReset()
+    fetchImageFileMock.mockImplementation(async (_url: string, filename: string) =>
+      new File([new Uint8Array(4)], filename, { type: 'image/webp' }),
+    )
+    saveFileToPhoneMock.mockResolvedValue('downloaded')
     rpcMock.mockImplementation((fn: string, args: { p_note: string; p_status: WishStatus }) => {
       if (fn === 'set_wish_status') {
         store.notes = store.notes.map((n) =>
@@ -191,6 +187,7 @@ describe('NotesTab table preview and detail modal', () => {
   afterEach(() => {
     act(() => root.unmount())
     container.remove()
+    vi.useRealTimers()
   })
 
   async function renderInTableView() {
@@ -242,7 +239,7 @@ describe('NotesTab table preview and detail modal', () => {
     const bodyP = dialog?.querySelector('article p')
     expect(bodyP?.className).toContain('[overflow-wrap:anywhere]')
 
-    const img = dialog?.querySelector('[data-testid="signed-image"]')
+    const img = dialog?.querySelector('img[data-path]')
     expect(img?.getAttribute('data-path')).toBe(`notes/${ME_ID}/pic.webp`)
     expect(dialog?.textContent).toContain('Edit')
     expect(dialog?.textContent).toContain('Delete')
@@ -362,7 +359,7 @@ describe('NotesTab table preview and detail modal', () => {
     expect(mediaDialog?.className).toContain('max-h-[90dvh]')
     expect(mediaDialog?.className).not.toContain('max-w-lg')
 
-    const img = mediaDialog?.querySelector<HTMLImageElement>('[data-testid="signed-image"]')
+    const img = mediaDialog?.querySelector<HTMLImageElement>('img[data-path]')
     expect(img).not.toBeNull()
     expect(img?.getAttribute('data-fit')).toBe('natural')
 
@@ -400,7 +397,8 @@ describe('NotesTab table preview and detail modal', () => {
     expect(reopenedTextDialog?.style.getPropertyValue('--sheet-media-width')).toBe('')
   })
 
-  it('keeps default cover image fit in normal Card view', async () => {
+  it('frames attached images with object-contain in Card view without altering card/text layout, and opens the lightbox on click', async () => {
+    vi.useFakeTimers()
     await act(async () => {
       root.render(
         <ToastProvider>
@@ -409,8 +407,74 @@ describe('NotesTab table preview and detail modal', () => {
       )
     })
 
-    const cardImg = container.querySelector('[data-testid="signed-image"]')
+    const firstCard = container.querySelector('article.card')
+    expect(firstCard).not.toBeNull()
+    const bodyP = firstCard?.querySelector('p')
+    expect(bodyP?.className).toBe('whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-ink')
+
+    const photoFrame = firstCard?.querySelector<HTMLButtonElement>('button.note-photo-frame')
+    expect(photoFrame).not.toBeNull()
+
+    const cardImg = photoFrame?.querySelector<HTMLImageElement>('img')
     expect(cardImg).not.toBeNull()
-    expect(cardImg?.getAttribute('data-fit')).toBe('cover')
+    expect(cardImg?.getAttribute('data-fit')).toBe('contain')
+    expect(cardImg?.classList.contains('object-contain')).toBe(true)
+    expect(cardImg?.classList.contains('object-cover')).toBe(false)
+    expect(cardImg?.classList.contains('w-full')).toBe(false)
+
+    // Clicking the framed image opens the full-screen lightbox
+    await act(async () => {
+      photoFrame!.click()
+    })
+    const lightbox = document.body.querySelector<HTMLDivElement>('[data-lightbox="true"]')
+    expect(lightbox).not.toBeNull()
+
+    // Clicking the image inside the lightbox keeps it open
+    await act(async () => {
+      lightbox!.querySelector('img')!.click()
+      vi.advanceTimersByTime(250)
+    })
+    expect(document.body.querySelector('[data-lightbox="true"]')).not.toBeNull()
+
+    // Clicking Save triggers saveToPhone with tidy filename
+    const saveBtn = Array.from(lightbox!.querySelectorAll('button')).find((b) => b.textContent === 'Save')
+    expect(saveBtn).toBeDefined()
+    await act(async () => {
+      saveBtn!.click()
+    })
+    expect(saveFileToPhoneMock).toHaveBeenCalledTimes(1)
+
+    // Clicking backdrop closes lightbox smoothly
+    await act(async () => {
+      lightbox!.click()
+      vi.advanceTimersByTime(220)
+    })
+    expect(document.body.querySelector('[data-lightbox="true"]')).toBeNull()
+  })
+
+  it('opens the lightbox above the Table-view Sheet and closes only the lightbox on Escape', async () => {
+    vi.useFakeTimers()
+    await renderInTableView()
+
+    const rows = Array.from(container.querySelectorAll<HTMLTableRowElement>('tbody tr'))
+    await act(async () => {
+      rows[0].click()
+    })
+    expect(container.querySelector('[data-sheet-size="media"]')).not.toBeNull()
+
+    const sheetImgBtn = container.querySelector<HTMLButtonElement>('[data-sheet-size="media"] img[data-fit="natural"]')?.closest('button')
+    expect(sheetImgBtn).not.toBeNull()
+    await act(async () => {
+      sheetImgBtn!.click()
+    })
+    expect(document.body.querySelector('[data-lightbox="true"]')).not.toBeNull()
+
+    // Pressing Escape closes ONLY the lightbox and keeps the Table-view Sheet open
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      vi.advanceTimersByTime(220)
+    })
+    expect(document.body.querySelector('[data-lightbox="true"]')).toBeNull()
+    expect(container.querySelector('[data-sheet-size="media"]')).not.toBeNull()
   })
 })

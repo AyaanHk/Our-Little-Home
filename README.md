@@ -2,7 +2,7 @@
 
 A tiny private website for two. React + Vite + Tailwind on the front, Supabase for the database, sign-in and storage, GitHub Pages for hosting. Everything here runs on free plans.
 
-> **Build status:** Phase 3 of 8 done (version 0.3.5): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, Daily Notes, and Phase 3 hardening. See "What works today" at the bottom.
+> **Build status:** Phase 3 of 8 done (version 0.3.6): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, Daily Notes, and Phase 3 hardening. See "What works today" at the bottom.
 
 ## Selfies: how they work
 
@@ -145,9 +145,9 @@ Every command should succeed with zero errors (and `npm audit` should report `0 
 - Send a care package and verify the Home **Right now** item links straight to **Mood & Weather → Comfort Menu** and the unread badge appears on **Mood & Weather**.
 
 ### Step 6: Version sync, clean repo & delivery zip hygiene
-- `package.json`, `package-lock.json`, `src/lib/version.ts`, and `README.md` are all synced to `0.3.5`.
-- **Version 0.3.5 note (Daily Notes table preview & detail modal):** This is a frontend-only update—**no new SQL migration, RLS policy update, or Edge Function redeployment** is required beyond `0004_phase3_hardening.sql`.
-- **No additional SQL migrations** (beyond `0004_phase3_hardening.sql` above) and **no Edge Function redeployments** are required for the `v0.3.4`/`v0.3.5` polish & scaling updates.
+- `package.json`, `package-lock.json`, `src/lib/version.ts`, and `README.md` are all synced to `0.3.6`.
+- **Version 0.3.6 note (Daily Notes photo framing & lightbox):** This is a frontend-only update (padded `object-contain` Card-view photo framing and a clickable full-screen image lightbox with Save to device)—**no new SQL migration, RLS/storage policy update, or Edge Function redeployment** is required beyond `0004_phase3_hardening.sql`.
+- **No additional SQL migrations** (beyond `0004_phase3_hardening.sql` above) and **no Edge Function redeployments** are required for the `v0.3.4`–`v0.3.6` polish & scaling updates.
 - `.gitattributes` enforces LF line endings across text/code files and `.gitignore` excludes local dependencies, build output, and scratch folders.
 - **Clean delivery zip checklist:** Before zipping this folder to share or back up, exclude:
   - `node_modules/`

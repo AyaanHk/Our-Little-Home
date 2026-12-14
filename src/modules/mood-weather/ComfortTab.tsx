@@ -284,7 +284,7 @@ export function ComfortTab() {
               type="text"
               className="field"
               maxLength={80}
-              placeholder="Warm tea, a voice note, cozy movie…"
+              placeholder="A voice note, a cozy movie…"
               value={newItem}
               onChange={(e) => setNewItem(e.target.value)}
             />

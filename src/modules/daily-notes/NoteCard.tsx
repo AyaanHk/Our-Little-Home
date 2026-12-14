@@ -5,6 +5,7 @@ import { Avatar } from '../../components/Avatar'
 import { SignedImage, type ImageDimensions } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { STATUS_LABEL, STATUS_ORDER, TAG_LABEL, type Note, type WishStatus } from '../../lib/notes'
+import { selfieFilename } from '../../lib/saveToPhone'
 import { supabase } from '../../lib/supabase'
 import { whenLabel } from '../../lib/time'
 import { NoteComposer } from './NoteComposer'
@@ -13,8 +14,19 @@ interface NoteCardProps {
   note: Note
   onChanged: (restoredId?: string) => void
   onDeleted?: () => void
-  imageFit?: 'cover' | 'natural'
+  imageFit?: 'contain' | 'natural'
   onImageLoad?: (dims: ImageDimensions) => void
+}
+
+function noteDownloadName(note: Note, authorLabel: string): string {
+  const day = note.created_at.slice(0, 10) || 'note'
+  const lower = note.photo_path?.toLowerCase() ?? ''
+  const mime = lower.endsWith('.png')
+    ? 'image/png'
+    : lower.endsWith('.jpg') || lower.endsWith('.jpeg')
+      ? 'image/jpeg'
+      : 'image/webp'
+  return selfieFilename(day, authorLabel, mime)
 }
 
 export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: NoteCardProps) {
@@ -134,6 +146,8 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
           path={note.photo_path}
           alt={`Photo added by ${authorName}`}
           fit={imageFit}
+          expandable
+          downloadName={noteDownloadName(note, mine ? profile.display_name : authorName)}
           onImageLoad={onImageLoad}
         />
       )}

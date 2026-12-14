@@ -30,7 +30,7 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
   if (!profile) return null
 
   const isWish = kind === 'wish'
-  const prompt = isWish ? "Something I'd love a little more of…" : 'Something sweet I noticed…'
+  const prompt = isWish ? "Something I'd love a little or a little more of…" : 'Something sweet I noticed…'
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
