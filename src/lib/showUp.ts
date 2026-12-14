@@ -331,3 +331,74 @@ export function sameDayLastMonth(today: string): string | null {
 
   return `${String(prevYear).padStart(4, '0')}-${String(prevMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`
 }
+
+export interface StreakMilestone {
+  days: number
+  emoji: string
+  title: string
+  note: string
+}
+
+export const STREAK_MILESTONES: readonly StreakMilestone[] = [
+  { days: 3, emoji: '🌱', title: '3 days', note: 'A cozy little rhythm' },
+  { days: 7, emoji: '✨', title: '7 days', note: 'One whole week showing up' },
+  { days: 14, emoji: '🌸', title: '14 days', note: 'Two glowing weeks' },
+  { days: 30, emoji: '🌙', title: '30 days', note: 'A whole moon of hellos' },
+]
+
+export interface ServerStreakDay {
+  day: string
+  kind: 'both' | 'grace' | 'open'
+}
+
+export interface ServerStreakSummary extends StreakSummary {
+  recentDays: ServerStreakDay[]
+}
+
+export interface WeeklyRecap {
+  starsEarned: number
+  daysShownUp: number
+  topReaction: string | null
+}
+
+/** Computes a gentle Sunday recap from the current week's selfies and star entries. */
+export function buildWeeklyRecap(
+  weekSelfies: Pick<SelfieRow, 'author_id' | 'day' | 'status' | 'reaction'>[],
+  weekStars: { amount: number }[],
+): WeeklyRecap {
+  const starsEarned = weekStars.reduce(
+    (sum, row) => sum + (Number.isFinite(Number(row.amount)) ? Number(row.amount) : 0),
+    0,
+  )
+
+  const confirmedByDay = new Map<string, Set<string>>()
+  const reactionCounts = new Map<string, number>()
+
+  for (const s of weekSelfies) {
+    if (s.status === 'confirmed') {
+      const authors = confirmedByDay.get(s.day) ?? new Set<string>()
+      authors.add(s.author_id)
+      confirmedByDay.set(s.day, authors)
+    }
+    const r = s.reaction?.trim()
+    if (r) {
+      reactionCounts.set(r, (reactionCounts.get(r) ?? 0) + 1)
+    }
+  }
+
+  let daysShownUp = 0
+  for (const authors of confirmedByDay.values()) {
+    if (authors.size >= 2) daysShownUp += 1
+  }
+
+  let topReaction: string | null = null
+  let bestCount = 0
+  for (const [emoji, count] of reactionCounts.entries()) {
+    if (count > bestCount) {
+      bestCount = count
+      topReaction = emoji
+    }
+  }
+
+  return { starsEarned, daysShownUp, topReaction }
+}

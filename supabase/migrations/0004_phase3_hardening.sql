@@ -117,7 +117,9 @@ begin
 end $$;
 revoke execute on function public.review_guard() from public, anon, authenticated;
 
--- 5b. feelings.type: allow only known feeling types (Phase 5 can extend this list if needed)
+-- 5b. feelings.type: allow only known feeling types.
+-- Phase 5 (Reach Out) prep: extend this CHECK constraint in lockstep with FEELINGS in src/lib/feed.ts
+-- (and RightNow.tsx) so new feeling types are never silently skipped.
 alter table public.feelings
   add constraint feelings_type_valid check (
     type in ('care-package', 'hug', 'thinking-of-you', 'good-luck', 'proud-of-you')

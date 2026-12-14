@@ -8,6 +8,7 @@ export interface Profile {
   first_login_at: string | null
   names_chosen: boolean
   skip_pose_prompt?: boolean
+  weather_window?: Record<string, unknown> | null
 }
 
 export interface AppSettings {

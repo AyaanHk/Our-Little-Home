@@ -28,8 +28,9 @@ declare a uuid; b uuid; c uuid; q uuid; n bigint; tbl text; sid uuid; exp timest
   q1 uuid; q2 uuid; q3 uuid; wid uuid; nid uuid; wish uuid; draft uuid; cp uuid;
   gid uuid; soft_id uuid; draft_pic_id uuid; pub_pic_id uuid;
   win_sweet uuid; win_wish uuid; win_draft uuid; win_del uuid;
-  -- Phase 4 (section 18)
+  -- Phase 4 (section 18) & 0008 audit (section 21)
   sa uuid; sb uuid; goal_id uuid; dd date; brk date; expected int; ps public.pet_state; mood_id uuid;
+  streak_json jsonb; star_sum bigint; grat_before int;
   d0 date := (now() at time zone 'utc')::date;
   mon date := date_trunc('week', (now() at time zone 'utc')::date)::date;
 begin
@@ -424,7 +425,8 @@ begin
   assert (select count(*) from public.weekly_reviews x
            where (select count(*) from public.star_ledger l where l.reason = 'weekly_review' and l.ref_id = x.id and l.amount = 15) <> 1) = 0, 'every weekly review must earn 15 stars exactly once';
   assert (select count(*) from public.notes x where not x.is_draft and x.deleted_at is null
-           and (select count(*) from public.star_ledger l where l.reason = 'note' and l.ref_id = x.id) <> 1) = 0, 'every shared note must earn stars exactly once';
+           and (select count(*) from public.star_ledger l where l.reason = 'note' and l.ref_id = x.id) > 1) = 0, 'no note may earn stars more than once';
+  assert (select count(*) from public.star_ledger where user_id = a and reason = 'note') = 5, 'note stars must cap at 5 per local day';
   assert (select count(*) from public.notes x where x.is_draft
            and exists (select 1 from public.star_ledger l where l.reason = 'note' and l.ref_id = x.id)) = 0, 'drafts must not earn stars';
   assert (select count(*) from public.star_ledger l join public.notes x on x.id = l.ref_id where l.reason = 'note' and x.id = draft) = 1, 'sharing a draft must earn stars once';
@@ -712,6 +714,73 @@ begin
   perform set_config('role', 'anon', true);
   assert t.fails(format('select public.request_wish_resolve(%L)', draft)), 'anon requested resolve';
   perform t.logout();
+
+  -- 21. Phase 4 audit & polish (0008): star_total(), show_up_streak_summary(), tz interact_pet, daily caps, pet_name CHECK, per-person weather_window
+  -- 21a. star_total(): matches sum(amount) for members; blocked for stranger & anon
+  perform t.login('A');
+  star_sum := public.star_total();
+  assert star_sum = (select coalesce(sum(amount), 0) from public.star_ledger), 'star_total mismatch for A';
+  perform t.logout();
+  perform t.login('B');
+  assert public.star_total() = star_sum, 'star_total mismatch for B';
+  perform t.logout();
+  perform t.login('C');
+  assert t.fails('select public.star_total()'), 'stranger called star_total';
+  perform t.logout();
+  perform set_config('role', 'anon', true);
+  assert t.fails('select public.star_total()'), 'anon called star_total';
+  perform t.logout();
+
+  -- 21b. show_up_streak_summary(): unified with show_up_streak_days(), blocked for stranger & anon
+  perform t.login('A');
+  streak_json := public.show_up_streak_summary();
+  assert (streak_json->>'current')::int = public.show_up_streak_days(), 'summary current must match show_up_streak_days';
+  assert (streak_json->>'best')::int >= (streak_json->>'current')::int, 'summary best must be >= current';
+  assert jsonb_array_length(streak_json->'recentDays') = 14, 'summary must include 14 recent days';
+  perform t.logout();
+  perform t.login('C');
+  assert t.fails('select public.show_up_streak_summary()'), 'stranger called show_up_streak_summary';
+  perform t.logout();
+  perform set_config('role', 'anon', true);
+  assert t.fails('select public.show_up_streak_summary()'), 'anon called show_up_streak_summary';
+  perform t.logout();
+
+  -- 21c. interact_pet uses profile timezone for daily star key
+  perform t.login('A');
+  perform public.interact_pet('pet');
+  assert exists (
+    select 1 from public.star_ledger
+     where user_id = a
+       and reason = 'pet_cuddle'
+       and ref_table = 'day:' || ((now() at time zone 'Asia/Karachi')::date)::text
+  ), 'interact_pet must key daily stars on profile timezone';
+  perform t.logout();
+
+  -- 21d. pet_name 24-character CHECK constraint
+  perform t.login('A');
+  assert t.fails('update public.app_settings set pet_name = repeat(''x'', 25)'), 'pet_name > 24 chars accepted';
+  assert t.fails('update public.app_settings set pet_name = ''   '''), 'blank pet_name accepted';
+  perform t.logout();
+  assert t.fails('update public.pet_state set name = repeat(''x'', 25)'), 'pet_state.name > 24 chars accepted';
+
+  -- 21e. Daily star cap (5/local day) for gratitude_items
+  select count(*) into grat_before from public.star_ledger where user_id = b and reason = 'gratitude';
+  perform t.login('B');
+  for expected in 1..7 loop
+    insert into public.gratitude_items(body) values ('Thanks #' || expected);
+  end loop;
+  perform t.logout();
+  assert (select count(*) from public.star_ledger where user_id = b and reason = 'gratitude') - grat_before = 5,
+    'gratitude stars must cap at 5 per local day';
+
+  -- 21f. Per-person profiles.weather_window
+  perform t.login('A');
+  update public.profiles set weather_window = '{"enabled": true, "city": "Karachi", "lat": 24.86, "lng": 67.0}'::jsonb where id = a;
+  update public.profiles set weather_window = '{"enabled": true, "city": "Hijack"}'::jsonb where id = b;
+  assert t.fails(format('update public.profiles set weather_window = ''[]''::jsonb where id = %L', a)), 'non-object weather_window accepted';
+  perform t.logout();
+  assert (select weather_window->>'city' from public.profiles where id = a) = 'Karachi', 'own weather_window not saved';
+  assert (select coalesce(weather_window->>'city', '') from public.profiles where id = b) <> 'Hijack', 'A modified B weather_window';
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

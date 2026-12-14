@@ -22,7 +22,7 @@ const { store, rpcMock, refreshCornerMock, refreshAuthMock } = vi.hoisted(() => 
       accessories: [] as string[],
     } as PetState,
     unlocks: [{ id: 'u1', item_key: 'ribbon_collar', unlocked_at: '2026-12-10T00:00:00Z' }] as RoomUnlock[],
-    stars: [{ amount: 120 }],
+    totalStars: 120,
   },
   rpcMock: vi.fn(),
   refreshCornerMock: vi.fn(async () => undefined),
@@ -42,7 +42,16 @@ vi.mock('../../app/AuthProvider', () => ({
       first_login_at: '2026-12-01T00:00:00Z',
       names_chosen: true,
     },
-    other: null,
+    other: {
+      id: 'other',
+      display_name: 'Moonie',
+      nickname: null,
+      timezone: 'UTC',
+      avatar: null,
+      role: 'b' as const,
+      first_login_at: '2026-12-01T00:00:00Z',
+      names_chosen: true,
+    },
     settings: {
       id: 's1',
       site_name: 'Our Little Corner',
@@ -57,7 +66,30 @@ vi.mock('../../app/AuthProvider', () => ({
 
 vi.mock('../../app/CornerData', () => ({
   useCornerData: () => ({
-    data: null,
+    data: {
+      day: '2026-12-14',
+      moods: [{ author_id: 'me', orb_color: 'peach', orb_shape: 'cloud', note: null, weather: null, battery: null, battery_note: null }],
+      selfies: [],
+      todaySelfies: [],
+      hasQuestionToday: false,
+      answers: [],
+      pet: store.pet,
+      totalStars: store.totalStars,
+      unlockedItems: store.unlocks.map((u) => u.item_key),
+      roomUnlocks: store.unlocks,
+      surprise: null,
+      carePackagesUnseen: 0,
+      feelingsUnseen: 0,
+      recentFeelings: [],
+      lettersWaiting: 0,
+      capsulesWaiting: 0,
+      recentNotes: 0,
+      events: [],
+      upcomingLetters: [],
+      upcomingCapsules: [],
+    },
+    loading: false,
+    failed: false,
     refresh: refreshCornerMock,
   }),
 }))
@@ -85,19 +117,7 @@ vi.mock('../../lib/supabase', () => ({
       }
       return Promise.resolve({ data: null, error: null })
     },
-    from: (table: string) => ({
-      select: () => {
-        const q = {
-          limit: () => q,
-          then: (onFulfilled: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) => {
-            if (table === 'pet_state') return Promise.resolve({ data: [store.pet], error: null }).then(onFulfilled, onRejected)
-            if (table === 'room_unlocks') return Promise.resolve({ data: store.unlocks, error: null }).then(onFulfilled, onRejected)
-            if (table === 'star_ledger') return Promise.resolve({ data: store.stars, error: null }).then(onFulfilled, onRejected)
-            return Promise.resolve({ data: [], error: null }).then(onFulfilled, onRejected)
-          },
-        }
-        return q
-      },
+    from: () => ({
       update: () => ({ eq: () => Promise.resolve({ error: null }) }),
     }),
   },
@@ -125,7 +145,7 @@ describe('PetCornerTab', () => {
       accessories: [],
     }
     store.unlocks = [{ id: 'u1', item_key: 'ribbon_collar', unlocked_at: '2026-12-10T00:00:00Z' }]
-    store.stars = [{ amount: 120 }]
+    store.totalStars = 120
     rpcMock.mockReset()
     refreshCornerMock.mockClear()
     container = document.createElement('div')
@@ -136,6 +156,7 @@ describe('PetCornerTab', () => {
   afterEach(() => {
     act(() => root.unmount())
     container.remove()
+    vi.useRealTimers()
   })
 
   async function renderCorner() {
@@ -148,12 +169,15 @@ describe('PetCornerTab', () => {
     })
   }
 
-  it('displays pet stats, stars, level progress, and automatic milestone accessories without any shop UI', async () => {
+  it('displays pet stats, stars, Biscuit mood bubble, level progress, and automatic milestone accessories without any shop UI', async () => {
     await renderCorner()
 
     expect(container.textContent).toContain('Biscuit')
     const starPill = container.querySelector('.pet-star-pill')
     expect(starPill?.textContent).toContain('120 stars')
+    expect(container.querySelector('[data-pet-mood-bubble="true"]')?.textContent).toContain(
+      'Biscuit noticed Sunny is feeling cozy',
+    )
     expect(container.textContent).toContain('Level 3')
     expect(container.textContent).toContain('20 / 50 XP')
     expect(container.textContent).toContain('Fullness')
@@ -199,6 +223,37 @@ describe('PetCornerTab', () => {
       finishBtn.click()
     })
     expect(rpcMock).toHaveBeenCalledWith('interact_pet', { p_action: 'play' })
+  })
+
+  it('keeps the Catch the treats countdown running smoothly even during rapid taps and ends cleanly at 0', async () => {
+    vi.useFakeTimers()
+    await renderCorner()
+
+    const playBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Play a mini-game'),
+    ) as HTMLButtonElement
+
+    await act(async () => {
+      playBtn.click()
+    })
+    expect(container.textContent).toContain('10s left')
+
+    // Tap the treat every 200ms across the full 10 seconds (50 rapid taps)
+    for (let step = 0; step < 50; step++) {
+      const treatBtn = container.querySelector('button[aria-label="Catch treat"]') as HTMLButtonElement | null
+      await act(async () => {
+        treatBtn?.click()
+        vi.advanceTimersByTime(200)
+      })
+    }
+
+    // Flush any remaining microtasks from finishMiniGame
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(rpcMock).toHaveBeenCalledWith('interact_pet', { p_action: 'play' })
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
   })
 
   it('toggles an unlocked accessory via toggle_pet_accessory RPC and shows it on Biscuit', async () => {

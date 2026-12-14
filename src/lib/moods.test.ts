@@ -25,7 +25,8 @@ import {
   type GratitudeRow,
   type Note,
 } from './notes'
-import { reviewWeek, weekLabel, weekStartFor } from './review'
+import { reviewWeek, weekStartFor } from './review'
+import { weekLabel } from './time'
 
 const ME = 'user-me'
 const OTHER = 'user-other'
@@ -119,8 +120,8 @@ describe('batteryInfo', () => {
   it('classifies low, mid, and high battery ranges consistently with slider defaults', () => {
     expect(BATTERY_LOW_MAX).toBe(30)
     expect(BATTERY_MID_MAX).toBe(65)
-    expect(BATTERY_DEFAULT).toBe(70)
-    expect(BATTERY_STEP).toBe(5)
+    expect(BATTERY_DEFAULT).toBe(50)
+    expect(BATTERY_STEP).toBe(1)
     expect(batteryInfo(0)).toEqual({ label: 'Running low', level: 'low' })
     expect(batteryInfo(25)).toEqual({ label: 'Running low', level: 'low' })
     expect(batteryInfo(30)).toEqual({ label: 'Running low', level: 'low' })

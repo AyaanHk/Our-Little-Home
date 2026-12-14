@@ -3,8 +3,11 @@ import {
   XP_PER_LEVEL,
   dayPartFor,
   effectivePetStats,
+  formatSkyTimezone,
   mapWmoCodeToWeather,
   parseWeatherWindowPref,
+  petMoodBubbleText,
+  resolveWindowWeather,
   roomItemFor,
   xpProgress,
   type PetState,
@@ -123,7 +126,7 @@ describe('dayPartFor', () => {
 })
 
 describe('parseWeatherWindowPref', () => {
-  it('defaults to disabled and validates coordinates safely', () => {
+  it('defaults to disabled and validates coordinates safely (per-person and legacy shapes)', () => {
     expect(parseWeatherWindowPref(undefined)).toEqual({ enabled: false })
     expect(parseWeatherWindowPref({})).toEqual({ enabled: false })
     expect(parseWeatherWindowPref({ weather_window: 'bad' })).toEqual({ enabled: false })
@@ -137,6 +140,14 @@ describe('parseWeatherWindowPref', () => {
         weather_window: { enabled: true, city: 'Mars', lat: 999, lng: 10 },
       }),
     ).toEqual({ enabled: true, city: 'Mars' })
+    expect(
+      parseWeatherWindowPref({
+        enabled: true,
+        city: 'Lahore',
+        lat: 31.52,
+        lng: 74.36,
+      }),
+    ).toEqual({ enabled: true, city: 'Lahore', lat: 31.52, lng: 74.36 })
   })
 })
 
@@ -155,5 +166,45 @@ describe('mapWmoCodeToWeather', () => {
     expect(mapWmoCodeToWeather(95)).toBe('stormy')
     expect(mapWmoCodeToWeather(99)).toBe('stormy')
     expect(mapWmoCodeToWeather(999)).toBe('partly-cloudy')
+  })
+})
+
+describe('formatSkyTimezone, resolveWindowWeather, and petMoodBubbleText', () => {
+  it('formats IANA timezones as warm sky labels', () => {
+    expect(formatSkyTimezone('Asia/Karachi')).toBe('Karachi sky 🌙')
+    expect(formatSkyTimezone('America/New_York')).toBe('New York sky 🌙')
+    expect(formatSkyTimezone('UTC')).toBe('UTC sky 🌙')
+  })
+
+  it('resolves window weather from live weather or shared moods', () => {
+    expect(resolveWindowWeather(null, null, null)).toBeNull()
+    expect(resolveWindowWeather('sunny', 'rainy', null)).toBe('rainy')
+    expect(resolveWindowWeather('rainbow', 'stormy', null)).toBe('rainbow')
+    expect(resolveWindowWeather('sunny', 'sunny', 'snowy')).toBe('snowy')
+  })
+
+  it('derives Biscuit mood bubble copy from loaded moods', () => {
+    expect(
+      petMoodBubbleText(
+        'Biscuit',
+        [{ author_id: 'me', orb_color: 'peach' }],
+        { id: 'me', name: 'Sunny' },
+        { id: 'other', name: 'Moonie' },
+      ),
+    ).toBe('Biscuit noticed Sunny is feeling cozy ☁️')
+
+    expect(
+      petMoodBubbleText(
+        'Biscuit',
+        [
+          { author_id: 'me', orb_color: 'peach' },
+          { author_id: 'other', orb_color: 'sky' },
+        ],
+        { id: 'me', name: 'Sunny' },
+        { id: 'other', name: 'Moonie' },
+      ),
+    ).toBe('Biscuit noticed Sunny is feeling cozy & Moonie is feeling calm ☁️')
+
+    expect(petMoodBubbleText('Biscuit', [], { id: 'me', name: 'Sunny' }, null)).toContain('wondering')
   })
 })

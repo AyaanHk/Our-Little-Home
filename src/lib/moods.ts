@@ -156,8 +156,8 @@ export function buildHistory(rows: MoodRow[], meId: string, today: string, weeks
 /** Single source of truth for battery thresholds and slider defaults (0–30 low, 31–65 mid, 66–100 high). */
 export const BATTERY_LOW_MAX = 30
 export const BATTERY_MID_MAX = 65
-export const BATTERY_DEFAULT = 70
-export const BATTERY_STEP = 5
+export const BATTERY_DEFAULT = 50
+export const BATTERY_STEP = 1
 
 export function batteryInfo(value: number): { label: string; level: 'low' | 'mid' | 'high' } {
   if (value <= BATTERY_LOW_MAX) return { label: 'Running low', level: 'low' }

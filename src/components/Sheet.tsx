@@ -15,7 +15,17 @@ interface SheetProps {
   mediaDimensions?: SheetMediaDimensions | null
 }
 
-/** A simple accessible dialog: Esc closes it, focus moves inside, tapping the backdrop closes it. */
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+function getFocusableElements(root: HTMLElement | null): HTMLElement[] {
+  if (!root) return []
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) => !el.hasAttribute('disabled') && !el.closest('[aria-hidden="true"]'),
+  )
+}
+
+/** Accessible dialog with keyboard focus trapping (Tab / Shift+Tab), Escape close, and focus restoration. */
 export function Sheet({
   open,
   onClose,
@@ -32,9 +42,35 @@ export function Sheet({
     if (!open) return
     const previous = document.activeElement as HTMLElement | null
     const unlockScroll = lockBodyScroll()
-    ref.current?.querySelector<HTMLElement>('input, a, button')?.focus()
+    const initial = getFocusableElements(ref.current)[0] ?? ref.current
+    initial?.focus()
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current()
+      if (e.key === 'Escape') {
+        onCloseRef.current()
+        return
+      }
+      if (e.key === 'Tab') {
+        // Yield Tab trapping to ImageLightbox if a lightbox is layered on top of this sheet.
+        if (document.body.querySelector('[data-lightbox="true"]')) return
+        const focusables = getFocusableElements(ref.current)
+        if (focusables.length === 0) {
+          e.preventDefault()
+          ref.current?.focus()
+          return
+        }
+        const active = document.activeElement as HTMLElement | null
+        const idx = active ? focusables.indexOf(active) : -1
+        e.preventDefault()
+        const nextIdx = e.shiftKey
+          ? idx <= 0
+            ? focusables.length - 1
+            : idx - 1
+          : idx === -1 || idx >= focusables.length - 1
+            ? 0
+            : idx + 1
+        focusables[nextIdx].focus()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => {
@@ -63,6 +99,7 @@ export function Sheet({
           role="dialog"
           aria-modal="true"
           aria-label={title}
+          tabIndex={-1}
           data-sheet-size="media"
           style={mediaStyle}
           className="sheet-media pop-in safe-bottom flex max-h-[90dvh] flex-col overflow-hidden rounded-t-bubble bg-bg shadow-lift md:rounded-bubble"
@@ -89,6 +126,7 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        tabIndex={-1}
         data-sheet-size="default"
         className="pop-in safe-bottom max-h-[85dvh] w-full max-w-lg overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-bubble bg-bg p-5 shadow-lift md:rounded-bubble"
         onMouseDown={(e) => e.stopPropagation()}

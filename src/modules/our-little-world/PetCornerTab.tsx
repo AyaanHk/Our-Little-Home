@@ -7,21 +7,15 @@ import { Pup } from '../../components/Pup'
 import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { supabase } from '../../lib/supabase'
-import { useLoad } from '../../lib/useLoad'
 import {
   ROOM_ITEMS,
   XP_PER_LEVEL,
   effectivePetStats,
+  petMoodBubbleText,
+  softHaptic,
   xpProgress,
   type PetState,
-  type RoomUnlock,
 } from '../../lib/world'
-
-interface PetCornerPayload {
-  pet: PetState | null
-  unlocks: RoomUnlock[]
-  totalStars: number
-}
 
 const ACCESSORIES = ROOM_ITEMS.filter((i) => i.kind === 'accessory')
 const GAME_SECONDS = 10
@@ -48,8 +42,8 @@ function normalizePet(raw: unknown): PetState | null {
 }
 
 export function PetCornerTab() {
-  const { profile, settings, refresh: refreshAuth } = useAuth()
-  const { refresh: refreshCorner } = useCornerData()
+  const { profile, other, settings, refresh: refreshAuth } = useAuth()
+  const { data: corner, loading, failed, refresh: refreshCorner } = useCornerData()
   const { show: showToast } = useToast()
 
   const [busy, setBusy] = useState(false)
@@ -64,31 +58,16 @@ export function PetCornerTab() {
   const [gameTimeLeft, setGameTimeLeft] = useState(GAME_SECONDS)
   const [treatSlot, setTreatSlot] = useState(0)
   const [caughtCount, setCaughtCount] = useState(0)
+  const caughtCountRef = useRef(0)
   const finishingGameRef = useRef(false)
 
-  const fetcher = useCallback(async (): Promise<PetCornerPayload> => {
-    const [petRes, unlockRes, starRes] = await Promise.all([
-      supabase.from('pet_state').select('*').limit(1),
-      supabase.from('room_unlocks').select('*'),
-      supabase.from('star_ledger').select('amount'),
-    ])
-    if (petRes.error) throw petRes.error
-    const pet = normalizePet(petRes.data)
-    const unlocks = (unlockRes.data ?? []) as RoomUnlock[]
-    const totalStars = ((starRes.data ?? []) as { amount: number }[]).reduce(
-      (sum, row) => sum + (Number.isFinite(Number(row.amount)) ? Number(row.amount) : 0),
-      0,
-    )
-    return { pet, unlocks, totalStars }
-  }, [])
-
-  const { data, loading, failed, reload } = useLoad(fetcher, `pet-corner:${profile?.id ?? ''}`, 30_000)
-
   useEffect(() => {
-    if (data?.pet) setLocalPet(data.pet)
-  }, [data?.pet])
+    if (corner?.pet) {
+      setLocalPet(normalizePet(corner.pet))
+    }
+  }, [corner?.pet])
 
-  const pet = localPet ?? data?.pet ?? null
+  const pet = localPet ?? (corner?.pet ? normalizePet(corner.pet) : null)
 
   const runPetAction = useCallback(
     async (action: 'feed_snack' | 'pet' | 'play' | 'tuck_in', toastText: string) => {
@@ -99,8 +78,11 @@ export function PetCornerTab() {
         if (error) throw error
         const next = normalizePet(updated)
         if (next) setLocalPet(next)
-        if (action === 'pet') setHeartKey((k) => k + 1)
-        await Promise.all([reload(), refreshCorner()])
+        if (action === 'pet') {
+          softHaptic()
+          setHeartKey((k) => k + 1)
+        }
+        await refreshCorner()
         showToast({ message: toastText })
       } catch {
         setActionError(SAVE_PROBLEM)
@@ -108,7 +90,7 @@ export function PetCornerTab() {
         setBusy(false)
       }
     },
-    [refreshCorner, reload, showToast],
+    [refreshCorner, showToast],
   )
 
   const finishMiniGame = useCallback(
@@ -126,18 +108,24 @@ export function PetCornerTab() {
     [pet?.name, runPetAction],
   )
 
+  // Plain 1-second interval that never resets on rapid taps.
   useEffect(() => {
     if (!gameOpen) return
-    if (gameTimeLeft <= 0) {
-      void finishMiniGame(caughtCount)
-      return
+    const id = window.setInterval(() => {
+      setGameTimeLeft((t) => (t <= 1 ? 0 : t - 1))
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [gameOpen])
+
+  useEffect(() => {
+    if (gameOpen && gameTimeLeft <= 0) {
+      void finishMiniGame(caughtCountRef.current)
     }
-    const id = window.setTimeout(() => setGameTimeLeft((t) => t - 1), 1000)
-    return () => window.clearTimeout(id)
-  }, [caughtCount, finishMiniGame, gameOpen, gameTimeLeft])
+  }, [finishMiniGame, gameOpen, gameTimeLeft])
 
   function startMiniGame() {
     finishingGameRef.current = false
+    caughtCountRef.current = 0
     setCaughtCount(0)
     setGameTimeLeft(GAME_SECONDS)
     setTreatSlot(Math.floor(Math.random() * GAME_SLOTS))
@@ -145,7 +133,8 @@ export function PetCornerTab() {
   }
 
   function catchTreat() {
-    setCaughtCount((c) => c + 1)
+    caughtCountRef.current += 1
+    setCaughtCount(caughtCountRef.current)
     setTreatSlot((prev) => (prev + 1 + Math.floor(Math.random() * (GAME_SLOTS - 1))) % GAME_SLOTS)
   }
 
@@ -158,7 +147,7 @@ export function PetCornerTab() {
       if (error) throw error
       const next = normalizePet(updated)
       if (next) setLocalPet(next)
-      await Promise.all([reload(), refreshCorner()])
+      await refreshCorner()
     } catch {
       setActionError(SAVE_PROBLEM)
     } finally {
@@ -176,7 +165,7 @@ export function PetCornerTab() {
       const { error } = await supabase.from('app_settings').update({ pet_name: cleaned }).eq('id', settings.id)
       if (error) throw error
       setRenaming(false)
-      await Promise.all([refreshAuth(), refreshCorner(), reload()])
+      await Promise.all([refreshAuth(), refreshCorner()])
       showToast({ message: `Renamed to ${cleaned} ✨` })
     } catch {
       setActionError(SAVE_PROBLEM)
@@ -185,13 +174,21 @@ export function PetCornerTab() {
     }
   }
 
-  if (failed && !data) return <LoadError onRetry={() => void reload()} />
-  if ((loading && !data) || !pet) return <div className="card h-72 animate-pulse bg-card2" />
+  if (failed && !corner) return <LoadError onRetry={() => void refreshCorner()} />
+  if ((loading && !corner) || !pet) return <div className="card h-72 animate-pulse bg-card2" />
 
   const stats = effectivePetStats(pet)
   const prog = xpProgress(pet.xp)
-  const unlockedSet = new Set((data?.unlocks ?? []).map((u) => u.item_key))
-  const totalStars = data?.totalStars ?? 0
+  const unlockedSet = new Set(corner?.unlockedItems ?? (corner?.roomUnlocks ?? []).map((u) => u.item_key))
+  const totalStars = corner?.totalStars ?? 0
+  const moodBubble = profile
+    ? petMoodBubbleText(
+        pet.name,
+        corner?.moods ?? [],
+        { id: profile.id, name: profile.display_name },
+        other ? { id: other.id, name: other.display_name } : null,
+      )
+    : null
 
   const meters = [
     { label: 'Fullness', emoji: '🍓', value: stats.fullness, fill: 'bg-peach' },
@@ -201,7 +198,7 @@ export function PetCornerTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      {failed && data && <LoadError compact onRetry={() => void reload()} />}
+      {failed && corner && <LoadError compact onRetry={() => void refreshCorner()} />}
 
       {/* Hero pet stage */}
       <section aria-label={`${pet.name}'s corner`} className="card flex flex-col items-center gap-3 text-center">
@@ -217,7 +214,23 @@ export function PetCornerTab() {
           </span>
         </div>
 
-        <div className="relative flex items-center justify-center pt-2">
+        {moodBubble && (
+          <div className="flex flex-col items-center">
+            <p
+              role="status"
+              data-pet-mood-bubble="true"
+              className="max-w-sm rounded-bubble bg-bg px-4 py-2 text-xs font-semibold text-ink shadow-soft [overflow-wrap:anywhere]"
+            >
+              {moodBubble}
+            </p>
+            <span aria-hidden="true" className="mt-1 flex flex-col items-center gap-0.5">
+              <span className="h-2 w-2 rounded-full bg-bg shadow-soft" />
+              <span className="h-1.5 w-1.5 rounded-full bg-bg" />
+            </span>
+          </div>
+        )}
+
+        <div className="relative flex items-center justify-center pt-1">
           <button
             type="button"
             disabled={busy}
@@ -435,7 +448,7 @@ export function PetCornerTab() {
             type="button"
             className="btn-primary"
             disabled={busy}
-            onClick={() => void finishMiniGame(caughtCount)}
+            onClick={() => void finishMiniGame(caughtCountRef.current)}
           >
             Finish &amp; cheer 🎾
           </button>

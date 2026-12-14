@@ -1,98 +1,112 @@
-import { useCallback, useMemo } from 'react'
+import { useMemo } from 'react'
 import { useAuth } from '../../app/AuthProvider'
+import { useCornerData } from '../../app/CornerData'
 import { LoadError } from '../../components/LoadError'
-import { computeStreak, shiftDay, type SelfieRow } from '../../lib/showUp'
-import { supabase } from '../../lib/supabase'
-import { formatShortDate } from '../../lib/time'
-import { useLoad } from '../../lib/useLoad'
-
-type StreakRow = Pick<SelfieRow, 'id' | 'author_id' | 'day' | 'status'>
+import { SundayRecap } from '../../components/SundayRecap'
+import { STREAK_MILESTONES, shiftDay, type ServerStreakDay } from '../../lib/showUp'
+import { formatShortDate, todayIn } from '../../lib/time'
 
 export function StreaksGraceTab() {
-  const { profile, other } = useAuth()
+  const { profile } = useAuth()
+  const { data: corner, loading, failed, refresh } = useCornerData()
 
-  const fetcher = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('selfies')
-      .select('id, author_id, day, status')
-      .eq('status', 'confirmed')
-      .order('day', { ascending: false })
-      .limit(365)
-    if (error) throw error
-    return (data ?? []) as StreakRow[]
-  }, [])
+  const summary = corner?.streakSummary ?? null
 
-  const { data: rows, loading, failed, reload } = useLoad(fetcher, `streaks:${profile?.id ?? ''}`, 30_000)
-
-  const summary = useMemo(() => {
-    if (!profile) return null
-    return computeStreak(rows ?? [], profile.id, other?.id ?? null, profile.timezone, other?.timezone ?? null)
-  }, [other?.id, other?.timezone, profile, rows])
-
-  const ribbon = useMemo(() => {
-    if (!summary || !profile) return []
-    const mine = new Set<string>()
-    const theirs = new Set<string>()
-    for (const r of rows ?? []) {
-      if (r.status !== 'confirmed') continue
-      if (r.author_id === profile.id) mine.add(r.day)
-      else if (other && r.author_id === other.id) theirs.add(r.day)
-    }
-    const graceSet = new Set(summary.graceDays)
-    const days: { day: string; kind: 'both' | 'grace' | 'open' }[] = []
+  const fallbackCutoff = corner?.day ?? (profile ? todayIn(profile.timezone) : todayIn('UTC'))
+  const ribbon: ServerStreakDay[] = useMemo(() => {
+    if (summary?.recentDays && summary.recentDays.length > 0) return summary.recentDays
+    const days: ServerStreakDay[] = []
     for (let i = 13; i >= 0; i--) {
-      const day = shiftDay(summary.activeCutoff, -i)
-      const both = mine.has(day) && theirs.has(day)
-      days.push({ day, kind: both ? 'both' : graceSet.has(day) ? 'grace' : 'open' })
+      days.push({ day: shiftDay(fallbackCutoff, -i), kind: 'open' })
     }
     return days
-  }, [other, profile, rows, summary])
+  }, [fallbackCutoff, summary?.recentDays])
 
   if (!profile) return null
-  if (failed && !rows) return <LoadError onRetry={() => void reload()} />
+  if (failed && !corner) return <LoadError onRetry={() => void refresh()} />
 
-  if (loading && !rows) {
+  if (loading && !corner) {
     return <div className="card h-64 animate-pulse bg-card2" />
   }
 
-  if (!summary) return null
+  const current = summary?.current ?? 0
+  const best = summary?.best ?? 0
+  const totalBothDays = summary?.totalBothDays ?? 0
+  const graceUsedThisWeek = summary?.graceUsedThisWeek ?? false
+  const highestReached = Math.max(current, best)
+  const activeMilestone = [...STREAK_MILESTONES].reverse().find((m) => current >= m.days) ?? null
 
   return (
     <div className="flex flex-col gap-4">
-      {failed && rows && <LoadError compact onRetry={() => void reload()} />}
+      {failed && corner && <LoadError compact onRetry={() => void refresh()} />}
+
+      <SundayRecap />
 
       <section aria-label="Show Up streak" className="card flex flex-col items-center gap-2 text-center">
         <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Shared Show Up streak</p>
         <p className="font-heading text-5xl font-semibold text-ink">
-          {summary.current} {summary.current === 1 ? 'day' : 'days'}
+          {current} {current === 1 ? 'day' : 'days'}
         </p>
         <p className="w-full min-w-0 text-sm text-ink-soft [overflow-wrap:anywhere]">
-          {summary.current === 0
+          {current === 0
             ? "We'll pick it back up 🌱"
             : 'Both of you showing up together — cozy and steady ✨'}
         </p>
+        {activeMilestone && (
+          <div role="status" className="mt-1 rounded-full bg-done px-4 py-1.5 text-xs font-semibold text-ink">
+            {activeMilestone.emoji} {activeMilestone.title} milestone — {activeMilestone.note}
+          </div>
+        )}
       </section>
 
       <div className="grid grid-cols-2 gap-3">
         <div className="card flex flex-col items-center gap-1 text-center">
           <p className="text-xs font-semibold text-ink-soft">Best streak</p>
           <p className="font-heading text-2xl font-semibold text-ink">
-            {summary.best} {summary.best === 1 ? 'day' : 'days'}
+            {best} {best === 1 ? 'day' : 'days'}
           </p>
         </div>
         <div className="card flex flex-col items-center gap-1 text-center">
-          <p className="text-xs font-semibold text-ink-soft">Total days together</p>
-          <p className="font-heading text-2xl font-semibold text-ink">{summary.totalBothDays}</p>
+          <p className="text-xs font-semibold text-ink-soft">Days we showed up</p>
+          <p className="font-heading text-2xl font-semibold text-ink">{totalBothDays}</p>
         </div>
       </div>
 
+      {/* Streak milestone cards (3, 7, 14, 30 days) */}
+      <section aria-label="Streak milestones" className="card flex flex-col gap-3">
+        <h2 className="text-base font-semibold">Streak milestones</h2>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {STREAK_MILESTONES.map((m) => {
+            const reached = highestReached >= m.days
+            return (
+              <div
+                key={m.days}
+                data-milestone={m.days}
+                data-reached={reached ? 'true' : 'false'}
+                className={`flex flex-col items-center gap-1 rounded-2xl p-3 text-center ${
+                  reached ? 'cal-done text-ink' : 'bg-bg text-ink-soft'
+                }`}
+              >
+                <span className="text-2xl" aria-hidden="true">
+                  {m.emoji}
+                </span>
+                <p className="font-heading text-sm font-semibold text-ink">
+                  {m.title} {reached ? '✓' : ''}
+                </p>
+                <p className="text-xs text-ink-soft [overflow-wrap:anywhere]">{m.note}</p>
+              </div>
+            )
+          })}
+        </div>
+      </section>
+
       <section role="status" aria-label="Weekly grace day" className="card flex items-start gap-3">
         <span className="text-2xl" aria-hidden="true">
-          {summary.graceUsedThisWeek ? '✨' : '☁️'}
+          {graceUsedThisWeek ? '✨' : '☁️'}
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-heading text-base font-semibold text-ink">
-            {summary.graceUsedThisWeek
+            {graceUsedThisWeek
               ? 'Grace day used this week — streak still glowing ✨'
               : '1 cozy grace day available this week'}
           </p>

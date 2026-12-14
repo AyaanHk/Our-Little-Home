@@ -1,5 +1,8 @@
+import { reviewWeek, weekStartFor } from './review'
+import { buildWeeklyRecap, type SelfieRow, type ServerStreakSummary, type WeeklyRecap } from './showUp'
 import { supabase } from './supabase'
 import { todayIn } from './time'
+import type { RoomUnlock } from './world'
 
 export interface FeedEvent {
   id: string
@@ -35,6 +38,7 @@ export interface CachedQuestion {
 }
 
 export interface CornerPet {
+  id?: string
   name: string
   species: string
   fullness: number
@@ -43,20 +47,27 @@ export interface CornerPet {
   level: number
   xp: number
   last_fed_at: string | null
+  last_pet_at?: string | null
+  last_played_at?: string | null
   accessories: string[]
 }
 
-/** Everything the home screen, top bar and Today page need, gathered in one place. */
+/** Everything the home screen, top bar, Today page, and Phase 4 tabs need, gathered in one place. */
 export interface CornerData {
   day: string
   moods: CornerMood[]
   selfies: { author_id: string; status: string }[]
+  todaySelfies?: SelfieRow[]
   hasQuestionToday: boolean
   todayQuestionId?: string | null
   answers: { author_id: string }[]
   pet: CornerPet | null
   totalStars: number
   unlockedItems: string[]
+  roomUnlocks?: RoomUnlock[]
+  roomUnlocksError?: boolean
+  streakSummary?: ServerStreakSummary | null
+  weeklyRecap?: WeeklyRecap | null
   surprise: { content: Record<string, unknown> } | null
   carePackagesUnseen: number
   feelingsUnseen: number
@@ -79,6 +90,69 @@ async function rows<T>(query: Result<T>): Promise<T[]> {
   } catch {
     return []
   }
+}
+
+async function rowsWithStatus<T>(query: Result<T>): Promise<{ data: T[]; failed: boolean }> {
+  try {
+    const { data, error } = await query
+    if (error) return { data: [], failed: true }
+    return { data: data ?? [], failed: false }
+  } catch {
+    return { data: [], failed: true }
+  }
+}
+
+async function loadStarTotal(): Promise<number> {
+  try {
+    const { data, error } = await supabase.rpc('star_total')
+    if (error || data === null || data === undefined) return 0
+    const n = Number(data)
+    return Number.isFinite(n) ? n : 0
+  } catch {
+    return 0
+  }
+}
+
+async function loadStreakSummary(): Promise<ServerStreakSummary | null> {
+  try {
+    const { data, error } = await supabase.rpc('show_up_streak_summary')
+    if (error || !data || typeof data !== 'object') return null
+    const raw = data as Record<string, unknown>
+    if (typeof raw.current !== 'number' || typeof raw.activeCutoff !== 'string') return null
+    return {
+      current: Number(raw.current) || 0,
+      best: Number(raw.best) || 0,
+      graceUsedThisWeek: Boolean(raw.graceUsedThisWeek),
+      graceDays: Array.isArray(raw.graceDays) ? raw.graceDays.filter((d): d is string => typeof d === 'string') : [],
+      totalBothDays: Number(raw.totalBothDays) || 0,
+      activeCutoff: raw.activeCutoff,
+      recentDays: Array.isArray(raw.recentDays)
+        ? (raw.recentDays as ServerStreakSummary['recentDays']).filter(
+            (r) => r && typeof r.day === 'string' && (r.kind === 'both' || r.kind === 'grace' || r.kind === 'open'),
+          )
+        : [],
+    }
+  } catch {
+    return null
+  }
+}
+
+async function loadSundayRecap(day: string): Promise<WeeklyRecap | null> {
+  if (!reviewWeek(day).isSunday) return null
+  const weekStart = weekStartFor(day)
+  // Pad by 1 day for timezone offset when querying timestamptz star_ledger rows.
+  const starSince = new Date(Date.parse(`${weekStart}T00:00:00Z`) - 86_400_000).toISOString()
+  const [weekSelfies, weekStars] = await Promise.all([
+    rows<Pick<SelfieRow, 'author_id' | 'day' | 'status' | 'reaction'>>(
+      supabase
+        .from('selfies')
+        .select('author_id, day, status, reaction')
+        .gte('day', weekStart)
+        .lte('day', day),
+    ),
+    rows<{ amount: number }>(supabase.from('star_ledger').select('amount').gte('created_at', starSince)),
+  ])
+  return buildWeeklyRecap(weekSelfies, weekStars)
 }
 
 async function resolveTodayQuestionId(day: string, cached?: CachedQuestion | null): Promise<string | null> {
@@ -120,11 +194,13 @@ export async function loadCornerData(
 
   const [
     moods,
-    selfies,
+    todaySelfies,
     questionInfo,
     pet,
-    stars,
-    unlocks,
+    totalStars,
+    unlocksResult,
+    streakSummary,
+    weeklyRecap,
     surprise,
     unseenFeelings,
     recentFeelings,
@@ -136,18 +212,23 @@ export async function loadCornerData(
     upCapsules,
   ] = await Promise.all([
     rows<CornerMood>(
-      supabase.from('moods').select('author_id, orb_color, orb_shape, note, weather, battery, battery_note').eq('day', day),
+      supabase
+        .from('moods')
+        .select('author_id, orb_color, orb_shape, note, weather, battery, battery_note')
+        .eq('day', day),
     ),
-    rows<CornerData['selfies'][number]>(supabase.from('selfies').select('author_id, status').eq('day', day)),
+    rows<SelfieRow>(supabase.from('selfies').select('*').eq('day', day)),
     loadQuestionAndAnswers(day, cachedQuestion),
     rows<CornerPet>(
       supabase
         .from('pet_state')
-        .select('name, species, fullness, happiness, sleepiness, level, xp, last_fed_at, accessories')
+        .select('id, name, species, fullness, happiness, sleepiness, level, xp, last_fed_at, last_pet_at, last_played_at, accessories')
         .limit(1),
     ),
-    rows<{ amount: number }>(supabase.from('star_ledger').select('amount')),
-    rows<{ item_key: string }>(supabase.from('room_unlocks').select('item_key')),
+    loadStarTotal(),
+    rowsWithStatus<RoomUnlock>(supabase.from('room_unlocks').select('*')),
+    loadStreakSummary(),
+    loadSundayRecap(day),
     rows<{ content: Record<string, unknown> }>(supabase.from('daily_surprises').select('content').eq('day', day).limit(1)),
     rows<{ id: string; type: string }>(supabase.from('feelings').select('id, type').eq('to_id', meId).is('seen_at', null)),
     rows<RecentFeeling>(
@@ -174,24 +255,33 @@ export async function loadCornerData(
   const normalizedPet: CornerPet | null = rawPet
     ? {
         ...rawPet,
+        id: rawPet.id ?? '',
+        last_pet_at: rawPet.last_pet_at ?? null,
+        last_played_at: rawPet.last_played_at ?? null,
         accessories: Array.isArray(rawPet.accessories)
           ? rawPet.accessories.filter((a): a is string => typeof a === 'string')
           : [],
       }
     : null
-  const totalStars = stars.reduce((acc, s) => acc + (Number.isFinite(Number(s.amount)) ? Number(s.amount) : 0), 0)
-  const unlockedItems = unlocks.map((u) => u.item_key).filter((k): k is string => typeof k === 'string')
+  const roomUnlocks = unlocksResult.data
+  const unlockedItems = roomUnlocks.map((u) => u.item_key).filter((k): k is string => typeof k === 'string')
+  const selfies = todaySelfies.map((s) => ({ author_id: s.author_id, status: s.status }))
 
   return {
     day,
     moods,
     selfies,
+    todaySelfies,
     hasQuestionToday: Boolean(questionInfo.questionId),
     todayQuestionId: questionInfo.questionId,
     answers: questionInfo.answers,
     pet: normalizedPet,
     totalStars,
     unlockedItems,
+    roomUnlocks,
+    roomUnlocksError: unlocksResult.failed,
+    streakSummary,
+    weeklyRecap,
     surprise: surprise[0] ?? null,
     carePackagesUnseen,
     feelingsUnseen,

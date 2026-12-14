@@ -1,6 +1,7 @@
 // Lets one of the two people set a temporary password for the other one, for when someone forgets theirs.
 // No email is needed. Only a signed-in person who has a profile can use it, and it can only ever
 // change the password of the OTHER profile (never a stranger's).
+// Also records a feed event and invalidates the other person's existing sessions via the Admin API.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
 const MIN_PASSWORD = 8
@@ -18,7 +19,9 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'Please use POST.' }, 405)
 
-  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+  const supabaseUrl = Deno.env.get('SUPABASE_URL')!
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+  const admin = createClient(supabaseUrl, serviceKey)
 
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
   const { data: userData, error: userError } = await admin.auth.getUser(token)
@@ -38,7 +41,30 @@ Deno.serve(async (req) => {
   const otherId = ids.includes(callerId) ? ids.find((id: string) => id !== callerId) : undefined
   if (!otherId) return json({ error: 'Only the two people in this corner can do this.' }, 403)
 
-  const { error: updateError } = await admin.auth.admin.updateUserById(otherId, { password })
+  const { data: updatedData, error: updateError } = await admin.auth.admin.updateUserById(otherId, { password })
   if (updateError) return json({ error: "That password wasn't accepted. Try a different one." }, 400)
+
+  // Invalidate all existing sessions for the other person via the Supabase Admin API.
+  const otherEmail =
+    updatedData?.user?.email ??
+    (await admin.auth.admin.getUserById(otherId).catch(() => ({ data: { user: null } }))).data?.user?.email
+  if (otherEmail) {
+    const ephemeral = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+    const { data: signInData } = await ephemeral.auth.signInWithPassword({ email: otherEmail, password })
+    const accessToken = signInData?.session?.access_token
+    if (accessToken) {
+      await admin.auth.admin.signOut(accessToken, 'global')
+    }
+  }
+
+  // Record a feed event so both people can see the reset happened.
+  await admin.from('events_feed').insert({
+    type: 'password_reset',
+    actor_id: callerId,
+    payload: { target_id: otherId },
+  })
+
   return json({ ok: true })
 })

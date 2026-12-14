@@ -13,9 +13,9 @@ export interface FeedItem {
 /**
  * Known feeling types for the "Right now" feed.
  *
- * Phase 5 (Reach Out) prep: before launching Reach Out, add `'miss-you'`, `'kiss'`, and `'call-me'`
- * here, wire any custom links/rendering in `RightNow.tsx`, and extend the `feelings_type_valid`
- * CHECK constraint on `public.feelings` in the Phase 5 SQL migration.
+ * Phase 5 (Reach Out) prep: extend this map AND the `feelings_type_valid` CHECK constraint on
+ * `public.feelings` (0004_phase3_hardening.sql) together in lockstep when adding `'miss-you'`,
+ * `'kiss'`, and `'call-me'` so new feeling types are never silently skipped.
  */
 const FEELINGS: Record<string, { emoji: string; label: string }> = {
   hug: { emoji: '🤗', label: 'a hug' },
@@ -31,8 +31,8 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
   if (!d) return []
   const items: FeedItem[] = []
 
-  // Phase 4 prep: track received feelings so overlapping `events_feed` rows for the same sender + type
-  // within a 60-second window do not appear twice once Phase 4 starts emitting feeling events.
+  // Track received feelings so overlapping `events_feed` rows for the same sender + type
+  // within a 60-second window are not shown twice.
   const recentFeelingStamps = d.recentFeelings.map((f) => ({
     fromId: f.from_id,
     type: f.type,
@@ -98,6 +98,18 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
         emoji: '✨',
         text: `Unlocked ${itemLabel} for the room!`,
         to: '/our-little-world/the-room',
+      })
+      continue
+    }
+
+    if (e.type === 'password_reset') {
+      const who = (e.actor_id && names[e.actor_id]) || 'Someone'
+      const text = e.actor_id === meId ? 'You helped set a temporary password' : `${who} set a temporary password for you`
+      items.push({
+        key: `event-${e.id}`,
+        emoji: '🔑',
+        text,
+        to: '/settings/security',
       })
     }
   }

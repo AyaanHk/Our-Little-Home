@@ -4,17 +4,21 @@ import { loadCornerData, type CachedQuestion, type CornerData } from '../lib/cor
 
 interface Value {
   data: CornerData | null
+  loading: boolean
+  failed: boolean
   refresh: () => Promise<void>
 }
 
-const Ctx = createContext<Value>({ data: null, refresh: async () => undefined })
+const Ctx = createContext<Value>({ data: null, loading: false, failed: false, refresh: async () => undefined })
 
-const POLL_MS = 60_000
+const POLL_MS = 30_000
 
-/** Loads "what's happening today" once for the whole app, and keeps it fresh. */
+/** Loads shared app state once in one polling layer (ready for future Supabase Realtime) and keeps it fresh. */
 export function CornerDataProvider({ children }: { children: ReactNode }) {
   const { profile } = useAuth()
   const [data, setData] = useState<CornerData | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const meId = profile?.id
   const timeZone = profile?.timezone ?? 'UTC'
 
@@ -37,14 +41,24 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
         questionCacheRef.current = { day: next.day, questionId: next.todayQuestionId }
       }
       setData(next)
+      setFailed(false)
+      setLoading(false)
     } catch {
+      if (!aliveRef.current || reqId !== reqIdRef.current) return
       // Keep the latest valid data on screen if a transient refresh fails.
+      setFailed(true)
+      setLoading(false)
     }
   }, [meId, timeZone])
 
   useEffect(() => {
     aliveRef.current = true
-    if (!meId) return () => { aliveRef.current = false }
+    if (!meId) {
+      setLoading(false)
+      return () => {
+        aliveRef.current = false
+      }
+    }
 
     let timer: number | null = null
     const stopTimer = () => {
@@ -59,6 +73,7 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
       }
     }
 
+    setLoading(true)
     void refresh()
     startTimer()
 
@@ -78,7 +93,7 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
     }
   }, [meId, refresh])
 
-  const value = useMemo(() => ({ data, refresh }), [data, refresh])
+  const value = useMemo(() => ({ data, loading, failed, refresh }), [data, loading, failed, refresh])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

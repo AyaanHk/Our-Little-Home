@@ -17,6 +17,7 @@ const {
   refreshCornerMock,
   fetchImageFileMock,
   saveFileToPhoneMock,
+  isAppleMobileMock,
 } = vi.hoisted(() => ({
   store: { selfies: [] as SelfieRow[] },
   uploadMock: vi.fn(),
@@ -24,6 +25,7 @@ const {
   refreshCornerMock: vi.fn(async () => undefined),
   fetchImageFileMock: vi.fn(),
   saveFileToPhoneMock: vi.fn(),
+  isAppleMobileMock: vi.fn(() => false),
 }))
 
 vi.mock('../../app/AuthProvider', () => ({
@@ -62,11 +64,13 @@ vi.mock('../../app/CornerData', () => ({
     data: {
       day: TODAY,
       moods: [],
-      selfies: [],
+      selfies: store.selfies.map((s) => ({ author_id: s.author_id, status: s.status })),
+      todaySelfies: store.selfies,
       hasQuestionToday: false,
       todayQuestionId: null,
       answers: [],
       pet: {
+        id: 'pet-1',
         name: 'Biscuit',
         species: 'puppy',
         fullness: 60,
@@ -75,10 +79,13 @@ vi.mock('../../app/CornerData', () => ({
         level: 1,
         xp: 0,
         last_fed_at: null,
+        last_pet_at: null,
+        last_played_at: null,
         accessories: [],
       },
       totalStars: 0,
       unlockedItems: [],
+      roomUnlocks: [],
       surprise: null,
       carePackagesUnseen: 0,
       feelingsUnseen: 0,
@@ -90,6 +97,8 @@ vi.mock('../../app/CornerData', () => ({
       upcomingLetters: [],
       upcomingCapsules: [],
     },
+    loading: false,
+    failed: false,
     refresh: refreshCornerMock,
   }),
 }))
@@ -98,6 +107,7 @@ vi.mock('../../lib/saveToPhone', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/saveToPhone')>()
   return {
     ...actual,
+    isAppleMobile: isAppleMobileMock,
     fetchImageFile: fetchImageFileMock,
     saveFileToPhone: saveFileToPhoneMock,
   }
@@ -123,10 +133,6 @@ vi.mock('../../lib/supabase', () => ({
     from: (table: string) => {
       if (table !== 'selfies') throw new Error(`Unexpected table: ${table}`)
       return {
-        select: () => ({
-          eq: (_col: string, day: string) =>
-            Promise.resolve({ data: store.selfies.filter((s) => s.day === day), error: null }),
-        }),
         insert: (row: Partial<SelfieRow>) => {
           const made: SelfieRow = {
             id: `selfie-${store.selfies.length + 1}`,
@@ -187,6 +193,7 @@ describe('TodaysBoothTab', () => {
     refreshCornerMock.mockClear()
     fetchImageFileMock.mockReset()
     saveFileToPhoneMock.mockReset()
+    isAppleMobileMock.mockReturnValue(false)
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -209,7 +216,7 @@ describe('TodaysBoothTab', () => {
     })
   }
 
-  it('keeps the other person locked before posting, and uploads uncompressed original file via prepareSelfie', async () => {
+  it('keeps the other person locked before posting, uploads uncompressed original file, and deletes replaced file on retake', async () => {
     store.selfies = [makeRow({ id: 's-other', author_id: OTHER_ID })]
     await renderBooth()
 
@@ -224,27 +231,42 @@ describe('TodaysBoothTab', () => {
     })
 
     expect(uploadMock).toHaveBeenCalledTimes(1)
-    const [bucket, path, uploadedFile] = uploadMock.mock.calls[0]
+    const [bucket, firstPath, uploadedFile] = uploadMock.mock.calls[0]
     expect(bucket).toBe('selfies')
-    expect(path).toMatch(new RegExp(`^${ME_ID}/${TODAY}/.+\\.png$`))
-    expect(uploadedFile).toBe(originalFile) // untouched original File — no compression!
+    expect(firstPath).toMatch(new RegExp(`^${ME_ID}/${TODAY}/.+\\.png$`))
+    expect(uploadedFile).toBe(originalFile) // untouched original File — no compression
     expect(refreshCornerMock).toHaveBeenCalled()
     expect(container.textContent).toContain('Selfie posted')
-    expect(container.textContent).toContain('Leave a reaction')
+
+    // Re-render with updated store (pending selfie) and retake: only centered Retake photo button shows, and old storage file is removed
+    await renderBooth()
+    expect(container.textContent).toContain('Waiting for a little thumbs-up')
+    expect(container.textContent).toContain('Retake photo')
+    expect(container.textContent).not.toContain('Camera 📸')
+    const retakeFile = new File([new Uint8Array(1024)], 'retake.png', { type: 'image/png' })
+    Object.defineProperty(fileInput, 'files', { value: [retakeFile], configurable: true })
+
+    await act(async () => {
+      fileInput.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(removeMock).toHaveBeenCalledWith('selfies', [firstPath])
   })
 
-  it('supports confirming with reaction sticker + comment and asking for a retry', async () => {
+  it('supports confirming with warmer microcopy, reaction sticker + comment, and Polaroid framing', async () => {
     store.selfies = [
       makeRow({ id: 's-me', author_id: ME_ID, status: 'confirmed' }),
       makeRow({ id: 's-other', author_id: OTHER_ID, status: 'pending' }),
     ]
     await renderBooth()
 
+    expect(container.querySelectorAll('.polaroid-card')).toHaveLength(2)
+
     const sticker = container.querySelector('button[aria-label="React with 💗"]') as HTMLButtonElement
     const noteInput = container.querySelector('input[type="text"]') as HTMLInputElement
     const confirmBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Confirm'),
+      b.textContent?.includes("Yes, that's you"),
     ) as HTMLButtonElement
+    expect(confirmBtn).toBeTruthy()
 
     await act(async () => {
       sticker.click()
@@ -268,7 +290,7 @@ describe('TodaysBoothTab', () => {
     expect(container.textContent).toContain('Both confirmed — Biscuit got fed!')
   })
 
-  it('handles retry button, 24h expired state, and Save to device', async () => {
+  it('gates background prefetch behind isAppleMobile(), handles retry button, 24h expired state, and Save to device', async () => {
     const fakeFile = new File(['abc'], 'our-corner-2026-12-14-moonie.jpg', { type: 'image/jpeg' })
     fetchImageFileMock.mockResolvedValue(fakeFile)
     saveFileToPhoneMock.mockResolvedValue('downloaded')
@@ -286,6 +308,8 @@ describe('TodaysBoothTab', () => {
     await renderBooth()
 
     expect(container.textContent).toContain('This photo has floated away')
+    // Non-Apple device: no background prefetch before Save click
+    expect(fetchImageFileMock).not.toHaveBeenCalled()
 
     const saveBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Save to device'),
@@ -293,12 +317,13 @@ describe('TodaysBoothTab', () => {
     await act(async () => {
       saveBtn.click()
     })
-    expect(fetchImageFileMock).toHaveBeenCalled()
+    expect(fetchImageFileMock).toHaveBeenCalledTimes(1)
     expect(saveFileToPhoneMock).toHaveBeenCalledWith(fakeFile)
 
     const retryBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Try again'),
+      b.textContent?.includes('One more, please'),
     ) as HTMLButtonElement
+    expect(retryBtn).toBeTruthy()
     await act(async () => {
       retryBtn.click()
     })

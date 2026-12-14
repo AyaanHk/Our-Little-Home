@@ -1,69 +1,150 @@
-import { useCallback } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
+import { useCornerData } from '../../app/CornerData'
+import { useTheme } from '../../app/ThemeProvider'
 import { LoadError } from '../../components/LoadError'
 import { Pup } from '../../components/Pup'
 import { seasonFor } from '../../lib/season'
-import { supabase } from '../../lib/supabase'
-import { useLoad } from '../../lib/useLoad'
-import { ROOM_ITEMS, dayPartFor, effectivePetStats, type PetState, type RoomUnlock } from '../../lib/world'
+import { ROOM_ITEMS, dayPartFor, effectivePetStats, roomItemFor } from '../../lib/world'
 
 const ROOM_DECORATIONS = ROOM_ITEMS.filter((i) => i.kind === 'room')
+const SEEN_UNLOCKS_KEY = 'olc-seen-room-unlocks'
 
-interface RoomData {
-  pet: PetState | null
-  unlocks: RoomUnlock[]
-}
-
-function windowSkyColor(dayPart: ReturnType<typeof dayPartFor>): string {
+function windowSkyColor(dayPart: ReturnType<typeof dayPartFor>, isNightTheme: boolean): string {
+  if (isNightTheme || dayPart === 'night') return '#2F2544'
   if (dayPart === 'dawn') return '#FFD9C0'
   if (dayPart === 'sunset') return '#F4A6BC'
-  if (dayPart === 'night') return '#3A2F47'
   return '#CFE8FF'
+}
+
+function readSeenUnlocks(): string[] | null {
+  try {
+    const raw = localStorage.getItem(SEEN_UNLOCKS_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as unknown
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : null
+  } catch {
+    return null
+  }
+}
+
+function writeSeenUnlocks(keys: string[]) {
+  try {
+    localStorage.setItem(SEEN_UNLOCKS_KEY, JSON.stringify(keys))
+  } catch {
+    // Ignore private browsing storage restrictions.
+  }
 }
 
 export function TheRoomTab() {
   const { profile } = useAuth()
+  const { resolved: themeMode } = useTheme()
+  const { data: corner, loading, failed, refresh } = useCornerData()
   const tz = profile?.timezone ?? 'UTC'
 
-  const fetcher = useCallback(async (): Promise<RoomData> => {
-    const [petRes, unlockRes] = await Promise.all([
-      supabase.from('pet_state').select('*').limit(1),
-      supabase.from('room_unlocks').select('*'),
-    ])
-    if (petRes.error) throw petRes.error
-    const rawPet = (petRes.data ?? [])[0] as PetState | undefined
-    const pet = rawPet
-      ? {
-          ...rawPet,
-          accessories: Array.isArray(rawPet.accessories)
-            ? rawPet.accessories.filter((a): a is string => typeof a === 'string')
-            : [],
-        }
-      : null
-    return { pet, unlocks: (unlockRes.data ?? []) as RoomUnlock[] }
-  }, [])
+  const unlockedKeys = useMemo(
+    () => corner?.unlockedItems ?? (corner?.roomUnlocks ?? []).map((u) => u.item_key),
+    [corner?.roomUnlocks, corner?.unlockedItems],
+  )
+  const unlockedSet = useMemo(() => new Set(unlockedKeys), [unlockedKeys])
 
-  const { data, loading, failed, reload } = useLoad(fetcher, `the-room:${profile?.id ?? ''}`, 30_000)
+  const [freshUnlocks, setFreshUnlocks] = useState<string[]>([])
 
-  if (failed && !data) return <LoadError onRetry={() => void reload()} />
-  if (loading && !data) return <div className="card h-72 animate-pulse bg-card2" />
+  useEffect(() => {
+    if (!corner || corner.roomUnlocksError) return
+    const seen = readSeenUnlocks()
+    if (seen === null) {
+      // First visit: record current unlocks without spamming old items.
+      writeSeenUnlocks(unlockedKeys)
+      return
+    }
+    const seenSet = new Set(seen)
+    const newlyEarned = unlockedKeys.filter((k) => !seenSet.has(k))
+    if (newlyEarned.length > 0) {
+      setFreshUnlocks((prev) => Array.from(new Set([...prev, ...newlyEarned])))
+    }
+  }, [corner, unlockedKeys])
+
+  function dismissReveal() {
+    writeSeenUnlocks(unlockedKeys)
+    setFreshUnlocks([])
+  }
+
+  if (corner?.roomUnlocksError || (failed && !corner)) {
+    return <LoadError onRetry={() => void refresh()} />
+  }
+  if (loading && !corner) return <div className="card h-72 animate-pulse bg-card2" />
 
   const now = new Date()
   const season = seasonFor(now, tz)
   const dayPart = dayPartFor(tz, now)
-  const unlockedSet = new Set((data?.unlocks ?? []).map((u) => u.item_key))
-  const pet = data?.pet ?? null
-  const sleepy = pet ? effectivePetStats(pet, now).mood === 'sleepy' : false
-  const sky = windowSkyColor(dayPart)
+  const isNightTheme = themeMode === 'night'
+  const showNightSky = isNightTheme || dayPart === 'night'
+  const pet = corner?.pet ?? null
+  const sleepy = pet
+    ? effectivePetStats(
+        {
+          fullness: pet.fullness,
+          happiness: pet.happiness,
+          sleepiness: pet.sleepiness,
+          last_fed_at: pet.last_fed_at,
+          last_pet_at: pet.last_pet_at ?? null,
+          last_played_at: pet.last_played_at ?? null,
+        },
+        now,
+      ).mood === 'sleepy'
+    : false
+  const sky = windowSkyColor(dayPart, isNightTheme)
+  const freshSet = new Set(freshUnlocks)
 
   return (
     <div className="flex flex-col gap-4">
-      {failed && data && <LoadError compact onRetry={() => void reload()} />}
+      {failed && corner && <LoadError compact onRetry={() => void refresh()} />}
+
+      {freshUnlocks.length > 0 && (
+        <section
+          role="status"
+          aria-label="New room unlock reveal"
+          className="unlock-sparkle card flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="min-w-0 flex-1">
+            <p className="font-heading text-base font-semibold text-ink">
+              ✨ New sparkle in your room!
+            </p>
+            <p className="mt-0.5 text-sm text-ink-soft [overflow-wrap:anywhere]">
+              {freshUnlocks
+                .map((k) => {
+                  const def = roomItemFor(k)
+                  return def ? `${def.emoji} ${def.label}` : k
+                })
+                .join(' · ')}{' '}
+              just appeared!
+            </p>
+          </div>
+          <button type="button" className="btn-primary !px-4 text-sm" onClick={dismissReveal}>
+            Yay ✨
+          </button>
+        </section>
+      )}
 
       <section aria-label="Our cozy room" className="card flex flex-col gap-3">
         <div className="relative w-full overflow-hidden rounded-2xl">
-          <svg viewBox="0 0 640 360" role="img" aria-label="Cozy illustrated room" className="block h-auto w-full">
+          <svg
+            viewBox="0 0 640 360"
+            role="img"
+            aria-label="Cozy illustrated room"
+            data-night-glow={isNightTheme ? 'true' : 'false'}
+            className="block h-auto w-full"
+          >
+            <defs>
+              <radialGradient id="moon-lamp-radial" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#FFF1B8" stopOpacity="0.85" />
+                <stop offset="55%" stopColor="#FFE599" stopOpacity="0.32" />
+                <stop offset="100%" stopColor="#FFF1B8" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+
             {/* Wall & floor */}
             <rect x="0" y="0" width="640" height="248" fill="var(--card2)" />
             <rect x="0" y="248" width="640" height="112" fill="var(--peach)" opacity="0.55" />
@@ -72,13 +153,44 @@ export function TheRoomTab() {
             {/* Cozy window */}
             <g>
               <rect x="235" y="48" width="170" height="132" rx="18" fill={sky} stroke="var(--wood)" strokeWidth="8" />
-              {dayPart === 'night' ? (
-                <>
+              {showNightSky ? (
+                <g data-window-stars="true">
                   <circle cx="278" cy="86" r="14" fill="#FFF1B8" />
-                  <circle cx="352" cy="80" r="3" fill="#FFF8F0" />
-                  <circle cx="374" cy="104" r="2.5" fill="#FFF8F0" />
-                  <circle cx="322" cy="70" r="2" fill="#FFF8F0" />
-                </>
+                  <circle cx="284" cy="82" r="11" fill={sky} />
+                  <circle cx="352" cy="78" r="3" fill="#FFF8F0" className="window-star-twinkle" />
+                  <circle
+                    cx="376"
+                    cy="102"
+                    r="2.5"
+                    fill="#FFF1B8"
+                    className="window-star-twinkle"
+                    style={{ animationDelay: '0.7s' }}
+                  />
+                  <circle
+                    cx="322"
+                    cy="70"
+                    r="2.2"
+                    fill="#FFF8F0"
+                    className="window-star-twinkle"
+                    style={{ animationDelay: '1.4s' }}
+                  />
+                  <circle
+                    cx="260"
+                    cy="144"
+                    r="2"
+                    fill="#FFF1B8"
+                    className="window-star-twinkle"
+                    style={{ animationDelay: '1.9s' }}
+                  />
+                  <circle
+                    cx="364"
+                    cy="148"
+                    r="2.4"
+                    fill="#FFF8F0"
+                    className="window-star-twinkle"
+                    style={{ animationDelay: '0.4s' }}
+                  />
+                </g>
               ) : (
                 <circle cx="360" cy="86" r="16" fill="#FFF1B8" />
               )}
@@ -102,7 +214,7 @@ export function TheRoomTab() {
 
             {/* 1. Fairy lights */}
             {unlockedSet.has('fairy_lights') && (
-              <g data-room-item="fairy_lights">
+              <g data-room-item="fairy_lights" className={freshSet.has('fairy_lights') ? 'room-item-sparkle' : ''}>
                 <path d="M24 28 Q160 66 320 34 Q480 66 616 28" stroke="var(--plum-soft)" strokeWidth="2.5" fill="none" />
                 {[80, 150, 220, 320, 420, 490, 560].map((cx, i) => (
                   <circle
@@ -119,7 +231,7 @@ export function TheRoomTab() {
 
             {/* 2. Cloud mobile */}
             {unlockedSet.has('cloud_mobile') && (
-              <g data-room-item="cloud_mobile">
+              <g data-room-item="cloud_mobile" className={freshSet.has('cloud_mobile') ? 'room-item-sparkle' : ''}>
                 <line x1="126" y1="0" x2="126" y2="62" stroke="var(--plum-soft)" strokeWidth="2" />
                 <ellipse cx="126" cy="72" rx="28" ry="15" fill="#FFF8F0" />
                 <circle cx="110" cy="68" r="12" fill="#FFF8F0" />
@@ -135,7 +247,7 @@ export function TheRoomTab() {
 
             {/* 3. Window plant */}
             {unlockedSet.has('window_plant') && (
-              <g data-room-item="window_plant">
+              <g data-room-item="window_plant" className={freshSet.has('window_plant') ? 'room-item-sparkle' : ''}>
                 <rect x="250" y="150" width="28" height="26" rx="6" fill="#E8799A" />
                 <ellipse cx="264" cy="144" rx="14" ry="10" fill="#9ACFB8" />
                 <ellipse cx="254" cy="138" rx="8" ry="12" fill="#D4F1E4" transform="rotate(-24 254 138)" />
@@ -145,7 +257,7 @@ export function TheRoomTab() {
 
             {/* 4. Cozy rug */}
             {unlockedSet.has('cozy_rug') && (
-              <g data-room-item="cozy_rug">
+              <g data-room-item="cozy_rug" className={freshSet.has('cozy_rug') ? 'room-item-sparkle' : ''}>
                 <ellipse cx="320" cy="306" rx="148" ry="34" fill="#FFD6E0" />
                 <ellipse cx="320" cy="306" rx="116" ry="24" fill="#FFF8F0" opacity="0.7" />
                 <ellipse cx="320" cy="306" rx="84" ry="15" fill="#E4D9FF" opacity="0.75" />
@@ -154,7 +266,11 @@ export function TheRoomTab() {
 
             {/* 5. Star pillow */}
             {unlockedSet.has('star_pillow') && (
-              <g data-room-item="star_pillow" transform="translate(175 266)">
+              <g
+                data-room-item="star_pillow"
+                transform="translate(175 266)"
+                className={freshSet.has('star_pillow') ? 'room-item-sparkle' : ''}
+              >
                 <polygon
                   points="24,0 31,16 48,18 35,29 39,46 24,37 9,46 13,29 0,18 17,16"
                   fill="#FFF1B8"
@@ -167,7 +283,7 @@ export function TheRoomTab() {
 
             {/* 6. Teacup set */}
             {unlockedSet.has('teacup_set') && (
-              <g data-room-item="teacup_set">
+              <g data-room-item="teacup_set" className={freshSet.has('teacup_set') ? 'room-item-sparkle' : ''}>
                 <rect x="52" y="256" width="96" height="12" rx="6" fill="var(--wood)" />
                 <rect x="66" y="268" width="10" height="44" rx="4" fill="var(--wood)" />
                 <rect x="124" y="268" width="10" height="44" rx="4" fill="var(--wood)" />
@@ -177,9 +293,10 @@ export function TheRoomTab() {
               </g>
             )}
 
-            {/* 7. Moon lamp */}
+            {/* 7. Moon lamp (with enhanced soft radial glow in night mode) */}
             {unlockedSet.has('moon_lamp') && (
-              <g data-room-item="moon_lamp">
+              <g data-room-item="moon_lamp" className={freshSet.has('moon_lamp') ? 'room-item-sparkle' : ''}>
+                <circle cx="541" cy="202" r="78" fill="url(#moon-lamp-radial)" className="moon-lamp-glow" />
                 <rect x="522" y="294" width="38" height="10" rx="5" fill="var(--wood)" />
                 <rect x="537" y="218" width="8" height="78" rx="4" fill="var(--wood)" />
                 <circle cx="541" cy="202" r="24" fill="#FFF1B8" opacity="0.45" />

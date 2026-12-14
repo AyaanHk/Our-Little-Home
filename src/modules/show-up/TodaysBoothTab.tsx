@@ -1,18 +1,19 @@
-import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { LoadError } from '../../components/LoadError'
+import { Pup } from '../../components/Pup'
 import { SignedImage } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { ImageError, prepareSelfie } from '../../lib/image'
-import { fetchImageFile, saveFileToPhone, selfieFilename } from '../../lib/saveToPhone'
+import { fetchImageFile, isAppleMobile, saveFileToPhone, selfieFilename } from '../../lib/saveToPhone'
 import { expiryInfo } from '../../lib/selfieExpiry'
-import { POSE_PROMPTS, REACTION_STICKERS, poseForDay, type SelfieRow, type SelfieStatus } from '../../lib/showUp'
+import { POSE_PROMPTS, REACTION_STICKERS, poseForDay, type SelfieStatus } from '../../lib/showUp'
 import { supabase } from '../../lib/supabase'
 import { todayIn } from '../../lib/time'
-import { useLoad } from '../../lib/useLoad'
+import { softHaptic } from '../../lib/world'
 
 function mimeFromPath(path: string | null): string {
   if (!path) return 'image/jpeg'
@@ -29,13 +30,21 @@ function extFromMime(mime: string): string {
 
 function statusMeta(status: SelfieStatus): { emoji: string; label: string; tone: string } {
   if (status === 'confirmed') return { emoji: '✓', label: 'Confirmed', tone: 'bg-done text-ink' }
-  if (status === 'retry') return { emoji: '↻', label: 'Try again', tone: 'selfie-urgent text-ink' }
-  return { emoji: '☁️', label: 'Pending review', tone: 'bg-card2 text-ink-soft' }
+  if (status === 'retry') return { emoji: '↻', label: 'One more, please 🥺', tone: 'selfie-urgent text-ink' }
+  return { emoji: '☁️', label: 'Waiting for a little thumbs-up ☁️', tone: 'bg-card2 text-ink-soft' }
 }
+
+const BURST_HEARTS = [
+  { emoji: '💗', left: '22%', hx: '-22px', delay: '0s' },
+  { emoji: '✨', left: '38%', hx: '-10px', delay: '0.1s' },
+  { emoji: '💛', left: '50%', hx: '0px', delay: '0.05s' },
+  { emoji: '💗', left: '64%', hx: '12px', delay: '0.15s' },
+  { emoji: '✨', left: '78%', hx: '24px', delay: '0.2s' },
+]
 
 export function TodaysBoothTab() {
   const { profile, other } = useAuth()
-  const { data: corner, refresh: refreshCorner } = useCornerData()
+  const { data: corner, loading, failed, refresh: refreshCorner } = useCornerData()
   const { show: showToast } = useToast()
 
   const day = corner?.day ?? (profile ? todayIn(profile.timezone) : todayIn('UTC'))
@@ -54,33 +63,43 @@ export function TodaysBoothTab() {
   const [reviewError, setReviewError] = useState<string | null>(null)
   const [reaction, setReaction] = useState<string>('')
   const [comment, setComment] = useState('')
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [celebrateKey, setCelebrateKey] = useState(0)
 
-  const fetcher = useCallback(async () => {
-    const { data, error } = await supabase.from('selfies').select('*').eq('day', day)
-    if (error) throw error
-    return (data ?? []) as SelfieRow[]
-  }, [day])
+  // Keep 24h expiry labels accurate while the tab is open without extra network requests.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') setNowMs(Date.now())
+    }, 30_000)
+    return () => window.clearInterval(id)
+  }, [])
 
-  const { data: rows, loading, failed, reload } = useLoad(fetcher, `selfies:${day}:${profile?.id ?? ''}`, 20_000)
-
+  const rows = corner?.todaySelfies ?? null
   const mySelfie = rows?.find((r) => r.author_id === profile?.id) ?? null
   const theirSelfie = other ? rows?.find((r) => r.author_id === other.id) ?? null : null
+  const nowDate = new Date(nowMs)
 
-  const theirExpiry = theirSelfie ? expiryInfo(theirSelfie.image_expires_at) : null
+  const theirExpiry = theirSelfie ? expiryInfo(theirSelfie.image_expires_at, nowDate) : null
   const theirHasLivePhoto = Boolean(theirSelfie?.storage_path && theirExpiry && !theirExpiry.expired)
   const theirDownloadName = theirSelfie
     ? selfieFilename(day, otherName, mimeFromPath(theirSelfie.storage_path))
     : `our-corner-${day}.jpg`
 
-  // Pre-fetch the other person's revealed selfie so iOS Save works right inside the tap gesture.
+  // Pre-fetch the other person's revealed selfie ONLY on iOS/iPadOS so Share Sheet works inside the tap gesture.
   useEffect(() => {
     prefetchedFileRef.current = null
+    if (!isAppleMobile()) return
     const path = theirSelfie?.storage_path
-    if (!path || !theirHasLivePhoto) return
+    const expiresAt = theirSelfie?.image_expires_at
+    if (!path || !expiresAt || !theirHasLivePhoto) return
+    const remainingSec = Math.floor((Date.parse(expiresAt) - Date.now()) / 1000)
+    if (remainingSec <= 0) return
+
     let alive = true
     void (async () => {
       try {
-        const { data, error } = await supabase.storage.from('selfies').createSignedUrl(path, 3600)
+        const ttl = Math.min(3600, Math.max(1, remainingSec))
+        const { data, error } = await supabase.storage.from('selfies').createSignedUrl(path, ttl)
         if (!alive || error || !data?.signedUrl) return
         const file = await fetchImageFile(data.signedUrl, theirDownloadName)
         if (alive) prefetchedFileRef.current = { path, file }
@@ -91,7 +110,7 @@ export function TodaysBoothTab() {
     return () => {
       alive = false
     }
-  }, [theirDownloadName, theirHasLivePhoto, theirSelfie?.storage_path])
+  }, [theirDownloadName, theirHasLivePhoto, theirSelfie?.image_expires_at, theirSelfie?.storage_path])
 
   if (!profile) return null
 
@@ -103,6 +122,8 @@ export function TodaysBoothTab() {
     setUploadError(null)
     setBusy(true)
     let uploadedPath: string | null = null
+    const previousPath = mySelfie?.storage_path ?? null
+
     try {
       const prepared = await prepareSelfie(raw)
       const ext = extFromMime(prepared.type)
@@ -121,6 +142,11 @@ export function TodaysBoothTab() {
           .update({ storage_path: path, status: 'pending', pose_prompt: poseToSave })
           .eq('id', mySelfie.id)
         if (updErr) throw updErr
+
+        // Remove the replaced selfie object so retakes never leave orphaned files behind.
+        if (previousPath && previousPath !== path) {
+          await supabase.storage.from('selfies').remove([previousPath]).catch(() => undefined)
+        }
       } else {
         const { error: insErr } = await supabase.from('selfies').insert({
           author_id: profile.id,
@@ -131,7 +157,7 @@ export function TodaysBoothTab() {
         if (insErr) throw insErr
       }
 
-      await Promise.all([reload(), refreshCorner()])
+      await refreshCorner()
       showToast({ message: 'Selfie posted 📸' })
     } catch (err) {
       if (uploadedPath) {
@@ -149,14 +175,20 @@ export function TodaysBoothTab() {
 
   async function handleSaveOtherSelfie() {
     if (!theirSelfie?.storage_path || savingPhoto) return
+    const remainingSec = Math.floor((Date.parse(theirSelfie.image_expires_at) - Date.now()) / 1000)
+    if (remainingSec <= 0) {
+      showToast({ message: 'This photo has floated away ☁️' })
+      return
+    }
     setSavingPhoto(true)
     try {
       let file =
         prefetchedFileRef.current?.path === theirSelfie.storage_path ? prefetchedFileRef.current.file : null
       if (!file) {
+        const ttl = Math.min(3600, Math.max(1, remainingSec))
         const { data, error } = await supabase.storage
           .from('selfies')
-          .createSignedUrl(theirSelfie.storage_path, 3600)
+          .createSignedUrl(theirSelfie.storage_path, ttl)
         if (error || !data?.signedUrl) throw new Error('no-url')
         file = await fetchImageFile(data.signedUrl, theirDownloadName)
         prefetchedFileRef.current = { path: theirSelfie.storage_path, file }
@@ -186,11 +218,13 @@ export function TodaysBoothTab() {
         .eq('id', theirSelfie.id)
       if (error) throw error
 
+      if (nextStatus === 'confirmed') softHaptic()
       setReaction('')
       setComment('')
-      await Promise.all([reload(), refreshCorner()])
+      await refreshCorner()
       if (nextStatus === 'confirmed') {
         if (mySelfie?.status === 'confirmed') {
+          setCelebrateKey((k) => k + 1)
           showToast({ message: `Both confirmed — ${petName} got fed! 🍓` })
         } else {
           showToast({ message: 'Confirmed! ✨' })
@@ -206,18 +240,47 @@ export function TodaysBoothTab() {
   }
 
   if (failed && !rows) {
-    return <LoadError onRetry={() => void reload()} />
+    return <LoadError onRetry={() => void refreshCorner()} />
   }
 
-  const myExpiry = mySelfie ? expiryInfo(mySelfie.image_expires_at) : null
+  const myExpiry = mySelfie ? expiryInfo(mySelfie.image_expires_at, nowDate) : null
   const myHasLivePhoto = Boolean(mySelfie?.storage_path && myExpiry && !myExpiry.expired)
   const myBadge = mySelfie ? statusMeta(mySelfie.status) : null
   const theirBadge = theirSelfie ? statusMeta(theirSelfie.status) : null
   const canRetake = Boolean(mySelfie && (mySelfie.status === 'pending' || mySelfie.status === 'retry'))
+  const bothRevealed = Boolean(mySelfie && theirSelfie)
+  const bothConfirmed = mySelfie?.status === 'confirmed' && theirSelfie?.status === 'confirmed'
 
   return (
     <div className="flex flex-col gap-4">
-      {failed && rows && <LoadError compact onRetry={() => void reload()} />}
+      {failed && rows && <LoadError compact onRetry={() => void refreshCorner()} />}
+
+      {bothConfirmed && (
+        <section
+          key={celebrateKey}
+          aria-label="Both showed up celebration"
+          className="card relative flex flex-col items-center gap-2 overflow-hidden text-center"
+        >
+          <div className="relative flex items-center justify-center pt-1">
+            <div className="pup-happy-spin">
+              <Pup size={88} accessories={corner?.pet?.accessories ?? []} />
+            </div>
+            {BURST_HEARTS.map((h, i) => (
+              <span
+                key={i}
+                aria-hidden="true"
+                className="heart-burst-item top-3 text-lg"
+                style={{ left: h.left, animationDelay: h.delay, ['--hx' as string]: h.hx }}
+              >
+                {h.emoji}
+              </span>
+            ))}
+          </div>
+          <p className="font-heading text-base font-semibold text-ink">
+            You both showed up today — {petName} is spinning with joy! 💗
+          </p>
+        </section>
+      )}
 
       {!profile.skip_pose_prompt && (
         <section aria-label="Today's pose prompt" className="card flex flex-wrap items-center justify-between gap-3">
@@ -297,22 +360,40 @@ export function TodaysBoothTab() {
               </div>
             ) : (
               <>
-                {myHasLivePhoto && mySelfie.storage_path ? (
-                  <SignedImage
-                    bucket="selfies"
-                    path={mySelfie.storage_path}
-                    alt="Your selfie today"
-                    fit="contain"
-                    expandable
-                    downloadName={selfieFilename(day, profile.display_name, mimeFromPath(mySelfie.storage_path))}
-                  />
-                ) : (
-                  <div className="flex flex-col items-center rounded-2xl bg-bg p-6 text-center">
-                    <p className="w-full min-w-0 text-sm text-ink-soft [overflow-wrap:anywhere]">
-                      This photo has floated away ☁️
-                    </p>
-                  </div>
-                )}
+                <div className={`polaroid-card polaroid-left ${bothRevealed ? 'polaroid-reveal' : ''}`}>
+                  {myHasLivePhoto && mySelfie.storage_path ? (
+                    <SignedImage
+                      bucket="selfies"
+                      path={mySelfie.storage_path}
+                      alt="Your selfie today"
+                      fit="contain"
+                      expandable
+                      expiresAt={mySelfie.image_expires_at}
+                      downloadName={selfieFilename(day, profile.display_name, mimeFromPath(mySelfie.storage_path))}
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center rounded-2xl bg-bg p-6 text-center">
+                      <p className="w-full min-w-0 text-sm text-ink-soft [overflow-wrap:anywhere]">
+                        This photo has floated away ☁️
+                      </p>
+                    </div>
+                  )}
+                  {(mySelfie.pose_prompt || mySelfie.reaction || mySelfie.comment) && (
+                    <div className="mt-2 px-1 text-center">
+                      {mySelfie.pose_prompt && (
+                        <p className="font-hand text-lg leading-snug text-ink-soft [overflow-wrap:anywhere]">
+                          {mySelfie.pose_prompt}
+                        </p>
+                      )}
+                      {(mySelfie.reaction || mySelfie.comment) && (
+                        <p role="status" className="mt-1 font-hand text-xl text-ink [overflow-wrap:anywhere]">
+                          {mySelfie.reaction ? `${mySelfie.reaction} ` : ''}
+                          {mySelfie.comment ? `“${mySelfie.comment}” — ${otherName}` : `From ${otherName}`}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
 
                 {myExpiry && myHasLivePhoto && (
                   <p
@@ -324,17 +405,6 @@ export function TodaysBoothTab() {
                   </p>
                 )}
 
-                {(mySelfie.reaction || mySelfie.comment) && (
-                  <div role="status" className="rounded-2xl bg-bg px-4 py-3 text-sm">
-                    <p className="font-semibold text-ink">
-                      From {otherName} {mySelfie.reaction ?? ''}
-                    </p>
-                    {mySelfie.comment && (
-                      <p className="mt-1 text-ink-soft [overflow-wrap:anywhere]">{mySelfie.comment}</p>
-                    )}
-                  </div>
-                )}
-
                 {mySelfie.status === 'retry' && (
                   <p role="status" className="text-sm text-ink-soft">
                     {otherName} asked for a fresh one — upload a new photo whenever you&apos;re ready.
@@ -342,7 +412,7 @@ export function TodaysBoothTab() {
                 )}
 
                 {canRetake && (
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="flex justify-center pt-1">
                     <button
                       type="button"
                       className="btn-soft"
@@ -350,14 +420,6 @@ export function TodaysBoothTab() {
                       onClick={() => galleryInputRef.current?.click()}
                     >
                       {busy ? 'Uploading…' : 'Retake photo ↻'}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-soft"
-                      disabled={busy}
-                      onClick={() => cameraInputRef.current?.click()}
-                    >
-                      Camera 📸
                     </button>
                   </div>
                 )}
@@ -408,22 +470,40 @@ export function TodaysBoothTab() {
               </div>
             ) : (
               <>
-                {theirHasLivePhoto && theirSelfie.storage_path ? (
-                  <SignedImage
-                    bucket="selfies"
-                    path={theirSelfie.storage_path}
-                    alt={`${otherName}'s selfie today`}
-                    fit="contain"
-                    expandable
-                    downloadName={theirDownloadName}
-                  />
-                ) : (
-                  <div className="flex flex-col items-center rounded-2xl bg-bg p-6 text-center">
-                    <p className="w-full min-w-0 text-sm text-ink-soft [overflow-wrap:anywhere]">
-                      This photo has floated away ☁️
-                    </p>
-                  </div>
-                )}
+                <div className="polaroid-card polaroid-right polaroid-reveal">
+                  {theirHasLivePhoto && theirSelfie.storage_path ? (
+                    <SignedImage
+                      bucket="selfies"
+                      path={theirSelfie.storage_path}
+                      alt={`${otherName}'s selfie today`}
+                      fit="contain"
+                      expandable
+                      expiresAt={theirSelfie.image_expires_at}
+                      downloadName={theirDownloadName}
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center rounded-2xl bg-bg p-6 text-center">
+                      <p className="w-full min-w-0 text-sm text-ink-soft [overflow-wrap:anywhere]">
+                        This photo has floated away ☁️
+                      </p>
+                    </div>
+                  )}
+                  {(theirSelfie.pose_prompt || theirSelfie.reaction || theirSelfie.comment) && (
+                    <div className="mt-2 px-1 text-center">
+                      {theirSelfie.pose_prompt && (
+                        <p className="font-hand text-lg leading-snug text-ink-soft [overflow-wrap:anywhere]">
+                          {theirSelfie.pose_prompt}
+                        </p>
+                      )}
+                      {theirSelfie.status === 'confirmed' && (theirSelfie.reaction || theirSelfie.comment) && (
+                        <p role="status" className="mt-1 font-hand text-xl text-ink [overflow-wrap:anywhere]">
+                          {theirSelfie.reaction ? `${theirSelfie.reaction} ` : ''}
+                          {theirSelfie.comment ? `“${theirSelfie.comment}”` : 'Confirmed ✓'}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
 
                 {theirExpiry && theirHasLivePhoto && (
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -491,7 +571,7 @@ export function TodaysBoothTab() {
                         disabled={busy || !theirHasLivePhoto}
                         onClick={() => void handleReview('confirmed')}
                       >
-                        ✔ Confirm
+                        Yes, that&apos;s you 💗
                       </button>
                       <button
                         type="button"
@@ -499,20 +579,15 @@ export function TodaysBoothTab() {
                         disabled={busy}
                         onClick={() => void handleReview('retry')}
                       >
-                        ↻ Try again
+                        ↻ One more, please 🥺
                       </button>
                     </div>
                   </div>
                 )}
 
-                {theirSelfie.status === 'confirmed' && (
+                {theirSelfie.status === 'confirmed' && !theirSelfie.reaction && !theirSelfie.comment && (
                   <div role="status" className="rounded-2xl bg-bg px-4 py-3 text-sm">
-                    <p className="font-semibold text-ink">
-                      Confirmed ✓ {theirSelfie.reaction ?? ''}
-                    </p>
-                    {theirSelfie.comment && (
-                      <p className="mt-1 text-ink-soft [overflow-wrap:anywhere]">{theirSelfie.comment}</p>
-                    )}
+                    <p className="font-semibold text-ink">Confirmed ✓</p>
                   </div>
                 )}
 

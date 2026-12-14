@@ -155,7 +155,6 @@ export const NOTES_PAGE_SIZE = 50
 export const JAR_PAGE_SIZE = 50
 export const NOTE_EDIT_WINDOW_MS = 15 * 60 * 1000
 export const NOTE_DELETE_WINDOW_MS = 48 * 60 * 60 * 1000
-export const NOTE_PURGE_DELAY_MS = 24 * 60 * 60 * 1000
 
 /** Own notes/wishes can be edited for 15 minutes after sending (private drafts stay editable until shared). */
 export function canEditNote(

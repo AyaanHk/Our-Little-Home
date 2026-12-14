@@ -1,4 +1,4 @@
-import type { WeatherId } from './moods'
+import { moodFor, weatherFor, type WeatherId } from './moods'
 
 export interface PetState {
   id: string
@@ -169,9 +169,17 @@ export interface WeatherWindowPref {
   lng?: number
 }
 
-/** Safely parses `app_settings.theme_defaults.weather_window` (off by default). */
-export function parseWeatherWindowPref(themeDefaults: Record<string, unknown> | null | undefined): WeatherWindowPref {
-  const raw = themeDefaults && typeof themeDefaults === 'object' ? themeDefaults.weather_window : null
+/**
+ * Safely parses a live local weather preference (off by default).
+ * Accepts either a per-person `profiles.weather_window` object directly or legacy
+ * `app_settings.theme_defaults` containing a nested `weather_window` object.
+ */
+export function parseWeatherWindowPref(input: Record<string, unknown> | null | undefined): WeatherWindowPref {
+  if (!input || typeof input !== 'object') return { enabled: false }
+  const raw =
+    'weather_window' in input && input.weather_window && typeof input.weather_window === 'object'
+      ? input.weather_window
+      : input
   if (!raw || typeof raw !== 'object') return { enabled: false }
   const obj = raw as Record<string, unknown>
   const enabled = obj.enabled === true
@@ -196,7 +204,67 @@ export function mapWmoCodeToWeather(code: number): WeatherId {
   if (code === 1 || code === 2) return 'partly-cloudy'
   if (code === 3 || code === 45 || code === 48) return 'cloudy'
   if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rainy'
-  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snowy'
+  if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return 'snowy'
   if (code === 95 || code === 96 || code === 99) return 'stormy'
   return 'partly-cloudy'
+}
+
+/** Picks the visual weather overlay for the Season & Weather window SVG. */
+export function resolveWindowWeather(
+  myWeather?: string | null,
+  theirWeather?: string | null,
+  liveWeather?: WeatherId | null,
+): WeatherId | null {
+  if (liveWeather) return liveWeather
+  const a = weatherFor(myWeather)?.id ?? null
+  const b = weatherFor(theirWeather)?.id ?? null
+  if (!a && !b) return null
+  if (a === 'rainbow' || b === 'rainbow') return 'rainbow'
+  if (a === 'stormy' || b === 'stormy') return 'stormy'
+  if (a === 'snowy' || b === 'snowy') return 'snowy'
+  if (a === 'rainy' || b === 'rainy') return 'rainy'
+  if (a === 'cloudy' && b === 'cloudy') return 'cloudy'
+  if (a === 'cloudy' || b === 'cloudy' || a === 'partly-cloudy' || b === 'partly-cloudy') return 'partly-cloudy'
+  return 'sunny'
+}
+
+/** Formats an IANA timezone like `Asia/Karachi` into a warm sky label (`Karachi sky 🌙`). */
+export function formatSkyTimezone(tz: string): string {
+  const cleaned = tz.trim()
+  if (!cleaned) return 'Local sky 🌙'
+  const cityPart = cleaned.includes('/') ? cleaned.slice(cleaned.lastIndexOf('/') + 1) : cleaned
+  const place = cityPart.replace(/_/g, ' ').trim() || 'Local'
+  return `${place} sky 🌙`
+}
+
+/** Derives Biscuit's cute mood thought bubble from today's already-loaded mood orbs. */
+export function petMoodBubbleText(
+  petName: string,
+  moods: { author_id: string; orb_color: string | null }[],
+  me: { id: string; name: string },
+  other?: { id: string; name: string } | null,
+): string {
+  const myMood = moodFor(moods.find((m) => m.author_id === me.id)?.orb_color)
+  const theirMood = other ? moodFor(moods.find((m) => m.author_id === other.id)?.orb_color) : null
+  if (myMood && theirMood && other) {
+    return `${petName} noticed ${me.name} is feeling ${myMood.label.toLowerCase()} & ${other.name} is feeling ${theirMood.label.toLowerCase()} ☁️`
+  }
+  if (myMood) {
+    return `${petName} noticed ${me.name} is feeling ${myMood.label.toLowerCase()} ☁️`
+  }
+  if (theirMood && other) {
+    return `${petName} noticed ${other.name} is feeling ${theirMood.label.toLowerCase()} ☁️`
+  }
+  return `${petName} is wondering how you two are feeling today 🐾`
+}
+
+/** Gentle 10ms haptic tap on devices that support `navigator.vibrate`. */
+export function softHaptic(): void {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(10)
+    } catch {
+      // Ignore environments that block vibration.
+    }
+  }
 }

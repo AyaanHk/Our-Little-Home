@@ -2,7 +2,7 @@
 
 A tiny private website for two. React + Vite + Tailwind on the front, Supabase for the database, sign-in and storage, GitHub Pages for hosting. Everything here runs on free plans.
 
-> **Build status:** Phase 4 of 8 done (version 0.4.0): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, Daily Notes, Show Up (daily selfie check-in), central stars & unlocks engine, and Our Little World (pet, room, season & weather). See "What works today" at the bottom.
+> **Build status:** Phase 4 of 8 done & polished (version 0.4.1): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, Daily Notes, Show Up (daily selfie check-in), central stars & unlocks engine, and Our Little World (pet, room, season & weather). See "What works today" at the bottom.
 
 ## Selfies: how they work
 
@@ -26,7 +26,7 @@ You need: a GitHub account (you have this), a free Supabase account, and Node.js
 1. In your project, open **SQL Editor** and click **New query**.
 2. Open `supabase/migrations/0001_init.sql` from this folder, copy everything, paste it in, and click **Run**. It should say "Success". This also creates the three private storage buckets.
    - It is all-or-nothing: if anything goes wrong, nothing is half-created, and you can simply run it again.
-   - **Started over / ran an older version?** If you have saved nothing real yet, first run `supabase/reset_before_launch.sql` (**DANGER:** it permanently destroys all tables, data, functions, triggers, and storage policies created by `0001`–`0004` while keeping your two sign-in accounts), then re-run `0001_init.sql`, `0002_nicknames_by_each_other.sql`, `0003_mood_weather_daily_notes.sql`, and `0004_phase3_hardening.sql` in order, followed by `select public.setup_two_profiles();`. **Never** run `reset_before_launch.sql` on a live production database.
+   - **Started over / ran an older version?** If you have saved nothing real yet, first run `supabase/reset_before_launch.sql` (**DANGER:** it permanently destroys all tables, data, functions, triggers, and storage policies created by `0001`–`0008` while keeping your two sign-in accounts), then re-run `0001` through `0008` in order, followed by `select public.setup_two_profiles();`. **Never** run `reset_before_launch.sql` on a live production database.
    - When creating the project, leave "Grant API access to new tables automatically" **off** and keep the Data API **on**. The setup file works either way.
 
 ### 3. Connect the app
@@ -58,7 +58,11 @@ Open the address it prints. Sign in. The first time each of you signs in, you'll
 3. In the repo: **Settings > Pages > Source: GitHub Actions**.
 4. Push any change. The **Deploy to GitHub Pages** action builds and publishes it. Your address is shown in the Pages settings.
 5. In Supabase **Authentication > URL Configuration**, set the Site URL to that address.
-6. The **Keep Supabase awake** action pokes the database every 3 days so the free project never pauses.
+6. The **Keep Supabase awake** action (`.github/workflows/keepalive.yml`) pokes the database every 3 days so the free project never pauses.
+   - **60-day GitHub Actions pause caveat:** GitHub automatically disables scheduled (`cron`) workflows after **60 days with no repository commits/activity**. If you go 2+ months without pushing code, either:
+     - Open **Actions → Keep Supabase awake** and click **Enable workflow** (or run it manually),
+     - Push a small commit every ~6 weeks to keep the 60-day window fresh, or
+     - Set up a free external cron ping (e.g., cron-job.org or UptimeRobot) to `POST` `$SUPABASE_URL/rest/v1/rpc/ping` with your anon key headers every 3 days so you don't depend solely on GitHub Actions.
 
 ## Updating to a newer version
 1. Unzip the new zip. Copy your `.env` file into the new folder, then push the new files to your GitHub repo. The site rebuilds and republishes itself.
@@ -145,10 +149,17 @@ Every command should succeed with zero errors (and `npm audit` should report `0 
 - Send a care package and verify the Home **Right now** item links straight to **Mood & Weather → Comfort Menu** and the unread badge appears on **Mood & Weather**.
 
 ### Step 6: Version sync, clean repo & delivery zip hygiene
-- `package.json`, `package-lock.json`, `src/lib/version.ts`, and `README.md` are all synced to `0.4.0`.
-- **Version 0.3.6 note (Daily Notes photo framing & lightbox):** This is a frontend-only update (padded `object-contain` Card-view photo framing and a clickable full-screen image lightbox with Save to device)—**no new SQL migration, RLS/storage policy update, or Edge Function redeployment** is required beyond `0004_phase3_hardening.sql`.
-- **No additional SQL migrations** (beyond `0004_phase3_hardening.sql` above) and **no Edge Function redeployments** are required for the `v0.3.4`–`v0.3.6` polish & scaling updates.
-- `.gitattributes` enforces LF line endings across text/code files and `.gitignore` excludes local dependencies, build output, and scratch folders.
+- `package.json`, `package-lock.json`, `src/lib/version.ts`, and `README.md` are all synced to `0.4.1`.
+- Complete SQL migration sequence (run once, in order):
+  1. `supabase/migrations/0001_init.sql` — core tables, RLS, storage buckets, 24h selfie rules
+  2. `supabase/migrations/0002_nicknames_by_each_other.sql` — `set_nickname()` RPC
+  3. `supabase/migrations/0003_mood_weather_daily_notes.sql` — Mood & Weather + Daily Notes guards & seeded questions
+  4. `supabase/migrations/0004_phase3_hardening.sql` — gratitude `kind`, revoke DELETE on final answers/reviews, soft-deleted note & storage RLS, feelings constraints
+  5. `supabase/migrations/0005_show_up_stars_world.sql` — Show Up, central stars engine, pet & room unlocks
+  6. `supabase/migrations/0006_note_edit_delete_windows.sql` — 15-min edit window, 48-hour delete window, 24-hour post-delete `purge_deleted_notes()` + hourly pg_cron job
+  7. `supabase/migrations/0007_wish_resolve_approval.sql` — Little Wish resolution ownership, finality, and `request_wish_resolve()` / `respond_wish_resolve()` approval RPCs
+  8. `supabase/migrations/0008_phase4_audit_polish.sql` — `star_total()`, unified `show_up_streak_summary()` + `show_up_streak_days()`, timezone-aware `interact_pet()`, 5/local-day note & gratitude star caps, 24-char `pet_name` CHECK, per-person `profiles.weather_window`
+- `.gitattributes` enforces LF line endings across text/code files and `.gitignore` excludes local dependencies, build output, and scratch folders (`README.md` and `changes.md` are tracked in Git).
 - **Clean delivery zip checklist:** Before zipping this folder to share or back up, exclude:
   - `node_modules/`
   - `_test_tools/`
@@ -200,6 +211,54 @@ Follow these two simple steps after getting the `v0.4.0` files (nothing is delet
 - Watch stars get awarded automatically, Biscuit get auto-fed, and the **Cozy rug** unlock in **Our Little World → The Room**.
 - Visit **Our Little World → Pet Corner** to feed Biscuit a snack, cuddle, play the treat mini-game, tuck Biscuit in, or equip unlocked accessories (they appear on Biscuit in the Home town too!).
 - Check **Show Up → Faces Over Time** (calendar + tap a day) and **Streaks & Grace**, plus **Settings → Profile** to toggle the daily pose prompt.
+
+## Manual Steps Required for Version 0.4.1 (Phase 4 Audit & Polish)
+
+Follow these steps in order after pulling the `v0.4.1` changes. Nothing active is deleted.
+
+### Step 1: Check whether `0006` and `0007` are already applied on your live Supabase project
+Open **Supabase Dashboard → SQL Editor → New query** and run this read-only check:
+```sql
+select
+  exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'purge_deleted_notes') as has_0006,
+  exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'request_wish_resolve') as has_0007,
+  exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'star_total') as has_0008;
+```
+- If `has_0006` is `false`, run `supabase/migrations/0006_note_edit_delete_windows.sql` (New query → paste → Run → **Run with RLS**).
+- If `has_0007` is `false`, run `supabase/migrations/0007_wish_resolve_approval.sql` (New query → paste → Run → **Run with RLS**).
+
+### Step 2: Run migration `0008_phase4_audit_polish.sql`
+1. Open **Supabase Dashboard → SQL Editor → New query**.
+2. Paste the entire contents of `supabase/migrations/0008_phase4_audit_polish.sql`.
+3. Click **Run** and choose **"Run with RLS"**. It runs inside a single transaction (`begin; ... commit;`) and should report **Success**.
+4. **Never** run `supabase/reset_before_launch.sql` on your live project.
+
+### Step 3: Verify RLS & SQL functions on a throwaway Postgres (optional, never on live)
+If you maintain a local scratch Postgres instance with `auth`/`storage` stubs, run `supabase/tests/rls_test.sql` after applying `0001`–`0008` and confirm it prints `ALL PRIVACY AND SELFIE-RULE CHECKS PASSED`.
+
+### Step 4: Redeploy BOTH modified Edge Functions
+Both Edge Functions were updated in `v0.4.1` and must be redeployed:
+- **`cleanup-selfies`** (`supabase/functions/cleanup-selfies/index.ts`): now sweeps orphaned selfie files (>24h) and orphaned note photos in `memories/notes/` (>24h) in addition to expired selfies. Keep your existing `CLEANUP_SECRET` secret intact.
+- **`reset-other-password`** (`supabase/functions/reset-other-password/index.ts`): now invalidates the other person's existing sessions globally via the Admin API and logs a `password_reset` event in `events_feed`.
+
+**Via Supabase Dashboard:**
+1. Open **Edge Functions → `cleanup-selfies` → Code**, replace with `supabase/functions/cleanup-selfies/index.ts`, and click **Deploy**.
+2. Open **Edge Functions → `reset-other-password` → Code**, replace with `supabase/functions/reset-other-password/index.ts`, and click **Deploy** (keep "Verify JWT" enabled).
+
+**Or via Supabase CLI:**
+```bash
+supabase functions deploy cleanup-selfies --no-verify-jwt
+supabase functions deploy reset-other-password
+```
+
+### Step 5: Track `README.md` & `changes.md` in Git and push to deploy
+`README.md` and `changes.md` were removed from `.gitignore` so they are tracked going forward:
+```bash
+git add .
+git commit -m "v0.4.1 - Phase 4 audit implementation and polish"
+git push
+```
+Wait for the green tick in **GitHub Actions → Deploy to GitHub Pages** (which now runs `npm run lint`, `npm test`, and `npm run build`), then verify **Settings → About** shows **Version 0.4.1**.
 
 ## What works today (Phase 4)
 - Sign-in, private two-person access, "this corner is private" screen for anyone else

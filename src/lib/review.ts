@@ -25,5 +25,3 @@ export function reviewWeek(today: string): ReviewWindow {
     isSunday: dow === 0,
   }
 }
-
-export { weekLabel } from './time'

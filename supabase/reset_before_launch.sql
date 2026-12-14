@@ -2,7 +2,7 @@
 -- DANGER / WARNING: DESTRUCTIVE RESET SCRIPT — NEVER RUN ON A LIVE DATABASE!
 -- =============================================================================
 -- This script PERMANENTLY DELETES ALL tables, data, triggers, functions, and
--- storage policies created by migrations 0001 through 0004.
+-- storage policies created by migrations 0001 through 0008.
 --
 -- Use this ONLY on a brand-new or throwaway database BEFORE launch when you
 -- have NOT saved anything real yet (no notes, no selfies, nothing you'd miss).
@@ -13,10 +13,24 @@
 --   2. supabase/migrations/0002_nicknames_by_each_other.sql
 --   3. supabase/migrations/0003_mood_weather_daily_notes.sql
 --   4. supabase/migrations/0004_phase3_hardening.sql
+--   5. supabase/migrations/0005_show_up_stars_world.sql
+--   6. supabase/migrations/0006_note_edit_delete_windows.sql
+--   7. supabase/migrations/0007_wish_resolve_approval.sql
+--   8. supabase/migrations/0008_phase4_audit_polish.sql
 -- Then run:
 --   select public.setup_two_profiles();
 -- =============================================================================
 begin;
+
+-- Unschedule pg_cron jobs created by migrations if pg_cron is installed.
+do $$
+begin
+  if exists (select 1 from pg_namespace where nspname = 'cron') then
+    perform cron.unschedule(jobid)
+       from cron.job
+      where jobname in ('purge-deleted-notes-hourly');
+  end if;
+end $$;
 
 -- Storage rules first (they depend on the functions and tables below).
 drop policy if exists "selfies: open" on storage.objects;
@@ -37,7 +51,7 @@ drop table if exists
   public.questions, public.gratitude_items, public.notes, public.app_settings, public.profiles
   cascade;
 
--- Drop all functions created across 0001 through 0004.
+-- Drop all functions created across 0001 through 0008.
 drop function if exists
   -- 0001_init.sql
   public.limit_profiles(), public.is_member(), public.my_role(), public.i_answered_question(uuid),
@@ -50,7 +64,20 @@ drop function if exists
   public.notes_guard(), public.set_wish_status(uuid, text), public.answer_guard(),
   public.todays_question(date), public.review_guard(), public.mood_guard(),
   -- 0004_phase3_hardening.sql
-  public.feelings_guard();
+  public.feelings_guard(),
+  -- 0005_show_up_stars_world.sql
+  public.emit_event(text, uuid, jsonb), public.award_stars(uuid, int, text, text, uuid),
+  public.show_up_streak_days(), public.evaluate_room_unlocks(),
+  public.mood_stars_trg(), public.answer_stars_trg(), public.note_stars_trg(),
+  public.gratitude_stars_trg(), public.review_stars_trg(), public.feeling_event_trg(),
+  public.pet_settle(boolean), public.selfie_after_change(),
+  public.interact_pet(text), public.toggle_pet_accessory(text), public.sync_pet_name(),
+  -- 0006_note_edit_delete_windows.sql
+  public.notes_delete_guard(), public.purge_deleted_notes(),
+  -- 0007_wish_resolve_approval.sql
+  public.request_wish_resolve(uuid), public.respond_wish_resolve(uuid, boolean),
+  -- 0008_phase4_audit_polish.sql
+  public.star_total(), public.show_up_streak_summary();
 
 notify pgrst, 'reload schema';
 commit;
