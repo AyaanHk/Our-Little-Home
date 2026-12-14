@@ -299,6 +299,8 @@ describe('version sync, pagination merge, and feed deduplication', () => {
         todayQuestionId: null,
         answers: [],
         pet: null,
+        totalStars: 0,
+        unlockedItems: [],
         surprise: null,
         carePackagesUnseen: 0,
         feelingsUnseen: 1,

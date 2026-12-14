@@ -7,6 +7,7 @@ export interface Profile {
   role: 'a' | 'b'
   first_login_at: string | null
   names_chosen: boolean
+  skip_pose_prompt?: boolean
 }
 
 export interface AppSettings {
@@ -15,4 +16,5 @@ export interface AppSettings {
   start_date: string | null
   pet_species: string
   pet_name: string
+  theme_defaults?: Record<string, unknown>
 }

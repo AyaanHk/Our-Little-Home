@@ -6,6 +6,7 @@ import { findModule } from '../../app/modules'
 import { buildBadges } from '../../lib/badges'
 import { seasonFor } from '../../lib/season'
 import { allDone, buildChips, pupStateFor } from '../../lib/today'
+import { effectivePetStats } from '../../lib/world'
 import { BuildingsArt, GroundArt, HillsArt, SkyArt, TOWN_BUILDINGS } from './art'
 import { Particles } from './Particles'
 import { Wanderer } from './Wanderer'
@@ -20,7 +21,22 @@ export function usePup() {
   const { data } = useCornerData()
   const tz = profile?.timezone ?? 'UTC'
   const done = profile ? allDone(buildChips(data, profile.id, other?.id ?? null, tz)) : false
-  return { state: pupStateFor(tz, done), name: data?.pet?.name ?? 'Biscuit', season: seasonFor(new Date(), tz) }
+  const petSleepy = data?.pet
+    ? effectivePetStats({
+        fullness: data.pet.fullness,
+        happiness: data.pet.happiness,
+        sleepiness: data.pet.sleepiness,
+        last_fed_at: data.pet.last_fed_at,
+        last_pet_at: null,
+        last_played_at: null,
+      }).mood === 'sleepy'
+    : false
+  return {
+    state: pupStateFor(tz, done, new Date(), petSleepy),
+    name: data?.pet?.name ?? 'Biscuit',
+    season: seasonFor(new Date(), tz),
+    accessories: data?.pet?.accessories ?? [],
+  }
 }
 
 /** The illustrated town (tablet and desktop). Every building opens its module. */
@@ -58,7 +74,7 @@ export function TownHero() {
       <div className="layer" style={layerStyle(1.2)}><BuildingsArt /></div>
       <Particles season={pup.season} />
       <div className="layer layer-fit" style={layerStyle(1.2)}>
-        <Wanderer state={pup.state} name={pup.name} />
+        <Wanderer state={pup.state} name={pup.name} accessories={pup.accessories} />
         {TOWN_BUILDINGS.map(({ id, box }) => {
           const m = findModule(id)
           if (!m) return null

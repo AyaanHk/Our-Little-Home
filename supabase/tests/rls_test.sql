@@ -27,6 +27,8 @@ declare a uuid; b uuid; c uuid; q uuid; n bigint; tbl text; sid uuid; exp timest
   -- Phase 3 (section 16) and hardening (section 17). d0 = today in UTC (the server's idea of "today").
   q1 uuid; q2 uuid; q3 uuid; wid uuid; nid uuid; wish uuid; draft uuid; cp uuid;
   gid uuid; soft_id uuid; draft_pic_id uuid; pub_pic_id uuid;
+  -- Phase 4 (section 18)
+  sa uuid; sb uuid; goal_id uuid; dd date; brk date; expected int; ps public.pet_state; mood_id uuid;
   d0 date := (now() at time zone 'utc')::date;
   mon date := date_trunc('week', (now() at time zone 'utc')::date)::date;
 begin
@@ -410,6 +412,213 @@ begin
   assert t.fails(format('update public.feelings set seen_at = null where id = %L', cp)), 'receiver must not reset seen_at back to null';
   perform t.logout();
   assert (select seen_at is not null from public.feelings where id = cp), 'seen_at was cleared';
+
+  -- 18. Phase 4 (0005): stars engine, Show Up rules, streak + grace day, Our Little World
+  -- 18a. Central idempotent star engine
+  -- Everything earlier in this file already went through the triggers: each item earned stars exactly once.
+  assert (select count(*) from public.star_ledger where user_id = a and reason = 'mood_orb' and ref_table = 'moods') = 1, 'mood orb must award stars exactly once (upserts must not double-award)';
+  assert (select count(*) from public.question_answers x
+           where (select count(*) from public.star_ledger l where l.reason = 'question_answer' and l.ref_id = x.id and l.user_id = x.author_id) <> 1) = 0, 'every answer must earn stars exactly once';
+  assert (select count(*) from public.question_answers) >= 4, 'expected answers from earlier sections';
+  assert (select count(*) from public.gratitude_items x
+           where (select count(*) from public.star_ledger l where l.reason = 'gratitude' and l.ref_id = x.id and l.user_id = x.author_id) <> 1) = 0, 'every gratitude item must earn stars exactly once';
+  assert (select count(*) from public.weekly_reviews x
+           where (select count(*) from public.star_ledger l where l.reason = 'weekly_review' and l.ref_id = x.id and l.amount = 15) <> 1) = 0, 'every weekly review must earn 15 stars exactly once';
+  assert (select count(*) from public.notes x where not x.is_draft and x.deleted_at is null
+           and (select count(*) from public.star_ledger l where l.reason = 'note' and l.ref_id = x.id) <> 1) = 0, 'every shared note must earn stars exactly once';
+  assert (select count(*) from public.notes x where x.is_draft
+           and exists (select 1 from public.star_ledger l where l.reason = 'note' and l.ref_id = x.id)) = 0, 'drafts must not earn stars';
+  assert (select count(*) from public.star_ledger l join public.notes x on x.id = l.ref_id where l.reason = 'note' and x.id = draft) = 1, 'sharing a draft must earn stars once';
+  assert (select count(*) from public.events_feed where type = 'feeling' and actor_id = a and payload->>'type' = 'hug') = 1, 'hug must appear in the feed once';
+  assert (select count(*) from public.events_feed where type = 'feeling' and payload->>'type' = 'care-package') = 0, 'care packages are not mirrored into events_feed';
+  select id into mood_id from public.moods where author_id = a and day = d0;
+  assert not public.award_stars(a, 5, 'mood_orb', 'moods', mood_id), 'award_stars must be idempotent';
+
+  perform t.login('B');
+  insert into public.moods(day, weather) values (d0, 'sunny');
+  assert t.n(format('select count(*) from public.star_ledger where user_id = %L and reason = ''mood_orb''', b)) = 0, 'weather alone must not earn mood orb stars';
+  update public.moods set orb_color = 'mint' where author_id = b and day = d0;
+  update public.moods set orb_color = 'rose' where author_id = b and day = d0;
+  insert into public.moods(day, orb_color) values (d0, 'sky') on conflict (author_id, day) do update set orb_color = excluded.orb_color;
+  assert t.n(format('select count(*) from public.star_ledger where user_id = %L and reason = ''mood_orb''', b)) = 1, 'changing the orb again must not double-award';
+  assert t.fails(format('insert into public.star_ledger(user_id, amount, reason) values (%L, 999, ''hack'')', b)), 'members must not insert stars directly';
+  assert t.fails('update public.star_ledger set amount = 9999'), 'members must not edit stars';
+  assert t.fails('delete from public.star_ledger'), 'members must not delete stars';
+  assert t.fails(format('insert into public.events_feed(type, actor_id) values (''hack'', %L)', b)), 'members must not write events directly';
+  assert t.fails(format('select public.award_stars(%L, 999, ''hack'', null, null)', b)), 'award_stars must not be callable by members';
+  assert t.fails(format('select public.emit_event(''hack'', %L)', b)), 'emit_event must not be callable by members';
+  assert t.fails('select public.evaluate_room_unlocks()'), 'evaluate_room_unlocks must not be callable by members';
+  assert t.fails('select public.pet_settle(true)'), 'pet_settle must not be callable by members';
+  perform t.logout();
+  perform set_config('role', 'anon', true);
+  assert t.fails(format('select public.award_stars(%L, 999, ''hack'', null, null)', b)), 'award_stars must not be callable by anon';
+  perform t.logout();
+  assert (select xp from public.pet_state) = (select sum(amount) from public.star_ledger), 'pet xp must equal all stars ever earned';
+  assert (select level from public.pet_state) = 1 + (select sum(amount) from public.star_ledger)::int / 50, 'pet level must be 1 + xp / 50';
+
+  -- 18b. Show Up: tighter selfie rules and what a confirmation triggers (scratch DB: start the day fresh)
+  delete from public.selfies;
+  delete from public.room_unlocks;
+  delete from public.events_feed where type in ('selfie_confirmed', 'selfie_retry', 'pet_fed', 'room_unlock');
+  update public.pet_state set fullness = 20, happiness = 40, sleepiness = 50, last_fed_at = null, last_pet_at = null, last_played_at = null, accessories = '[]'::jsonb;
+  perform t.login('A');
+  insert into public.goals(title, target) values ('Water the little garden', 3) returning id into goal_id;
+  assert t.fails(format('insert into public.selfies(day, storage_path) values (%L, %L)', d0 + 5, a || '/' || (d0 + 5) || '/far.jpg')), 'a selfie day far away must fail';
+  assert t.fails(format('insert into public.selfies(day, storage_path) values (%L, %L)', d0 - 5, a || '/' || (d0 - 5) || '/old.jpg')), 'a selfie day long ago must fail';
+  insert into public.selfies(day, storage_path, pose_prompt) values (d0, a || '/' || d0 || '/a1.jpg', 'peace sign') returning id into sa;
+  assert t.fails(format('update public.selfies set pose_prompt = repeat(''x'', 141) where id = %L', sa)) or (select char_length(pose_prompt) from public.selfies where id = sa) <= 140, 'pose prompt over 140 accepted';
+  perform t.logout();
+  update public.selfies set image_expires_at = now() + interval '1 hour' where id = sa;  -- pretend most of the day has passed
+  perform t.login('A');
+  update public.selfies set image_expires_at = now() + interval '90 days' where id = sa;
+  assert (select image_expires_at from public.selfies where id = sa) = now() + interval '1 hour', 'unchanged storage_path must keep expiry frozen';
+  update public.selfies set storage_path = a || '/' || d0 || '/a2.jpg' where id = sa;
+  assert (select image_expires_at from public.selfies where id = sa) = now() + interval '24 hours', 'pending retake with a new photo must get a fresh 24h';
+  assert (select storage_path from public.selfies where id = sa) = a || '/' || d0 || '/a2.jpg', 'pending retake path not saved';
+  assert t.fails(format('update public.selfies set storage_path = %L where id = %L', b || '/' || d0 || '/steal.jpg', sa)), 'retake into the other person''s folder accepted';
+  assert t.fails(format('update public.selfies set storage_path = null where id = %L', sa)), 'retake with no photo accepted';
+  perform t.logout();
+
+  perform t.login('B');
+  assert t.n(format('select count(*) from public.selfies where id = %L', sa)) = 0, 'B saw A selfie before posting (0005)';
+  insert into public.selfies(day, storage_path) values (d0, b || '/' || d0 || '/b1.jpg') returning id into sb;
+  update public.selfies set status = 'pending', storage_path = b || '/' || d0 || '/hijack.jpg' where id = sa;  -- not B's photo: frozen
+  assert (select storage_path from public.selfies where id = sa) = a || '/' || d0 || '/a2.jpg', 'B must not retake A selfie';
+  assert t.fails(format('update public.selfies set comment = repeat(''x'', 141) where id = %L', sa)), 'comment over 140 accepted';
+  assert t.fails(format('update public.selfies set reaction = repeat(''x'', 33) where id = %L', sa)), 'reaction over 32 accepted';
+  update public.selfies set status = 'confirmed', reaction = U&'\1F497', comment = 'hello you' where id = sa;
+  perform t.logout();
+  assert (select status = 'confirmed' and confirmed_by = b from public.selfies where id = sa), 'B could not confirm A selfie';
+  assert (select count(*) from public.star_ledger where user_id = a and reason = 'selfie_confirmed' and ref_table = 'selfies' and ref_id = sa and amount = 15) = 1, 'author must earn 15 stars on confirmation';
+  assert (select count(*) from public.star_ledger where user_id = b and reason = 'selfie_confirm_review' and ref_table = 'selfies' and ref_id = sa and amount = 5) = 1, 'confirmer must earn 5 stars';
+  assert (select count(*) from public.events_feed where type = 'selfie_confirmed' and actor_id = b and payload->>'author_id' = a::text and payload->>'day' = d0::text) = 1, 'selfie_confirmed event missing';
+  assert (select count(*) from public.star_ledger where reason = 'show_up_both') = 0, 'show_up_both awarded before both were confirmed';
+  assert (select last_fed_at is null and fullness = 20 from public.pet_state), 'pet fed before both were confirmed';
+  assert (select count(*) from public.room_unlocks where item_key = 'cozy_rug') = 1, 'cozy_rug must unlock with the first confirmed selfie';
+
+  -- A asks B for a fresh selfie, B retakes, A confirms: both confirmed today
+  perform t.login('A');
+  update public.selfies set status = 'retry' where id = sb;
+  perform t.logout();
+  assert (select count(*) from public.events_feed where type = 'selfie_retry' and actor_id = a and payload->>'author_id' = b::text) = 1, 'selfie_retry event missing';
+  perform t.login('B');
+  update public.selfies set status = 'pending', storage_path = b || '/' || d0 || '/b2.jpg' where id = sb;
+  perform t.logout();
+  perform t.login('A');
+  update public.selfies set status = 'confirmed', reaction = U&'\2728' where id = sb;
+  perform t.logout();
+  assert (select count(*) from public.star_ledger where reason = 'show_up_both' and ref_table = 'selfies_day:' || d0::text and ref_id is null and amount = 10) = 2, 'show_up_both must be awarded once to each person';
+  assert (select count(distinct user_id) from public.star_ledger where reason = 'show_up_both') = 2, 'show_up_both must go to both people';
+  assert (select last_fed_at is not null and fullness = 55 from public.pet_state), 'pet must be auto-fed when both are confirmed';
+  assert (select count(*) from public.events_feed where type = 'pet_fed' and payload->>'source' = 'selfies') = 1, 'pet_fed event missing';
+  assert (select progress = 1 and stage = 1 and completed_at is null from public.goals where id = goal_id), 'goals garden must get one water drop';
+  assert (select count(*) from public.room_unlocks where item_key = 'cozy_rug') = 1, 'cozy_rug must stay unlocked once';
+  assert (select count(*) from public.events_feed where type = 'room_unlock' and payload->>'item_key' = 'cozy_rug') = 1, 'cozy_rug unlock event missing';
+
+  -- Re-running never duplicates
+  perform t.login('B'); update public.selfies set reaction = U&'\1F338' where id = sa; perform t.logout();
+  update public.selfies set status = 'pending' where id = sb;
+  update public.selfies set status = 'confirmed', confirmed_by = a, confirmed_at = now() where id = sb;
+  assert not public.award_stars(a, 10, 'show_up_both', 'selfies_day:' || d0::text, null), 'show_up_both must be idempotent';
+  assert (select count(*) from public.star_ledger where reason = 'show_up_both') = 2, 'show_up_both duplicated';
+  assert (select count(*) from public.star_ledger where reason = 'selfie_confirmed' and ref_id = sb) = 1, 'selfie_confirmed duplicated';
+  assert (select count(*) from public.events_feed where type = 'pet_fed' and payload->>'source' = 'selfies') = 1, 'pet fed twice for the same day';
+  assert (select progress from public.goals where id = goal_id) = 1, 'garden watered twice for the same day';
+  assert (select fullness from public.pet_state) = 55, 'fullness changed on a repeat confirmation';
+
+  -- 18c. Show Up streak + weekly grace day (both confirmed on d0, d0-1, d0-3, d0-4; d0-2 missed)
+  foreach dd in array array[d0 - 1, d0 - 3, d0 - 4] loop
+    insert into public.selfies(author_id, day, storage_path) values (a, d0 + 1, a || '/seed.jpg') returning id into sid;
+    update public.selfies set day = dd, status = 'confirmed', confirmed_by = b, confirmed_at = now() where id = sid;
+    insert into public.selfies(author_id, day, storage_path) values (b, d0 + 1, b || '/seed.jpg') returning id into sid;
+    update public.selfies set day = dd, status = 'confirmed', confirmed_by = a, confirmed_at = now() where id = sid;
+  end loop;
+  perform t.login('A');
+  n := public.show_up_streak_days();
+  assert n = 4, 'one weekly grace day must keep the 4-day streak, got ' || n;
+  perform t.logout();
+  perform t.login('B'); assert public.show_up_streak_days() = 4, 'B must see the same streak'; perform t.logout();
+  -- A second missed day in the same ISO week ends the chain
+  if extract(isodow from d0 - 1) <> 1 then brk := d0 - 1; expected := 1; else brk := d0 - 3; expected := 2; end if;
+  update public.selfies set status = 'retry' where author_id = a and day = brk;
+  perform t.login('A');
+  n := public.show_up_streak_days();
+  assert n = expected, format('two missed days in one week must end the chain: expected %s, got %s', expected, n);
+  perform t.logout();
+  update public.selfies set status = 'confirmed', confirmed_by = b, confirmed_at = now() where author_id = a and day = brk;
+  perform t.login('C'); assert t.fails('select public.show_up_streak_days()'), 'stranger read the streak'; perform t.logout();
+  perform set_config('role', 'anon', true); assert t.fails('select public.show_up_streak_days()'), 'anon read the streak'; perform t.logout();
+
+  -- 18d. Our Little World: pet + room are read-only; actions only through the RPCs
+  perform t.login('A');
+  assert t.n('select count(*) from public.pet_state') = 1, 'members must read pet_state';
+  assert t.fails('update public.pet_state set fullness = 100'), 'members must not update pet_state directly';
+  assert t.fails('insert into public.pet_state default values'), 'members must not insert pet_state';
+  assert t.fails('insert into public.room_unlocks(item_key) values (''moon_lamp'')'), 'members must not unlock items directly';
+  assert t.fails('delete from public.room_unlocks'), 'members must not delete unlocks';
+  assert t.fails('select public.interact_pet(''bogus'')'), 'bogus pet action accepted';
+  perform t.logout();
+  assert t.fails('insert into public.pet_state default values'), 'there must only ever be one pet';
+  update public.pet_state set fullness = 30, happiness = 30, sleepiness = 60, last_fed_at = null, last_pet_at = null, last_played_at = null, accessories = '[]'::jsonb;
+  perform t.login('A');
+  select * into ps from public.interact_pet('pet');
+  assert ps.happiness = 40 and ps.last_pet_at is not null, 'pet: happiness +8 (+2 star bonus), got ' || ps.happiness;
+  select * into ps from public.interact_pet('pet');
+  assert ps.happiness = 48, 'second cuddle: +8 and no repeat stars, got ' || ps.happiness;
+  assert t.n(format('select count(*) from public.star_ledger where user_id = %L and reason = ''pet_cuddle''', a)) = 1, 'cuddle stars must be once per day';
+  select * into ps from public.interact_pet('feed_snack');
+  assert ps.fullness = 55 and ps.happiness = 56 and ps.last_fed_at is not null, format('feed_snack: got fullness %s happiness %s', ps.fullness, ps.happiness);
+  select * into ps from public.interact_pet('play');
+  assert ps.happiness = 70 and ps.sleepiness = 68 and ps.last_played_at is not null, format('play: got happiness %s sleepiness %s', ps.happiness, ps.sleepiness);
+  select * into ps from public.interact_pet('tuck_in');
+  assert ps.sleepiness = 48 and ps.happiness = 75, format('tuck_in: got sleepiness %s happiness %s', ps.sleepiness, ps.happiness);
+  perform public.interact_pet('feed_snack');
+  assert t.n(format('select count(*) from public.star_ledger where user_id = %L and reason = ''pet_fed_snack''', a)) = 1, 'snack stars must be once per day';
+  assert t.n(format('select count(*) from public.events_feed where type = ''pet_fed'' and actor_id = %L and payload->>''source'' = ''snack''', a)) = 1, 'snack feed item must be once per day';
+  perform t.logout();
+  perform t.login('B'); perform public.interact_pet('pet'); perform t.logout();
+  perform t.login('C');
+  assert t.fails('select public.interact_pet(''pet'')'), 'stranger petted the pet';
+  assert t.fails('select public.interact_pet(''feed_snack'')'), 'stranger fed the pet';
+  assert t.fails('select public.toggle_pet_accessory(''flower_crown'')'), 'stranger changed accessories';
+  perform t.logout();
+  perform set_config('role', 'anon', true);
+  assert t.fails('select public.interact_pet(''play'')'), 'anon played with the pet';
+  assert t.fails('select public.interact_pet(''tuck_in'')'), 'anon tucked in the pet';
+  assert t.fails('select public.toggle_pet_accessory(''flower_crown'')'), 'anon changed accessories';
+  perform t.logout();
+
+  -- Accessories: locked until earned, then they toggle on and off
+  delete from public.room_unlocks where item_key = 'flower_crown';
+  perform t.login('A');
+  assert t.fails('select public.toggle_pet_accessory(''flower_crown'')'), 'locked accessory could be worn';
+  assert t.fails('select public.toggle_pet_accessory(''top_hat'')'), 'unknown accessory accepted';
+  perform t.logout();
+  perform public.evaluate_room_unlocks();  -- pet level is well past 5 by now, so the crown unlocks again
+  assert (select count(*) from public.room_unlocks where item_key = 'flower_crown') = 1, 'flower_crown must unlock automatically at pet level 5';
+  perform t.login('A');
+  select * into ps from public.toggle_pet_accessory('flower_crown');
+  assert ps.accessories @> '["flower_crown"]'::jsonb, 'flower_crown not worn';
+  select * into ps from public.toggle_pet_accessory('flower_crown');
+  assert not ps.accessories @> '["flower_crown"]'::jsonb, 'flower_crown not taken off';
+  perform public.toggle_pet_accessory('flower_crown');
+  perform t.logout();
+  assert (select accessories = '["flower_crown"]'::jsonb from public.pet_state), 'accessories must hold flower_crown once';
+
+  -- Renaming the pet in settings renames pet_state too
+  perform t.login('B'); update public.app_settings set pet_name = 'Biscotti'; perform t.logout();
+  assert (select name from public.pet_state) = 'Biscotti', 'pet name must follow app_settings';
+  perform t.login('B'); update public.app_settings set pet_name = 'Biscuit'; perform t.logout();
+  assert (select name from public.pet_state) = 'Biscuit', 'pet name must follow app_settings back';
+
+  -- profiles.skip_pose_prompt: own profile only
+  perform t.login('A');
+  update public.profiles set skip_pose_prompt = true where id = a;
+  update public.profiles set skip_pose_prompt = true where id = b;  -- not A's profile: nothing happens
+  perform t.logout();
+  assert (select skip_pose_prompt from public.profiles where id = a), 'own skip_pose_prompt not saved';
+  assert not (select skip_pose_prompt from public.profiles where id = b), 'A changed B skip_pose_prompt';
+  assert (select xp from public.pet_state) = (select sum(amount) from public.star_ledger), 'pet xp must still equal all stars ever earned';
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

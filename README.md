@@ -2,7 +2,7 @@
 
 A tiny private website for two. React + Vite + Tailwind on the front, Supabase for the database, sign-in and storage, GitHub Pages for hosting. Everything here runs on free plans.
 
-> **Build status:** Phase 3 of 8 done (version 0.3.6): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, Daily Notes, and Phase 3 hardening. See "What works today" at the bottom.
+> **Build status:** Phase 4 of 8 done (version 0.4.0): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, Daily Notes, Show Up (daily selfie check-in), central stars & unlocks engine, and Our Little World (pet, room, season & weather). See "What works today" at the bottom.
 
 ## Selfies: how they work
 
@@ -145,7 +145,7 @@ Every command should succeed with zero errors (and `npm audit` should report `0 
 - Send a care package and verify the Home **Right now** item links straight to **Mood & Weather → Comfort Menu** and the unread badge appears on **Mood & Weather**.
 
 ### Step 6: Version sync, clean repo & delivery zip hygiene
-- `package.json`, `package-lock.json`, `src/lib/version.ts`, and `README.md` are all synced to `0.3.6`.
+- `package.json`, `package-lock.json`, `src/lib/version.ts`, and `README.md` are all synced to `0.4.0`.
 - **Version 0.3.6 note (Daily Notes photo framing & lightbox):** This is a frontend-only update (padded `object-contain` Card-view photo framing and a clickable full-screen image lightbox with Save to device)—**no new SQL migration, RLS/storage policy update, or Edge Function redeployment** is required beyond `0004_phase3_hardening.sql`.
 - **No additional SQL migrations** (beyond `0004_phase3_hardening.sql` above) and **no Edge Function redeployments** are required for the `v0.3.4`–`v0.3.6` polish & scaling updates.
 - `.gitattributes` enforces LF line endings across text/code files and `.gitignore` excludes local dependencies, build output, and scratch folders.
@@ -180,15 +180,38 @@ Automated unit tests do not cover live Supabase, real phones, or full browser cl
 - `src/lib/feed.ts` already de-duplicates overlapping `events_feed` feeling events against `recentFeelings` for Phase 4, and preserves all Phase 4 selfie helpers (`selfieExpiry.ts`, `saveToPhone.ts`, `image.ts`).
 - Planned Phase 5 Reach Out feeling types (`'miss-you'`, `'kiss'`, `'call-me'`) are documented in `src/lib/feed.ts`, `src/components/RightNow.tsx`, and `0004_phase3_hardening.sql` for activation when Phase 5 launches.
 
-## What works today (Phase 3)
+## Version 0.4.0 (Phase 4): Show Up, Stars & Our Little World
+
+Follow these two simple steps after getting the `v0.4.0` files (nothing is deleted):
+
+### Step 1: Run `supabase/migrations/0005_show_up_stars_world.sql` once in Supabase
+1. Open your Supabase Dashboard → **SQL Editor** → **New query**.
+2. Open `supabase/migrations/0005_show_up_stars_world.sql`, copy the entire file, and paste it into the editor.
+3. Click **Run**, and when prompted choose **"Run with RLS"**. It runs in a single transaction (`begin; ... commit;`) and should report **Success**.
+4. **No new Edge Functions** are needed — `cleanup-selfies` already handles 24-hour selfie photo deletion automatically.
+
+### Step 2: Commit & push to GitHub Pages
+1. Run `git add .`, `git commit -m "v0.4.0 - Phase 4 Show Up, Stars, and Our Little World"`, and `git push`.
+2. Wait for the green tick in GitHub **Actions** (`Deploy to GitHub Pages`).
+3. Open your live site and check **Settings → About** — it should say **Version 0.4.0**.
+
+### Quick "try it" checklist
+- Open **Show Up → Today's Booth**, upload a selfie from both accounts, and confirm each other's selfie (try adding a reaction sticker + note).
+- Watch stars get awarded automatically, Biscuit get auto-fed, and the **Cozy rug** unlock in **Our Little World → The Room**.
+- Visit **Our Little World → Pet Corner** to feed Biscuit a snack, cuddle, play the treat mini-game, tuck Biscuit in, or equip unlocked accessories (they appear on Biscuit in the Home town too!).
+- Check **Show Up → Faces Over Time** (calendar + tap a day) and **Streaks & Grace**, plus **Settings → Profile** to toggle the daily pose prompt.
+
+## What works today (Phase 4)
 - Sign-in, private two-person access, "this corner is private" screen for anyone else
 - Pastel design system, day and night modes, mobile bottom bar, desktop nav, Ctrl/Cmd+K jump menu
-- Home: an illustrated, softly animated town (clouds, sun and moon, stars at night, season particles, a wandering puppy that sleeps late at night). Each building opens its module. On phones it becomes a sky header and bubble cards.
-- Today ribbon (mood, selfie, question, feed the puppy, surprise box), mood orbs with faces, "right now" feed (including care packages), badges and the quick-action heart
+- Home: an illustrated, softly animated town (clouds, sun and moon, stars at night, season particles, a wandering puppy wearing equipped accessories that sleeps late at night). Each building opens its module. On phones it becomes a sky header and bubble cards.
+- Today ribbon (mood, selfie, question, feed the puppy, surprise box), mood orbs with faces, "right now" feed (feelings, care packages, confirmed selfies, pet meals, room unlocks), badges and the quick-action heart
 - **Mood & Weather:** Check-in Orb, Our Weather + 8-week history, Battery Meter, and Comfort Menu with care packages
 - **Daily Notes:** Sweet Things & Little Wishes (with photos, drafts, statuses and table view), Gratitude Jar, Question of the Day (160 seeded questions), and Weekly Review
-- Settings: your name, a nickname for each other, change your password, help the other person back in, theme
+- **Show Up:** Today's Booth (uncompressed selfies, 24-hour countdown, two-sided reveal, confirm/retry with reaction stickers & notes, Save to device), Faces Over Time (monthly calendar + this day last month), Streaks & Grace (1 automatic grace day per week)
+- **Our Little World:** Pet Corner (live stats, cuddle, snack, treat-catching mini-game, tuck in, inline rename, automatic accessory unlocks), The Room (illustrated scene with 7 automatic milestone decorations — no shop), Season & Weather window (with optional opt-in Open-Meteo live weather)
+- **Central server-side Stars & Unlocks engine** (`0005_show_up_stars_world.sql`, idempotent `star_ledger` + automatic milestone unlocks + safe Goals Garden water hook)
+- Settings: your name, a nickname for each other, Show Up pose prompt toggle, change your password, help the other person back in, theme
 - Full database with privacy rules, private storage buckets, 24-hour selfie rules and hourly cleanup
-- Selfie and photo handling code (uncompressed selfies, save to phone, countdown), unit tested
 
-Not built yet: Show Up (selfie booth), Our Little World (pet and room), stars/streaks/badges engine, Play Together, Adventures & Dreams, Reach Out (feelings, promises, mailbox, voice drawer), Time Capsule & Memories, Surprises & Rewards, notifications, realtime, offline mode and export.
+Not built yet: Play Together, Adventures & Dreams, Reach Out (feelings, promises, mailbox, voice drawer), Time Capsule & Memories, Surprises & Rewards tabs, notifications, realtime, offline mode and export.

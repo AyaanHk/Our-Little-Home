@@ -1,6 +1,7 @@
 import type { CornerData } from './cornerData'
 import { PATHS } from './paths'
 import { whenPhrase } from './time'
+import { roomItemFor } from './world'
 
 export interface FeedItem {
   key: string
@@ -38,23 +39,67 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
     ms: Date.parse(f.created_at),
   }))
 
+  const petName = d.pet?.name?.trim() || 'Biscuit'
+
   for (const e of d.events) {
-    if (e.type !== 'feeling' || !e.actor_id) continue
-    const feelingType = String(e.payload?.type ?? '')
-    const kind = FEELINGS[feelingType]
-    if (!kind) continue
-    const eventMs = Date.parse(e.created_at)
-    const overlapsRecent = recentFeelingStamps.some(
-      (rf) =>
-        rf.fromId === e.actor_id &&
-        rf.type === feelingType &&
-        Number.isFinite(eventMs) &&
-        Number.isFinite(rf.ms) &&
-        Math.abs(eventMs - rf.ms) <= DEDUPE_WINDOW_MS,
-    )
-    if (overlapsRecent) continue
-    const who = e.actor_id === meId ? 'You' : (names[e.actor_id] ?? 'Someone')
-    items.push({ key: `event-${e.id}`, emoji: kind.emoji, text: e.actor_id === meId ? `${who} sent ${kind.label}` : `${who} sent you ${kind.label}` })
+    if (e.type === 'feeling') {
+      if (!e.actor_id) continue
+      const feelingType = String(e.payload?.type ?? '')
+      const kind = FEELINGS[feelingType]
+      if (!kind) continue
+      const eventMs = Date.parse(e.created_at)
+      const overlapsRecent = recentFeelingStamps.some(
+        (rf) =>
+          rf.fromId === e.actor_id &&
+          rf.type === feelingType &&
+          Number.isFinite(eventMs) &&
+          Number.isFinite(rf.ms) &&
+          Math.abs(eventMs - rf.ms) <= DEDUPE_WINDOW_MS,
+      )
+      if (overlapsRecent) continue
+      const who = e.actor_id === meId ? 'You' : (names[e.actor_id] ?? 'Someone')
+      items.push({ key: `event-${e.id}`, emoji: kind.emoji, text: e.actor_id === meId ? `${who} sent ${kind.label}` : `${who} sent you ${kind.label}` })
+      continue
+    }
+
+    if (e.type === 'selfie_confirmed') {
+      const authorId = typeof e.payload?.author_id === 'string' ? e.payload.author_id : null
+      let text: string
+      if (e.actor_id === meId) {
+        const otherName = authorId && names[authorId] ? names[authorId] : null
+        text = otherName ? `You confirmed ${otherName}'s selfie` : 'You confirmed a selfie'
+      } else {
+        const who = (e.actor_id && names[e.actor_id]) || 'Someone'
+        text = `${who} confirmed your selfie`
+      }
+      items.push({ key: `event-${e.id}`, emoji: '📸', text, to: PATHS.selfie })
+      continue
+    }
+
+    if (e.type === 'selfie_retry') {
+      const who = e.actor_id === meId ? 'You' : ((e.actor_id && names[e.actor_id]) || 'Someone')
+      items.push({ key: `event-${e.id}`, emoji: '↻', text: `${who} asked for a fresh selfie`, to: PATHS.selfie })
+      continue
+    }
+
+    if (e.type === 'pet_fed') {
+      const source = typeof e.payload?.source === 'string' ? e.payload.source : ''
+      const text = source === 'snack' && e.actor_id === meId ? `You fed ${petName}` : `${petName} got a meal!`
+      items.push({ key: `event-${e.id}`, emoji: '🍓', text, to: PATHS.feedPet })
+      continue
+    }
+
+    if (e.type === 'room_unlock') {
+      const itemKey = typeof e.payload?.item_key === 'string' ? e.payload.item_key : ''
+      if (!itemKey) continue
+      const itemLabel = roomItemFor(itemKey)?.label ?? itemKey.replace(/_/g, ' ')
+      items.push({
+        key: `event-${e.id}`,
+        emoji: '✨',
+        text: `Unlocked ${itemLabel} for the room!`,
+        to: '/our-little-world/the-room',
+      })
+    }
   }
 
   for (const f of d.recentFeelings) {

@@ -262,3 +262,36 @@
     animation-duration: 0.12s !important;
   }
 }
+
+/* ---------------------------------------------------------- Phase 4: Show Up & Our Little World */
+@keyframes pet-heart-float {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.75); }
+  25% { opacity: 1; transform: translate(-50%, -8px) scale(1.08); }
+  100% { opacity: 0; transform: translate(-50%, -34px) scale(1); }
+}
+.pet-heart {
+  animation: pet-heart-float 0.9s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes fairy-twinkle {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+.fairy-bulb {
+  animation: fairy-twinkle 2.8s ease-in-out infinite;
+}
+
+.selfie-urgent {
+  background: color-mix(in srgb, var(--rose) 28%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--berry) 35%, transparent);
+}
+.cal-done {
+  background: color-mix(in srgb, var(--done) 70%, var(--card));
+}
+.cal-partial {
+  background: color-mix(in srgb, var(--butter) 60%, var(--card));
+}
+.pet-meter-track {
+  background: color-mix(in srgb, var(--line) 45%, var(--bg));
+}

@@ -1,4 +1,4 @@
-import type { CornerData, CornerMood } from './cornerData'
+import type { CornerData, CornerMood, CornerPet } from './cornerData'
 import { buildChips, allDone, pupStateFor } from './today'
 import { buildBadges } from './badges'
 import { buildFeed } from './feed'
@@ -23,6 +23,19 @@ const mood = (author_id: string, over: Partial<CornerMood> = {}): CornerMood => 
   ...over,
 })
 
+const pet = (over: Partial<CornerPet> = {}): CornerPet => ({
+  name: 'Biscuit',
+  species: 'puppy',
+  fullness: 60,
+  happiness: 60,
+  sleepiness: 20,
+  level: 1,
+  xp: 0,
+  last_fed_at: null,
+  accessories: [],
+  ...over,
+})
+
 const empty = (over: Partial<CornerData> = {}): CornerData => ({
   day: '2026-12-10',
   moods: [],
@@ -31,6 +44,8 @@ const empty = (over: Partial<CornerData> = {}): CornerData => ({
   todayQuestionId: null,
   answers: [],
   pet: null,
+  totalStars: 0,
+  unlockedItems: [],
   surprise: null,
   carePackagesUnseen: 0,
   feelingsUnseen: 0,
@@ -68,8 +83,8 @@ describe('Today ribbon', () => {
     expect(chip(both, 'selfie')).toMatchObject({ done: true, people: { me: true, other: true } })
   })
   it('ticks "feed" only when the puppy was fed today in my time zone', () => {
-    const fed = empty({ pet: { name: 'Biscuit', last_fed_at: '2026-12-10T08:00:00Z' } })
-    const yesterday = empty({ pet: { name: 'Biscuit', last_fed_at: '2026-12-09T08:00:00Z' } })
+    const fed = empty({ pet: pet({ last_fed_at: '2026-12-10T08:00:00Z' }) })
+    const yesterday = empty({ pet: pet({ last_fed_at: '2026-12-09T08:00:00Z' }) })
     expect(chip(fed, 'feed')).toMatchObject({ done: true, label: 'Feed Biscuit' })
     expect(chip(yesterday, 'feed').done).toBe(false)
   })
@@ -98,6 +113,17 @@ describe('badges', () => {
     })
     expect(buildBadges(d, ME)).toEqual({ 'mood-weather': 2, 'reach-out': 2, 'show-up': 1 })
     expect(buildBadges(null, ME)).toEqual({})
+  })
+  it('also adds a show-up badge when my own selfie needs a retake (retry)', () => {
+    const retryOnly = empty({ selfies: [{ author_id: ME, status: 'retry' }] })
+    expect(buildBadges(retryOnly, ME)).toEqual({ 'show-up': 1 })
+    const both = empty({
+      selfies: [
+        { author_id: ME, status: 'retry' },
+        { author_id: OTHER, status: 'pending' },
+      ],
+    })
+    expect(buildBadges(both, ME)).toEqual({ 'show-up': 2 })
   })
 })
 
@@ -131,6 +157,27 @@ describe('"Right now" feed', () => {
   it('skips event types it does not know yet', () => {
     const d = empty({ events: [{ id: '1', type: 'mystery', actor_id: OTHER, payload: {}, created_at: NOW.toISOString() }] })
     expect(buildFeed(d, names, ME, 'UTC', NOW)).toEqual([])
+  })
+  it('renders Phase 4 selfie, pet feeding, and room unlock events with links', () => {
+    const d = empty({
+      pet: pet({ name: 'Mochi' }),
+      events: [
+        { id: 'e1', type: 'selfie_confirmed', actor_id: OTHER, payload: { author_id: ME, day: '2026-12-10' }, created_at: NOW.toISOString() },
+        { id: 'e2', type: 'selfie_confirmed', actor_id: ME, payload: { author_id: OTHER, day: '2026-12-10' }, created_at: NOW.toISOString() },
+        { id: 'e3', type: 'selfie_retry', actor_id: OTHER, payload: { author_id: ME, day: '2026-12-10' }, created_at: NOW.toISOString() },
+        { id: 'e4', type: 'pet_fed', actor_id: OTHER, payload: { source: 'selfies', day: '2026-12-10' }, created_at: NOW.toISOString() },
+        { id: 'e5', type: 'pet_fed', actor_id: ME, payload: { source: 'snack' }, created_at: NOW.toISOString() },
+        { id: 'e6', type: 'room_unlock', actor_id: null, payload: { item_key: 'cozy_rug' }, created_at: NOW.toISOString() },
+      ],
+    })
+    expect(buildFeed(d, names, ME, 'UTC', NOW)).toEqual([
+      { key: 'event-e1', emoji: '📸', text: 'Moonie confirmed your selfie', to: PATHS.selfie },
+      { key: 'event-e2', emoji: '📸', text: "You confirmed Moonie's selfie", to: PATHS.selfie },
+      { key: 'event-e3', emoji: '↻', text: 'Moonie asked for a fresh selfie', to: PATHS.selfie },
+      { key: 'event-e4', emoji: '🍓', text: 'Mochi got a meal!', to: PATHS.feedPet },
+      { key: 'event-e5', emoji: '🍓', text: 'You fed Mochi', to: PATHS.feedPet },
+      { key: 'event-e6', emoji: '✨', text: 'Unlocked Cozy rug for the room!', to: '/our-little-world/the-room' },
+    ])
   })
 })
 
@@ -170,6 +217,7 @@ describe('puppy behaviour', () => {
     expect(pupStateFor('UTC', false, new Date('2026-12-10T03:00:00Z'))).toBe('sleep')
     expect(pupStateFor('UTC', true, new Date('2026-12-10T12:00:00Z'))).toBe('cheer')
     expect(pupStateFor('UTC', false, new Date('2026-12-10T12:00:00Z'))).toBe('walk')
+    expect(pupStateFor('UTC', false, new Date('2026-12-10T12:00:00Z'), true)).toBe('sleep')
     expect(pupStateFor('Asia/Karachi', false, new Date('2026-12-10T19:00:00Z'))).toBe('sleep') // 00:00 in Karachi
   })
 })

@@ -34,6 +34,18 @@ export interface CachedQuestion {
   questionId: string
 }
 
+export interface CornerPet {
+  name: string
+  species: string
+  fullness: number
+  happiness: number
+  sleepiness: number
+  level: number
+  xp: number
+  last_fed_at: string | null
+  accessories: string[]
+}
+
 /** Everything the home screen, top bar and Today page need, gathered in one place. */
 export interface CornerData {
   day: string
@@ -42,7 +54,9 @@ export interface CornerData {
   hasQuestionToday: boolean
   todayQuestionId?: string | null
   answers: { author_id: string }[]
-  pet: { name: string; last_fed_at: string | null } | null
+  pet: CornerPet | null
+  totalStars: number
+  unlockedItems: string[]
   surprise: { content: Record<string, unknown> } | null
   carePackagesUnseen: number
   feelingsUnseen: number
@@ -109,6 +123,8 @@ export async function loadCornerData(
     selfies,
     questionInfo,
     pet,
+    stars,
+    unlocks,
     surprise,
     unseenFeelings,
     recentFeelings,
@@ -124,7 +140,14 @@ export async function loadCornerData(
     ),
     rows<CornerData['selfies'][number]>(supabase.from('selfies').select('author_id, status').eq('day', day)),
     loadQuestionAndAnswers(day, cachedQuestion),
-    rows<{ name: string; last_fed_at: string | null }>(supabase.from('pet_state').select('name, last_fed_at').limit(1)),
+    rows<CornerPet>(
+      supabase
+        .from('pet_state')
+        .select('name, species, fullness, happiness, sleepiness, level, xp, last_fed_at, accessories')
+        .limit(1),
+    ),
+    rows<{ amount: number }>(supabase.from('star_ledger').select('amount')),
+    rows<{ item_key: string }>(supabase.from('room_unlocks').select('item_key')),
     rows<{ content: Record<string, unknown> }>(supabase.from('daily_surprises').select('content').eq('day', day).limit(1)),
     rows<{ id: string; type: string }>(supabase.from('feelings').select('id, type').eq('to_id', meId).is('seen_at', null)),
     rows<RecentFeeling>(
@@ -147,6 +170,17 @@ export async function loadCornerData(
 
   const carePackagesUnseen = unseenFeelings.filter((f) => f.type === 'care-package').length
   const feelingsUnseen = unseenFeelings.length - carePackagesUnseen
+  const rawPet = pet[0]
+  const normalizedPet: CornerPet | null = rawPet
+    ? {
+        ...rawPet,
+        accessories: Array.isArray(rawPet.accessories)
+          ? rawPet.accessories.filter((a): a is string => typeof a === 'string')
+          : [],
+      }
+    : null
+  const totalStars = stars.reduce((acc, s) => acc + (Number.isFinite(Number(s.amount)) ? Number(s.amount) : 0), 0)
+  const unlockedItems = unlocks.map((u) => u.item_key).filter((k): k is string => typeof k === 'string')
 
   return {
     day,
@@ -155,7 +189,9 @@ export async function loadCornerData(
     hasQuestionToday: Boolean(questionInfo.questionId),
     todayQuestionId: questionInfo.questionId,
     answers: questionInfo.answers,
-    pet: pet[0] ?? null,
+    pet: normalizedPet,
+    totalStars,
+    unlockedItems,
     surprise: surprise[0] ?? null,
     carePackagesUnseen,
     feelingsUnseen,

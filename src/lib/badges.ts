@@ -4,11 +4,12 @@ import type { CornerData } from './cornerData'
 export function buildBadges(d: CornerData | null, meId: string): Record<string, number> {
   if (!d) return {}
   const waitingForMe = d.selfies.filter((s) => s.author_id !== meId && s.status === 'pending').length
+  const retakeMine = d.selfies.filter((s) => s.author_id === meId && s.status === 'retry').length
   const counts: Record<string, number> = {
     'mood-weather': d.carePackagesUnseen,
     'reach-out': d.feelingsUnseen + d.lettersWaiting,
     memories: d.capsulesWaiting,
-    'show-up': waitingForMe,
+    'show-up': waitingForMe + retakeMine,
     'daily-notes': d.recentNotes,
   }
   return Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0))

@@ -43,9 +43,14 @@ export function allDone(chips: Chip[]): boolean {
   return chips.every((c) => c.done)
 }
 
-/** How the puppy behaves: asleep late at night, cheering when today's list is all done, otherwise wandering. */
-export function pupStateFor(timeZone: string, everythingDone: boolean, now: Date = new Date()): 'sleep' | 'cheer' | 'walk' {
+/** How the puppy behaves: asleep late at night (or when sleepy), cheering when today's list is all done, otherwise wandering. */
+export function pupStateFor(
+  timeZone: string,
+  everythingDone: boolean,
+  now: Date = new Date(),
+  petSleepy = false,
+): 'sleep' | 'cheer' | 'walk' {
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hour12: false }).format(now)) % 24
-  if (hour >= 22 || hour < 6) return 'sleep'
+  if (hour >= 22 || hour < 6 || petSleepy) return 'sleep'
   return everythingDone ? 'cheer' : 'walk'
 }

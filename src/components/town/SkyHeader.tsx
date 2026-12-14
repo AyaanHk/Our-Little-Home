@@ -26,7 +26,7 @@ export function SkyHeader() {
       </div>
       <div className="absolute inset-0">
         <div className="pup-still">
-          <Wanderer state={pup.state === 'walk' ? 'idle' : pup.state} name={pup.name} />
+          <Wanderer state={pup.state === 'walk' ? 'idle' : pup.state} name={pup.name} accessories={pup.accessories} />
         </div>
       </div>
     </section>
