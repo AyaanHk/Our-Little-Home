@@ -96,7 +96,8 @@ describe('NotificationsTab', () => {
       guideBtn.click()
     })
     expect(container.textContent).toContain('iPhone & iPad (Safari, iOS 16.4+)')
-    expect(container.textContent).toContain('Android (Chrome)')
+    expect(container.textContent).toContain('Android — Samsung Internet')
+    expect(container.textContent).toContain('Android — Chrome, Edge, Brave & Firefox')
   })
 
   it('handles unsupported browsers gracefully when VITE_VAPID_PUBLIC_KEY is configured', async () => {

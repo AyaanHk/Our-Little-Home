@@ -326,18 +326,26 @@ export function NotificationsTab() {
             <div>
               <p className="font-semibold text-ink">iPhone &amp; iPad (Safari, iOS 16.4+)</p>
               <ol className="mt-1 list-decimal space-y-1 pl-5">
-                <li>Open Our Little Corner in Safari.</li>
+                <li>Open Our Little Corner in Safari (push notifications on iPhone require adding from Safari).</li>
                 <li>Tap the Share button at the bottom of the screen.</li>
                 <li>Scroll down and tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.</li>
                 <li>Open the app from your Home Screen icon, then return here to turn on push notifications.</li>
               </ol>
             </div>
             <div>
-              <p className="font-semibold text-ink">Android (Chrome)</p>
+              <p className="font-semibold text-ink">Android — Samsung Internet</p>
               <ol className="mt-1 list-decimal space-y-1 pl-5">
-                <li>Open Our Little Corner in Chrome.</li>
-                <li>Tap the three-dot menu in the top-right corner.</li>
-                <li>Tap <strong>Install app</strong> (or <strong>Add to Home screen</strong>) and confirm.</li>
+                <li>Open Our Little Corner in Samsung Internet.</li>
+                <li>Tap the menu icon (<strong>≡</strong>) in the bottom-right corner, or the install icon in the address bar if shown.</li>
+                <li>Tap <strong>Add page to</strong> → <strong>Home screen</strong>, then tap <strong>Add</strong>.</li>
+              </ol>
+            </div>
+            <div>
+              <p className="font-semibold text-ink">Android — Chrome, Edge, Brave &amp; Firefox</p>
+              <ol className="mt-1 list-decimal space-y-1 pl-5">
+                <li>Open Our Little Corner in your browser.</li>
+                <li>Tap the menu button (<strong>⋮</strong> or <strong>≡</strong>).</li>
+                <li>Tap <strong>Install app</strong>, <strong>Add to Home screen</strong>, or <strong>Add to phone</strong> and confirm.</li>
               </ol>
             </div>
           </div>
