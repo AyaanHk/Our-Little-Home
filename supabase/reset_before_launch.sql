@@ -2,7 +2,7 @@
 -- DANGER / WARNING: DESTRUCTIVE RESET SCRIPT — NEVER RUN ON A LIVE DATABASE!
 -- =============================================================================
 -- This script PERMANENTLY DELETES ALL tables, data, triggers, functions, and
--- storage policies created by migrations 0001 through 0008.
+-- storage policies created by migrations 0001 through 0009.
 --
 -- Use this ONLY on a brand-new or throwaway database BEFORE launch when you
 -- have NOT saved anything real yet (no notes, no selfies, nothing you'd miss).
@@ -17,6 +17,7 @@
 --   6. supabase/migrations/0006_note_edit_delete_windows.sql
 --   7. supabase/migrations/0007_wish_resolve_approval.sql
 --   8. supabase/migrations/0008_phase4_audit_polish.sql
+--   9. supabase/migrations/0009_reach_out_notifications_realtime.sql
 -- Then run:
 --   select public.setup_two_profiles();
 -- =============================================================================
@@ -51,7 +52,7 @@ drop table if exists
   public.questions, public.gratitude_items, public.notes, public.app_settings, public.profiles
   cascade;
 
--- Drop all functions created across 0001 through 0008.
+-- Drop all functions created across 0001 through 0009.
 drop function if exists
   -- 0001_init.sql
   public.limit_profiles(), public.is_member(), public.my_role(), public.i_answered_question(uuid),
@@ -77,7 +78,11 @@ drop function if exists
   -- 0007_wish_resolve_approval.sql
   public.request_wish_resolve(uuid), public.respond_wish_resolve(uuid, boolean),
   -- 0008_phase4_audit_polish.sql
-  public.star_total(), public.show_up_streak_summary();
+  public.star_total(), public.show_up_streak_summary(),
+  -- 0009_reach_out_notifications_realtime.sql
+  public.promises_guard(), public.promises_events_trg(),
+  public.letters_guard(), public.letters_events_trg(),
+  public.voice_notes_guard(), public.voice_notes_events_trg();
 
 notify pgrst, 'reload schema';
 commit;

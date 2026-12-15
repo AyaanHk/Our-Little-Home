@@ -7,7 +7,7 @@ export function buildBadges(d: CornerData | null, meId: string): Record<string, 
   const retakeMine = d.selfies.filter((s) => s.author_id === meId && s.status === 'retry').length
   const counts: Record<string, number> = {
     'mood-weather': d.carePackagesUnseen,
-    'reach-out': d.feelingsUnseen + d.lettersWaiting,
+    'reach-out': d.feelingsUnseen + d.lettersWaiting + (d.unredeemedPromisesForMe ?? 0),
     memories: d.capsulesWaiting,
     'show-up': waitingForMe + retakeMine,
     'daily-notes': d.recentNotes,

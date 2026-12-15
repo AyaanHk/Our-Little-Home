@@ -1,0 +1,116 @@
+import type { CornerData } from './cornerData'
+import {
+  DEFAULT_NOTIFICATION_PREFS,
+  buildNotifications,
+  isWithinQuietHours,
+  parseNotificationPrefs,
+  urlBase64ToUint8Array,
+} from './notifications'
+import { PATHS } from './paths'
+
+const NOW = new Date('2026-12-16T10:00:00Z')
+
+const emptyCorner = (over: Partial<CornerData> = {}): CornerData => ({
+  day: '2026-12-16',
+  moods: [],
+  selfies: [],
+  hasQuestionToday: false,
+  todayQuestionId: null,
+  answers: [],
+  pet: null,
+  totalStars: 0,
+  unlockedItems: [],
+  surprise: null,
+  carePackagesUnseen: 0,
+  feelingsUnseen: 0,
+  recentFeelings: [],
+  lettersWaiting: 0,
+  capsulesWaiting: 0,
+  recentNotes: 0,
+  events: [],
+  upcomingLetters: [],
+  upcomingCapsules: [],
+  ...over,
+})
+
+describe('notification preferences and quiet hours', () => {
+  it('parses defaults safely for null, arrays, and partial objects', () => {
+    expect(parseNotificationPrefs(null)).toEqual(DEFAULT_NOTIFICATION_PREFS)
+    expect(parseNotificationPrefs([])).toEqual(DEFAULT_NOTIFICATION_PREFS)
+    expect(
+      parseNotificationPrefs({
+        feelings: false,
+        quietHours: { enabled: true, start: '23:00', end: 'bad-time' },
+      }),
+    ).toEqual({
+      ...DEFAULT_NOTIFICATION_PREFS,
+      feelings: false,
+      quietHours: { enabled: true, start: '23:00', end: '07:30' },
+    })
+  })
+
+  it('handles overnight quiet hours across timezones (22:30 -> 07:30)', () => {
+    const prefs = parseNotificationPrefs({
+      quietHours: { enabled: true, start: '22:30', end: '07:30' },
+    })
+    // 18:00 UTC = 23:00 Asia/Karachi -> inside quiet hours
+    expect(isWithinQuietHours(prefs, 'Asia/Karachi', new Date('2026-12-16T18:00:00Z'))).toBe(true)
+    // 02:00 UTC = 07:00 Asia/Karachi -> inside quiet hours
+    expect(isWithinQuietHours(prefs, 'Asia/Karachi', new Date('2026-12-16T02:00:00Z'))).toBe(true)
+    // 02:30 UTC = 07:30 Asia/Karachi -> end boundary is exclusive -> outside
+    expect(isWithinQuietHours(prefs, 'Asia/Karachi', new Date('2026-12-16T02:30:00Z'))).toBe(false)
+    // 10:00 UTC = 15:00 Asia/Karachi -> outside
+    expect(isWithinQuietHours(prefs, 'Asia/Karachi', new Date('2026-12-16T10:00:00Z'))).toBe(false)
+  })
+
+  it('handles same-day quiet hours and disabled state', () => {
+    const daytime = parseNotificationPrefs({
+      quietHours: { enabled: true, start: '13:00', end: '15:00' },
+    })
+    expect(isWithinQuietHours(daytime, 'UTC', new Date('2026-12-16T14:00:00Z'))).toBe(true)
+    expect(isWithinQuietHours(daytime, 'UTC', new Date('2026-12-16T16:00:00Z'))).toBe(false)
+    expect(isWithinQuietHours(DEFAULT_NOTIFICATION_PREFS, 'UTC', new Date('2026-12-16T23:30:00Z'))).toBe(false)
+  })
+})
+
+describe('buildNotifications', () => {
+  const names = { me: 'Sunny', other: 'Moonie' }
+
+  it('returns empty array when corner is null', () => {
+    expect(buildNotifications(null, names, 'me', 'UTC', NOW)).toEqual([])
+  })
+
+  it('combines unseen feelings, pending selfies, delivered letters, promises, voice notes, and upcoming mail', () => {
+    const corner = emptyCorner({
+      recentFeelings: [
+        { id: 'f1', from_id: 'other', type: 'miss-you', item: null, note: null, created_at: NOW.toISOString(), seen_at: null },
+        { id: 'f2', from_id: 'other', type: 'hug', item: null, note: null, created_at: NOW.toISOString(), seen_at: NOW.toISOString() },
+      ],
+      selfies: [{ author_id: 'other', status: 'pending' }],
+      deliveredLettersWaiting: [{ id: 'l1', from_id: 'other', deliver_at: NOW.toISOString() }],
+      activePromisesForMe: [{ id: 'p1', from_id: 'other', title: 'One free hug', created_at: NOW.toISOString(), expires_at: null }],
+      recentVoiceNotes: [{ id: 'v1', from_id: 'other', duration_s: 24, caption: 'Morning!', created_at: NOW.toISOString() }],
+      upcomingLetters: [{ id: 'u1', from_id: 'other', deliver_at: '2026-12-17T09:00:00Z' }],
+    })
+
+    const list = buildNotifications(corner, names, 'me', 'UTC', NOW)
+    expect(list.filter((i) => i.unread)).toHaveLength(5)
+    expect(list.map((i) => i.to)).toEqual([
+      PATHS.sendFeeling,
+      PATHS.selfie,
+      PATHS.mailbox,
+      PATHS.promises,
+      PATHS.voiceNotes,
+      PATHS.mailbox,
+    ])
+    expect(list[0].title).toContain('Moonie')
+    expect(list[4].title).toContain('0:24')
+    expect(list[5].unread).toBe(false)
+    expect(list[5].subtitle).toBe('Arrives tomorrow')
+  })
+
+  it('decodes url-safe base64 VAPID keys into Uint8Array', () => {
+    const bytes = urlBase64ToUint8Array('AQID')
+    expect(Array.from(bytes)).toEqual([1, 2, 3])
+  })
+})

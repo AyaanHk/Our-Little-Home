@@ -13,6 +13,9 @@ const h = vi.hoisted(() => {
   const state = {
     user: { id: 'A' } as { id: string } | null,
     profileIds: ['A', 'B'],
+    profileRows: null as Array<Record<string, unknown>> | null,
+    envExtra: {} as Record<string, string>,
+    profileUpdates: [] as Array<{ patch: Record<string, unknown>; id: string }>,
     userEmails: { A: 'a@example.test', B: 'b@example.test' } as Record<string, string>,
     updatedPasswordFor: [] as Array<[string, string]>,
     signedOutCalls: [] as Array<[string, string]>,
@@ -34,7 +37,12 @@ const h = vi.hoisted(() => {
     const b: Record<string, unknown> = {}
     const chain = () => b
     b.select = chain
-    b.eq = chain
+    b.eq = (col: string, val: string) => {
+      if (table === 'profiles' && patch && col === 'id') {
+        state.profileUpdates.push({ patch, id: val })
+      }
+      return b
+    }
     b.gte = chain
     b.not = chain
     b.lte = chain
@@ -59,7 +67,14 @@ const h = vi.hoisted(() => {
     b.then = (resolve: (v: unknown) => void) => {
       state.dbTouched++
       if (table === 'profiles') {
-        resolve({ data: state.profileIds.map((id) => ({ id })), error: null })
+        if (patch) {
+          resolve({ error: null })
+        } else {
+          resolve({
+            data: state.profileRows ?? state.profileIds.map((id) => ({ id })),
+            error: null,
+          })
+        }
       } else if (table === 'events_feed') {
         resolve({
           data: Array.from({ length: state.recentResetCount }, (_, i) => ({ id: `r-${i}` })),
@@ -125,6 +140,7 @@ vi.mock('@supabase/supabase-js', () => ({ createClient: () => h.client }))
 
 let resetHandler: Handler
 let cleanupHandler: Handler
+let pushHandler: Handler
 const req = (init: RequestInit & { token?: string; secret?: string } = {}) =>
   new Request('http://fn', {
     method: init.method ?? 'POST',
@@ -143,10 +159,12 @@ async function load(path: string): Promise<Handler> {
     },
     env: {
       get: (k: string) =>
-        ({ SUPABASE_URL: 'http://x', SUPABASE_SERVICE_ROLE_KEY: 'k', CLEANUP_SECRET: 'open-sesame' } as Record<
-          string,
-          string
-        >)[k],
+        ({
+          SUPABASE_URL: 'http://x',
+          SUPABASE_SERVICE_ROLE_KEY: 'k',
+          CLEANUP_SECRET: 'open-sesame',
+          ...h.state.envExtra,
+        } as Record<string, string>)[k],
     },
   }
   await import(path)
@@ -157,6 +175,9 @@ beforeEach(async () => {
   Object.assign(h.state, {
     user: { id: 'A' },
     profileIds: ['A', 'B'],
+    profileRows: null,
+    envExtra: {},
+    profileUpdates: [],
     updatedPasswordFor: [],
     signedOutCalls: [],
     insertedEvents: [],
@@ -173,6 +194,7 @@ beforeEach(async () => {
   })
   resetHandler ??= await load('../reset-other-password/index.ts')
   cleanupHandler ??= await load('../cleanup-selfies/index.ts')
+  pushHandler ??= await load('../send-push/index.ts')
 })
 
 describe('reset-other-password', () => {
@@ -291,5 +313,95 @@ describe('cleanup-selfies', () => {
       { bucket: 'selfies', paths: ['A/2026-12-10/orphan-old.jpg'] },
       { bucket: 'memories', paths: ['notes/A/purged-note.webp'] },
     ])
+  })
+})
+
+describe('send-push', () => {
+  const send = (body: unknown, token = 'jwt') => pushHandler(req({ token, body: JSON.stringify(body) }))
+  const samplePayload = { type: 'feelings', title: 'Sunny sent you a hug', body: 'Open Reach Out', url: '/reach-out/send-a-feeling' }
+
+  it('answers CORS preflight and refuses unauthenticated or stranger callers', async () => {
+    expect((await pushHandler(req({ method: 'OPTIONS' }))).status).toBe(200)
+    h.state.user = null
+    expect((await send(samplePayload, '')).status).toBe(401)
+    h.state.user = { id: 'STRANGER' }
+    expect((await send(samplePayload)).status).toBe(403)
+  })
+
+  it('validates payload and skips gracefully when unconfigured, disabled, or in quiet hours', async () => {
+    expect((await send({ type: 'invalid', title: 'hi', body: 'ok' })).status).toBe(400)
+
+    h.state.profileRows = [
+      { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
+      { id: 'B', timezone: 'UTC', notification_prefs: { enabled: true, feelings: false }, push_subscriptions: [] },
+    ]
+    expect(await (await send(samplePayload)).json()).toEqual({ ok: true, skipped: 'disabled' })
+
+    // Quiet hours spanning all 24h around current time (e.g. 00:00 -> 23:59)
+    h.state.profileRows = [
+      { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
+      {
+        id: 'B',
+        timezone: 'UTC',
+        notification_prefs: { enabled: true, feelings: true, quietHours: { enabled: true, start: '00:00', end: '23:59' } },
+        push_subscriptions: [],
+      },
+    ]
+    const nowMin = new Date().getUTCHours() * 60 + new Date().getUTCMinutes()
+    if (nowMin < 23 * 60 + 59) {
+      expect(await (await send(samplePayload)).json()).toEqual({ ok: true, skipped: 'quiet_hours' })
+    }
+
+    h.state.profileRows = [
+      { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
+      { id: 'B', timezone: 'UTC', notification_prefs: { enabled: true, feelings: true }, push_subscriptions: [] },
+    ]
+    expect(await (await send(samplePayload)).json()).toEqual({ ok: true, skipped: 'unconfigured' })
+  })
+
+  it('sends encrypted push notifications and prunes 410 expired subscriptions when VAPID keys are configured', async () => {
+    const b64u = (buf: ArrayBuffer) =>
+      Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+
+    const vapidPair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
+    const vapidPubRaw = await crypto.subtle.exportKey('raw', vapidPair.publicKey)
+    const vapidPrivJwk = await crypto.subtle.exportKey('jwk', vapidPair.privateKey)
+
+    const uaPair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
+    const uaPubRaw = await crypto.subtle.exportKey('raw', uaPair.publicKey)
+    const authSecret = crypto.getRandomValues(new Uint8Array(16))
+
+    h.state.envExtra = {
+      VAPID_PUBLIC_KEY: b64u(vapidPubRaw),
+      VAPID_PRIVATE_KEY: vapidPrivJwk.d!,
+      VAPID_SUBJECT: 'mailto:test@example.com',
+    }
+    const goodSub = {
+      endpoint: 'https://push.example/good',
+      keys: { p256dh: b64u(uaPubRaw), auth: b64u(authSecret.buffer) },
+    }
+    const goneSub = {
+      endpoint: 'https://push.example/gone',
+      keys: { p256dh: b64u(uaPubRaw), auth: b64u(authSecret.buffer) },
+    }
+    h.state.profileRows = [
+      { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
+      { id: 'B', timezone: 'UTC', notification_prefs: { enabled: true, feelings: true }, push_subscriptions: [goodSub, goneSub] },
+    ]
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/gone')) return new Response('Gone', { status: 410 })
+      return new Response('Created', { status: 201 })
+    })
+
+    try {
+      const res = await send(samplePayload)
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ ok: true, sent: 1, pruned: 1 })
+      expect(h.state.profileUpdates).toEqual([{ id: 'B', patch: { push_subscriptions: [goodSub] } }])
+    } finally {
+      fetchSpy.mockRestore()
+    }
   })
 })

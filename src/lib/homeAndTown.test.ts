@@ -125,6 +125,10 @@ describe('badges', () => {
     })
     expect(buildBadges(both, ME)).toEqual({ 'show-up': 2 })
   })
+  it('includes unredeemed promises for me in the reach-out badge', () => {
+    const withPromises = empty({ feelingsUnseen: 1, lettersWaiting: 0, unredeemedPromisesForMe: 2 })
+    expect(buildBadges(withPromises, ME)).toEqual({ 'reach-out': 3 })
+  })
 })
 
 describe('"Right now" feed', () => {
@@ -189,6 +193,26 @@ describe('"Right now" feed', () => {
     expect(buildFeed(d, names, ME, 'UTC', NOW)).toEqual([
       { key: 'event-p1', emoji: '🔑', text: 'You helped set a temporary password', to: '/settings/security' },
       { key: 'event-p2', emoji: '🔑', text: 'Moonie set a temporary password for you', to: '/settings/security' },
+    ])
+  })
+  it('renders Phase 5 feelings, promises, and voice note events with links', () => {
+    const d = empty({
+      events: [
+        { id: 'f1', type: 'feeling', actor_id: OTHER, payload: { type: 'miss-you' }, created_at: NOW.toISOString() },
+        { id: 'f2', type: 'feeling', actor_id: OTHER, payload: { type: 'kiss' }, created_at: NOW.toISOString() },
+        { id: 'f3', type: 'feeling', actor_id: OTHER, payload: { type: 'call-me' }, created_at: NOW.toISOString() },
+        { id: 'pr1', type: 'promise_given', actor_id: OTHER, payload: { title: 'One free hug' }, created_at: NOW.toISOString() },
+        { id: 'pr2', type: 'promise_redeemed', actor_id: OTHER, payload: { title: 'Movie night' }, created_at: NOW.toISOString() },
+        { id: 'vn1', type: 'voice_note', actor_id: OTHER, payload: { duration_s: 18 }, created_at: NOW.toISOString() },
+      ],
+    })
+    expect(buildFeed(d, names, ME, 'UTC', NOW)).toEqual([
+      { key: 'event-f1', emoji: '💗', text: 'Moonie sent you a "miss you"' },
+      { key: 'event-f2', emoji: '💋', text: 'Moonie sent you a kiss' },
+      { key: 'event-f3', emoji: '📞', text: 'Moonie sent you a "call me"' },
+      { key: 'event-pr1', emoji: '🎟️', text: 'Moonie made you a little promise: One free hug', to: PATHS.promises },
+      { key: 'event-pr2', emoji: '✨', text: 'Moonie redeemed your promise: Movie night', to: PATHS.promises },
+      { key: 'event-vn1', emoji: '🎙️', text: 'Moonie left you a voice note', to: PATHS.voiceNotes },
     ])
   })
 })

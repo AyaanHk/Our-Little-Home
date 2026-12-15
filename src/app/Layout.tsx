@@ -7,6 +7,8 @@ import { Sheet } from '../components/Sheet'
 import { JumpMenu } from '../components/JumpMenu'
 import { NamePrompt } from '../components/NamePrompt'
 import { OrbPair } from '../components/OrbPair'
+import { NotificationBell } from '../components/NotificationBell'
+import { FeelingOverlay } from '../components/FeelingOverlay'
 import { Fab } from '../components/Fab'
 import { CornerDataProvider } from './CornerData'
 import { ToastProvider } from './Toast'
@@ -49,8 +51,9 @@ function Shell() {
             {settings?.site_name ?? 'Our Little Corner'}
           </Link>
           {profile && <span className="hidden text-sm text-ink-soft lg:inline">{greetingFor(profile.timezone)}, {preferredName(profile, '')} ☁️</span>}
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-2 sm:gap-3">
             <OrbPair />
+            <NotificationBell />
             {days !== null && days > 0 && <span className="hidden rounded-full bg-card2 px-3 py-2 text-sm font-semibold sm:inline">day {days} of us</span>}
             <button type="button" className="btn-soft hidden !px-3 md:inline-flex" onClick={() => setJumpOpen(true)} aria-label="Jump to a place (Ctrl or Command K)">
               <span aria-hidden="true">🔎</span>
@@ -107,6 +110,7 @@ function Shell() {
       <Fab />
       <JumpMenu open={jumpOpen} onClose={() => setJumpOpen(false)} />
       <NamePrompt />
+      <FeelingOverlay />
     </div>
   )
 }

@@ -2,7 +2,7 @@
 
 A tiny private website for two. React + Vite + Tailwind on the front, Supabase for the database, sign-in and storage, GitHub Pages for hosting. Everything here runs on free plans.
 
-> **Build status:** Phase 4 of 8 done & polished (version 0.4.1): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, Daily Notes, Show Up (daily selfie check-in), central stars & unlocks engine, and Our Little World (pet, room, season & weather). See "What works today" at the bottom.
+> **Build status:** Phase 5 of 8 done (version 0.5.0): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, Daily Notes, Show Up (daily selfie check-in), central stars & unlocks engine, Our Little World (pet, room, season & weather), **Reach Out** (Send a Feeling, Little Promises, Mailbox, Voice Note Drawer), **Notifications** (in-app bell + preferences + optional Web Push), and **Supabase Realtime**. See "What works today" at the bottom.
 
 ## Selfies: how they work
 
@@ -260,17 +260,60 @@ git push
 ```
 Wait for the green tick in **GitHub Actions → Deploy to GitHub Pages** (which now runs `npm run lint`, `npm test`, and `npm run build`), then verify **Settings → About** shows **Version 0.4.1**.
 
-## What works today (Phase 4)
+## Manual Steps Required for Version 0.5.0 (Phase 5 — Reach Out, Notifications & Realtime)
+
+Follow these steps in order after pulling the `v0.5.0` changes. Nothing active is deleted.
+
+### Step 1: Run migration `0009_reach_out_notifications_realtime.sql`
+1. Open your **Supabase Dashboard → SQL Editor → New query**.
+2. Open `supabase/migrations/0009_reach_out_notifications_realtime.sql`, copy the entire file, and paste it into the editor.
+3. Click **Run** and choose **"Run with RLS"**. It runs inside a single transaction (`begin; ... commit;`) and should report **Success**.
+4. **Never** run `supabase/reset_before_launch.sql` on your live project.
+
+### Step 2: Check Realtime (quick visual check)
+Migration `0009` automatically adds the live tables (`feelings`, `selfies`, `moods`, `pet_state`, `room_unlocks`, `promises`, `letters`, `voice_notes`, `events_feed`) to Supabase Realtime.
+- You can optionally verify this in **Supabase Dashboard → Database → Replication** (or **Publications → `supabase_realtime`**). Even if Realtime ever disconnects, the app automatically falls back to gentle polling.
+
+### Step 3 (Optional): Turn on phone Web Push notifications
+In-app notifications (the header 🔔 bell) and live Realtime updates work immediately with **zero** extra secrets. If you also want phone push notifications:
+1. On your laptop, generate a free VAPID key pair once:
+   ```bash
+   npx web-push generate-vapid-keys
+   ```
+   This prints a **Public Key** and a **Private Key**.
+2. In **Supabase Dashboard → Edge Functions → Secrets**, add three secrets:
+   - `VAPID_PUBLIC_KEY` = the Public Key
+   - `VAPID_PRIVATE_KEY` = the Private Key
+   - `VAPID_SUBJECT` = `mailto:your-email@example.com` (any contact email)
+3. Deploy the new `send-push` Edge Function:
+   - **Via Dashboard:** open **Edge Functions → Deploy a new function → Via Editor**, name it `send-push`, paste `supabase/functions/send-push/index.ts`, leave **Verify JWT** ON, and click **Deploy**.
+   - **Or via CLI:** `supabase functions deploy send-push`
+4. Add `VITE_VAPID_PUBLIC_KEY=<your Public Key>` to:
+   - your local `.env` file, and
+   - your GitHub repo **Settings → Secrets and variables → Actions → New repository secret** (named `VITE_VAPID_PUBLIC_KEY`).
+5. On iPhone/iPad (iOS 16.4+), open the site in Safari, tap **Share → Add to Home Screen**, open it from the Home Screen icon, and tap **Turn on push on this device** in **Settings → Notifications**.
+
+### Step 4: Commit & push to GitHub Pages
+```bash
+git add .
+git commit -m "v0.5.0 - Phase 5 Reach Out, Notifications, and Realtime"
+git push
+```
+Wait for the green tick in **GitHub Actions → Deploy to GitHub Pages**, then open your live site and confirm **Settings → About** shows **Version 0.5.0**.
+
+## What works today (Phase 5)
 - Sign-in, private two-person access, "this corner is private" screen for anyone else
 - Pastel design system, day and night modes, mobile bottom bar, desktop nav, Ctrl/Cmd+K jump menu
 - Home: an illustrated, softly animated town (clouds, sun and moon, stars at night, season particles, a wandering puppy wearing equipped accessories that sleeps late at night). Each building opens its module. On phones it becomes a sky header and bubble cards.
-- Today ribbon (mood, selfie, question, feed the puppy, surprise box), mood orbs with faces, "right now" feed (feelings, care packages, confirmed selfies, pet meals, room unlocks), badges and the quick-action heart
+- Today ribbon (mood, selfie, question, feed the puppy, surprise box), mood orbs with faces, "right now" feed (feelings, care packages, confirmed selfies, pet meals, room unlocks, promises, voice notes), badges and the quick-action heart
 - **Mood & Weather:** Check-in Orb, Our Weather + 8-week history, Battery Meter, and Comfort Menu with care packages
 - **Daily Notes:** Sweet Things & Little Wishes (with photos, drafts, statuses and table view), Gratitude Jar, Question of the Day (160 seeded questions), and Weekly Review
 - **Show Up:** Today's Booth (uncompressed selfies, 24-hour countdown, two-sided reveal, confirm/retry with reaction stickers & notes, Save to device), Faces Over Time (monthly calendar + this day last month), Streaks & Grace (1 automatic grace day per week)
 - **Our Little World:** Pet Corner (live stats, cuddle, snack, treat-catching mini-game, tuck in, inline rename, automatic accessory unlocks), The Room (illustrated scene with 7 automatic milestone decorations — no shop), Season & Weather window (with optional opt-in Open-Meteo live weather)
-- **Central server-side Stars & Unlocks engine** (`0005_show_up_stars_world.sql`, idempotent `star_ledger` + automatic milestone unlocks + safe Goals Garden water hook)
-- Settings: your name, a nickname for each other, Show Up pose prompt toggle, change your password, help the other person back in, theme
+- **Reach Out:** Send a Feeling (7 tactile buttons + live floating arrival overlay + seen status), Little Promises (redeemable coupon cards with starter presets, optional expiry, fulfilled stamp), Mailbox (delayed letters with 5 stationery themes, Caveat handwriting, sealed countdowns, compressed photo attachments), Voice Note Drawer (60-second in-browser recorder with Safari/Chrome codec detection, audio file fallback, on-demand playback, favourites)
+- **Notifications & Realtime:** Always-on header notification bell, per-type preferences + timezone-aware quiet hours, optional Web Push (`public/sw.js` + `send-push` Edge Function) with iPhone/Android Add to Home Screen guide, and a single live Supabase Realtime channel with automatic polling fallback
+- **Central server-side Stars & Unlocks engine** (`0005` + `0008` + `0009`, idempotent `star_ledger` with timezone-aware daily caps + automatic milestone unlocks + safe Goals Garden water hook)
+- Settings: your name, a nickname for each other, Show Up pose prompt toggle, notifications & quiet hours, change your password, help the other person back in, theme
 - Full database with privacy rules, private storage buckets, 24-hour selfie rules and hourly cleanup
 
-Not built yet: Play Together, Adventures & Dreams, Reach Out (feelings, promises, mailbox, voice drawer), Time Capsule & Memories, Surprises & Rewards tabs, notifications, realtime, offline mode and export.
+Not built yet: Time Capsule & Memories (Phase 6), Play Together & Adventures & Dreams (Phase 7), Surprises & Rewards tabs, export ZIP, and offline PWA shell (Phase 8).

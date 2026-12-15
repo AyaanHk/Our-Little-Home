@@ -28,6 +28,7 @@ jobs:
           VITE_BASE: /${{ github.event.repository.name }}/
           VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          VITE_VAPID_PUBLIC_KEY: ${{ secrets.VITE_VAPID_PUBLIC_KEY }}
       - run: cp dist/index.html dist/404.html   # lets deep links like /memories work on GitHub Pages
       - uses: actions/upload-pages-artifact@v3
         with:

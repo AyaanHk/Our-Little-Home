@@ -9,6 +9,8 @@ export interface Profile {
   names_chosen: boolean
   skip_pose_prompt?: boolean
   weather_window?: Record<string, unknown> | null
+  notification_prefs?: Record<string, unknown> | null
+  push_subscriptions?: unknown[]
 }
 
 export interface AppSettings {

@@ -73,6 +73,11 @@ export interface CornerData {
   feelingsUnseen: number
   recentFeelings: RecentFeeling[]
   lettersWaiting: number
+  deliveredLettersWaiting?: { id: string; from_id: string; deliver_at: string }[]
+  unredeemedPromisesForMe?: number
+  activePromisesForMe?: { id: string; from_id: string; title: string; created_at: string; expires_at: string | null }[]
+  recentVoiceNotes?: { id: string; from_id: string; duration_s: number; caption: string | null; created_at: string }[]
+  latestUnseenFeeling?: RecentFeeling | null
   capsulesWaiting: number
   recentNotes: number
   events: FeedEvent[]
@@ -205,6 +210,8 @@ export async function loadCornerData(
     unseenFeelings,
     recentFeelings,
     letters,
+    promises,
+    voiceNotes,
     capsules,
     notes,
     events,
@@ -239,7 +246,33 @@ export async function loadCornerData(
         .order('created_at', { ascending: false })
         .limit(10),
     ),
-    rows<{ id: string }>(supabase.from('letters').select('id').eq('to_id', meId).is('opened_at', null).lte('deliver_at', nowIso)),
+    rows<{ id: string; from_id: string; deliver_at: string }>(
+      supabase
+        .from('letters')
+        .select('id, from_id, deliver_at')
+        .eq('to_id', meId)
+        .is('opened_at', null)
+        .lte('deliver_at', nowIso)
+        .order('deliver_at', { ascending: false }),
+    ),
+    rows<{ id: string; from_id: string; title: string; created_at: string; expires_at: string | null }>(
+      supabase
+        .from('promises')
+        .select('id, from_id, title, created_at, expires_at')
+        .eq('to_id', meId)
+        .is('redeemed_at', null)
+        .order('created_at', { ascending: false })
+        .limit(20),
+    ),
+    rows<{ id: string; from_id: string; duration_s: number; caption: string | null; created_at: string }>(
+      supabase
+        .from('voice_notes')
+        .select('id, from_id, duration_s, caption, created_at')
+        .eq('to_id', meId)
+        .gte('created_at', since)
+        .order('created_at', { ascending: false })
+        .limit(5),
+    ),
     rows<{ id: string; author_id: string; unlock_at: string; opened_at: string | null }>(
       supabase.from('capsules').select('id, author_id, unlock_at, opened_at').lte('unlock_at', nowIso),
     ),
@@ -251,6 +284,9 @@ export async function loadCornerData(
 
   const carePackagesUnseen = unseenFeelings.filter((f) => f.type === 'care-package').length
   const feelingsUnseen = unseenFeelings.length - carePackagesUnseen
+  const nowMs = now.getTime()
+  const activePromisesForMe = promises.filter((p) => !p.expires_at || Date.parse(p.expires_at) > nowMs)
+  const latestUnseenFeeling = recentFeelings.find((f) => f.type !== 'care-package' && !f.seen_at) ?? null
   const rawPet = pet[0]
   const normalizedPet: CornerPet | null = rawPet
     ? {
@@ -287,6 +323,11 @@ export async function loadCornerData(
     feelingsUnseen,
     recentFeelings,
     lettersWaiting: letters.length,
+    deliveredLettersWaiting: letters,
+    unredeemedPromisesForMe: activePromisesForMe.length,
+    activePromisesForMe,
+    recentVoiceNotes: voiceNotes,
+    latestUnseenFeeling,
     capsulesWaiting: capsules.filter((c) => c.author_id !== meId && !c.opened_at).length,
     recentNotes: notes.length,
     events,

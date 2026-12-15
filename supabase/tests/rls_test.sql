@@ -31,6 +31,8 @@ declare a uuid; b uuid; c uuid; q uuid; n bigint; tbl text; sid uuid; exp timest
   -- Phase 4 (section 18) & 0008 audit (section 21)
   sa uuid; sb uuid; goal_id uuid; dd date; brk date; expected int; ps public.pet_state; mood_id uuid;
   streak_json jsonb; star_sum bigint; grat_before int;
+  -- Phase 5 (section 22): Reach Out, notifications & realtime (0009)
+  p_id uuid; p_exp uuid; p_del uuid; l_id uuid; v_id uuid; stars_before int;
   d0 date := (now() at time zone 'utc')::date;
   mon date := date_trunc('week', (now() at time zone 'utc')::date)::date;
 begin
@@ -781,6 +783,134 @@ begin
   perform t.logout();
   assert (select weather_window->>'city' from public.profiles where id = a) = 'Karachi', 'own weather_window not saved';
   assert (select coalesce(weather_window->>'city', '') from public.profiles where id = b) <> 'Hijack', 'A modified B weather_window';
+
+  -- 22. Phase 5 (0009): Reach Out, notifications & realtime
+  -- 22a. Extended feeling types ('miss-you', 'kiss', 'call-me') accepted and mirrored; unknown rejected
+  perform t.login('A');
+  insert into public.feelings(to_id, type) values (b, 'miss-you'), (b, 'kiss'), (b, 'call-me');
+  assert t.fails(format('insert into public.feelings(to_id, type) values (%L, ''wave'')', b)), 'unknown feeling type accepted';
+  perform t.logout();
+  assert (select count(*) from public.events_feed where type = 'feeling' and actor_id = a and payload->>'type' in ('miss-you', 'kiss', 'call-me')) = 3,
+    'extended feeling types must mirror into events_feed';
+
+  -- 22b. Promises: give, redeem, immutable after redeem, expiry enforced, delete unredeemed own, 3/day star cap
+  select count(*) into stars_before from public.star_ledger where user_id = a and reason = 'promise_given';
+  perform t.login('A');
+  assert t.fails(format('insert into public.promises(to_id, title) values (%L, ''   '')', b)), 'blank promise title accepted';
+  assert t.fails(format('insert into public.promises(to_id, title) values (%L, repeat(''x'', 81))', b)), 'long promise title accepted';
+  insert into public.promises(to_id, title, description, redeemed_at) values (b, 'One free hug', 'Anytime', now()) returning id into p_id;
+  assert (select redeemed_at is null from public.promises where id = p_id), 'new promise must start unredeemed';
+  insert into public.promises(to_id, title, expires_at) values (b, 'Expiring coupon', now() + interval '1 hour') returning id into p_exp;
+  insert into public.promises(to_id, title) values (b, 'Removable coupon') returning id into p_del;
+  insert into public.promises(to_id, title) values (b, 'Fourth coupon today');
+  perform t.logout();
+  assert (select count(*) from public.events_feed where type = 'promise_given' and actor_id = a and payload->>'title' = 'One free hug') = 1, 'promise_given event missing';
+  assert (select count(*) from public.star_ledger where user_id = a and reason = 'promise_given') - stars_before = 3, 'promise_given stars must cap at 3 per local day';
+
+  perform t.login('B');
+  update public.promises set redeemed_at = now() where id = p_id;
+  assert t.fails(format('update public.promises set redeemed_at = null where id = %L', p_id)), 'redeemed promise was un-redeemed';
+  perform t.logout();
+  assert (select redeemed_at is not null from public.promises where id = p_id), 'promise redemption failed';
+  assert (select count(*) from public.events_feed where type = 'promise_redeemed' and actor_id = b and payload->>'title' = 'One free hug') = 1, 'promise_redeemed event missing';
+
+  -- A cannot delete redeemed promise, but can delete own unredeemed promise
+  perform t.login('A');
+  delete from public.promises where id = p_id;
+  delete from public.promises where id = p_del;
+  perform t.logout();
+  assert (select count(*) from public.promises where id = p_id) = 1, 'A deleted a redeemed promise';
+  assert (select count(*) from public.promises where id = p_del) = 0, 'A could not delete own unredeemed promise';
+
+  -- Expired promise cannot be redeemed
+  update public.promises set expires_at = now() - interval '1 minute' where id = p_exp;
+  perform t.login('B');
+  assert t.fails(format('update public.promises set redeemed_at = now() where id = %L', p_exp)), 'expired promise was redeemed';
+  perform t.logout();
+
+  -- 22c. Letters: stationery, delivery guard, sealed storage photo, open finality, no body in feed, 2/day star cap
+  select count(*) into stars_before from public.star_ledger where user_id = a and reason = 'letter_sent';
+  perform t.login('A');
+  assert t.fails(format('insert into storage.objects(bucket_id, name, owner_id) values (''memories'', %L, %L)', 'letters/' || b || '/hijack.webp', a)), 'A uploaded letter photo to B folder';
+  insert into storage.objects(bucket_id, name, owner_id) values ('memories', 'letters/' || a || '/sealed.webp', a);
+  assert t.fails(format('insert into public.letters(to_id, body, stationery, deliver_at) values (%L, ''hi'', ''neon'', now() + interval ''1 hour'')', b)), 'invalid stationery accepted';
+  assert t.fails(format('insert into public.letters(to_id, body, deliver_at) values (%L, ''hi'', now() - interval ''1 hour'')', b)), 'backdated letter accepted';
+  assert t.fails(format('insert into public.letters(to_id, body, photo_path, deliver_at) values (%L, ''hi'', %L, now() + interval ''1 hour'')', b, 'letters/' || b || '/x.webp')), 'other folder letter photo accepted';
+  insert into public.letters(to_id, body, stationery, photo_path, deliver_at, opened_at)
+    values (b, 'Sealed letter secret text', 'lavender', 'letters/' || a || '/sealed.webp', now() + interval '1 hour', now())
+    returning id into l_id;
+  insert into public.letters(to_id, body, deliver_at) values (b, 'Second letter today', now() + interval '2 hours');
+  insert into public.letters(to_id, body, deliver_at) values (b, 'Third letter today', now() + interval '3 hours');
+  perform t.logout();
+  assert (select opened_at is null from public.letters where id = l_id), 'new letter must start unopened';
+  assert (select count(*) from public.events_feed where payload::text like '%Sealed letter secret text%') = 0, 'sealed letter body leaked to events_feed';
+  assert (select count(*) from public.star_ledger where user_id = a and reason = 'letter_sent') - stars_before = 2, 'letter_sent stars must cap at 2 per local day';
+
+  perform t.login('B');
+  assert t.n(format('select count(*) from public.letters where id = %L', l_id)) = 0, 'B read sealed letter early';
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'letters/' || a || '/sealed.webp')) = 0, 'B opened sealed letter photo early';
+  perform t.logout();
+
+  update public.letters set deliver_at = now() - interval '1 minute' where id = l_id;
+  perform t.login('B');
+  assert t.n(format('select count(*) from public.letters where id = %L', l_id)) = 1, 'B could not read delivered letter';
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'letters/' || a || '/sealed.webp')) = 1, 'B could not open delivered letter photo';
+  update public.letters set opened_at = now() where id = l_id;
+  assert t.fails(format('update public.letters set opened_at = null where id = %L', l_id)), 'opened letter was re-sealed';
+  perform t.logout();
+
+  -- 22d. Voice notes: duration 1..60, own folder, favorite toggle without editing caption/path, delete own, 3/day cap
+  select count(*) into stars_before from public.star_ledger where user_id = a and reason = 'voice_note';
+  perform t.login('A');
+  assert t.fails(format('insert into storage.objects(bucket_id, name, owner_id) values (''voice'', %L, %L)', b || '/hijack.webm', a)), 'A uploaded voice note to B folder';
+  insert into storage.objects(bucket_id, name, owner_id) values ('voice', a || '/clip1.webm', a);
+  assert t.fails(format('insert into public.voice_notes(to_id, storage_path, duration_s) values (%L, %L, 0)', b, a || '/clip1.webm')), '0s voice note accepted';
+  assert t.fails(format('insert into public.voice_notes(to_id, storage_path, duration_s) values (%L, %L, 61)', b, a || '/clip1.webm')), '61s voice note accepted';
+  assert t.fails(format('insert into public.voice_notes(to_id, storage_path, duration_s) values (%L, %L, 12)', b, b || '/clip1.webm')), 'other folder voice note accepted';
+  insert into public.voice_notes(to_id, storage_path, duration_s, caption) values (b, a || '/clip1.webm', 15, 'Good morning') returning id into v_id;
+  insert into public.voice_notes(to_id, storage_path, duration_s) values (b, a || '/clip2.webm', 10);
+  insert into public.voice_notes(to_id, storage_path, duration_s) values (b, a || '/clip3.webm', 20);
+  insert into public.voice_notes(to_id, storage_path, duration_s) values (b, a || '/clip4.webm', 25);
+  perform t.logout();
+  assert (select count(*) from public.events_feed where type = 'voice_note' and actor_id = a) >= 1, 'voice_note event missing';
+  assert (select count(*) from public.star_ledger where user_id = a and reason = 'voice_note') - stars_before = 3, 'voice_note stars must cap at 3 per local day';
+
+  perform t.login('B');
+  update public.voice_notes set favorited = true where id = v_id;
+  assert t.fails(format('update public.voice_notes set caption = ''hacked'' where id = %L', v_id)), 'B edited voice note caption';
+  assert t.fails(format('update public.voice_notes set storage_path = ''hacked'' where id = %L', v_id)), 'B edited voice note storage_path';
+  perform t.logout();
+  assert (select favorited and caption = 'Good morning' from public.voice_notes where id = v_id), 'voice note favorite toggle failed';
+
+  perform t.login('A');
+  delete from public.voice_notes where id = v_id;
+  delete from storage.objects where bucket_id = 'voice' and name = a || '/clip1.webm';
+  perform t.logout();
+  assert (select count(*) from public.voice_notes where id = v_id) = 0, 'A could not delete own voice note';
+
+  -- 22e. profiles.notification_prefs: own profile only, object JSONB only
+  perform t.login('A');
+  update public.profiles set notification_prefs = '{"enabled": true, "feelings": true}'::jsonb where id = a;
+  update public.profiles set notification_prefs = '{"enabled": false}'::jsonb where id = b;
+  assert t.fails(format('update public.profiles set notification_prefs = ''[]''::jsonb where id = %L', a)), 'non-object notification_prefs accepted';
+  perform t.logout();
+  assert (select (notification_prefs->>'enabled')::boolean from public.profiles where id = a) = true, 'own notification_prefs not saved';
+  assert (select coalesce(notification_prefs->>'enabled', '') from public.profiles where id = b) <> 'false', 'A modified B notification_prefs';
+
+  -- 22f. Internal Phase 5 trigger functions blocked for authenticated and anon
+  perform t.login('A');
+  assert t.fails('select public.promises_guard()'), 'authenticated called promises_guard';
+  assert t.fails('select public.promises_events_trg()'), 'authenticated called promises_events_trg';
+  assert t.fails('select public.letters_guard()'), 'authenticated called letters_guard';
+  assert t.fails('select public.letters_events_trg()'), 'authenticated called letters_events_trg';
+  assert t.fails('select public.voice_notes_guard()'), 'authenticated called voice_notes_guard';
+  assert t.fails('select public.voice_notes_events_trg()'), 'authenticated called voice_notes_events_trg';
+  perform t.logout();
+  perform set_config('role', 'anon', true);
+  assert t.fails('select public.promises_guard()'), 'anon called promises_guard';
+  assert t.fails('select public.letters_guard()'), 'anon called letters_guard';
+  assert t.fails('select public.voice_notes_guard()'), 'anon called voice_notes_guard';
+  perform t.logout();
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

@@ -1,0 +1,122 @@
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+
+;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const { insertMock, updateMock, state, refreshMock, showMock } = vi.hoisted(() => ({
+  insertMock: vi.fn(async () => ({ error: null })),
+  updateMock: vi.fn(),
+  state: {
+    letters: [
+      {
+        id: 'l1',
+        created_at: '2026-12-15T10:00:00Z',
+        from_id: 'other',
+        to_id: 'me',
+        body: 'Hidden until opened',
+        photo_path: null,
+        stationery: 'lavender',
+        deliver_at: '2026-12-16T09:00:00Z',
+        opened_at: null,
+      },
+      {
+        id: 'l2',
+        created_at: '2026-12-14T10:00:00Z',
+        from_id: 'other',
+        to_id: 'me',
+        body: 'Warm already opened note',
+        photo_path: null,
+        stationery: 'blush',
+        deliver_at: '2026-12-15T09:00:00Z',
+        opened_at: '2026-12-15T09:30:00Z',
+      },
+    ],
+    upcoming: [{ id: 'u1', from_id: 'other', deliver_at: '2026-12-20T09:00:00Z' }],
+  },
+  refreshMock: vi.fn(async () => undefined),
+  showMock: vi.fn(),
+}))
+
+vi.mock('../../app/AuthProvider', () => ({
+  useAuth: () => ({
+    profile: { id: 'me', display_name: 'Sunny', nickname: null, timezone: 'UTC', avatar: null, role: 'a', first_login_at: null, names_chosen: true },
+    other: { id: 'other', display_name: 'Moonie', nickname: 'Moonbeam', timezone: 'UTC', avatar: null, role: 'b', first_login_at: null, names_chosen: true },
+  }),
+}))
+
+vi.mock('../../app/CornerData', () => ({
+  useCornerData: () => ({ data: null, loading: false, failed: false, realtimeConnected: true, realtimeTick: 0, refresh: refreshMock }),
+}))
+
+vi.mock('../../app/Toast', () => ({
+  useToast: () => ({ show: showMock }),
+}))
+
+vi.mock('../../lib/notifications', () => ({
+  sendPushNotice: vi.fn(async () => undefined),
+}))
+
+vi.mock('../../lib/supabase', () => ({
+  supabase: {
+    rpc: () => Promise.resolve({ data: state.upcoming, error: null }),
+    from: () => ({
+      select: () => ({
+        order: () => ({
+          limit: () => Promise.resolve({ data: state.letters, error: null }),
+        }),
+      }),
+      insert: insertMock,
+      update: (patch: unknown) => {
+        updateMock(patch)
+        return { eq: () => Promise.resolve({ error: null }) }
+      },
+    }),
+    storage: {
+      from: () => ({
+        upload: vi.fn(async () => ({ error: null })),
+        remove: vi.fn(async () => ({ error: null })),
+      }),
+    },
+  },
+}))
+
+import { MailboxTab } from './MailboxTab'
+
+describe('MailboxTab', () => {
+  let container: HTMLDivElement
+  let root: ReturnType<typeof createRoot>
+
+  beforeEach(() => {
+    insertMock.mockClear()
+    updateMock.mockReset()
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  it('shows sealed upcoming letters without body, keeps unopened delivered letter sealed until clicked, and displays opened letters', async () => {
+    await act(async () => {
+      root.render(<MailboxTab />)
+    })
+
+    expect(container.textContent).toContain('Sealed letter from Moonbeam')
+    expect(container.textContent).toContain('A letter from Moonbeam has arrived!')
+    expect(container.textContent).not.toContain('Hidden until opened')
+    expect(container.textContent).toContain('Warm already opened note')
+
+    const openBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Open letter'),
+    ) as HTMLButtonElement
+    expect(openBtn).not.toBeUndefined()
+
+    await act(async () => {
+      openBtn.click()
+    })
+    expect(updateMock).toHaveBeenCalledTimes(1)
+  })
+})

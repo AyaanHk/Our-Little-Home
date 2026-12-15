@@ -5,6 +5,7 @@ const ProfileTab = lazy(() => import('./SettingsTabs').then((m) => ({ default: m
 const ThemeTab = lazy(() => import('./SettingsTabs').then((m) => ({ default: m.ThemeTab })))
 const AboutTab = lazy(() => import('./SettingsTabs').then((m) => ({ default: m.AboutTab })))
 const SecurityTab = lazy(() => import('./SecurityTab').then((m) => ({ default: m.SecurityTab })))
+const NotificationsTab = lazy(() => import('./NotificationsTab').then((m) => ({ default: m.NotificationsTab })))
 
 export const moduleDef: ModuleDef = {
   id: 'settings',
@@ -14,7 +15,7 @@ export const moduleDef: ModuleDef = {
   blurb: 'Names, looks and little preferences.',
   tabs: [
     { id: 'profile', label: 'Profile', component: ProfileTab },
-    { id: 'notifications', label: 'Notifications' },
+    { id: 'notifications', label: 'Notifications', component: NotificationsTab },
     { id: 'theme', label: 'Theme', component: ThemeTab },
     { id: 'security', label: 'Security', component: SecurityTab },
     { id: 'backup', label: 'Backup & Export' },

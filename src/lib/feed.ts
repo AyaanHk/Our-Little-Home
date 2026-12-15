@@ -19,9 +19,12 @@ export interface FeedItem {
  */
 const FEELINGS: Record<string, { emoji: string; label: string }> = {
   hug: { emoji: '🤗', label: 'a hug' },
+  'miss-you': { emoji: '💗', label: 'a "miss you"' },
+  'proud-of-you': { emoji: '🌟', label: 'a "proud of you"' },
   'thinking-of-you': { emoji: '💭', label: 'a "thinking of you"' },
   'good-luck': { emoji: '🍀', label: 'good luck' },
-  'proud-of-you': { emoji: '🌟', label: 'a "proud of you"' },
+  kiss: { emoji: '💋', label: 'a kiss' },
+  'call-me': { emoji: '📞', label: 'a "call me"' },
 }
 
 const DEDUPE_WINDOW_MS = 60_000
@@ -111,6 +114,43 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
         text,
         to: '/settings/security',
       })
+      continue
+    }
+
+    if (e.type === 'promise_given') {
+      const who = (e.actor_id && names[e.actor_id]) || 'Someone'
+      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
+      const text =
+        e.actor_id === meId
+          ? title
+            ? `You made a little promise: ${title}`
+            : 'You made a little promise'
+          : title
+            ? `${who} made you a little promise: ${title}`
+            : `${who} made you a little promise`
+      items.push({ key: `event-${e.id}`, emoji: '🎟️', text, to: PATHS.promises })
+      continue
+    }
+
+    if (e.type === 'promise_redeemed') {
+      const who = (e.actor_id && names[e.actor_id]) || 'Someone'
+      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
+      const text =
+        e.actor_id === meId
+          ? title
+            ? `You redeemed a promise: ${title}`
+            : 'You redeemed a promise'
+          : title
+            ? `${who} redeemed your promise: ${title}`
+            : `${who} redeemed your promise`
+      items.push({ key: `event-${e.id}`, emoji: '✨', text, to: PATHS.promises })
+      continue
+    }
+
+    if (e.type === 'voice_note') {
+      const who = (e.actor_id && names[e.actor_id]) || 'Someone'
+      const text = e.actor_id === meId ? 'You left a voice note' : `${who} left you a voice note`
+      items.push({ key: `event-${e.id}`, emoji: '🎙️', text, to: PATHS.voiceNotes })
     }
   }
 

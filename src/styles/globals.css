@@ -401,3 +401,85 @@
 .cal-dot-empty {
   background: color-mix(in srgb, var(--line) 45%, transparent);
 }
+
+/* ---------------------------------------------------------- Phase 5: Reach Out, Notifications & Realtime */
+@keyframes feeling-float {
+  0% { transform: translateY(105vh) translateX(0) scale(0.85); opacity: 0; }
+  12% { opacity: 0.95; }
+  85% { opacity: 0.9; }
+  100% { transform: translateY(-10vh) translateX(var(--drift, 12px)) scale(1.1); opacity: 0; }
+}
+.feeling-particle {
+  position: absolute;
+  bottom: -2rem;
+  animation: feeling-float 4.2s ease-out infinite;
+}
+.feeling-card {
+  animation: reveal-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.promise-coupon {
+  border: 2px dashed color-mix(in srgb, var(--line) 75%, transparent);
+}
+
+.stationery-cream {
+  background: color-mix(in srgb, var(--cream) 88%, var(--butter));
+  border: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+  color: var(--ink);
+}
+.stationery-blush {
+  background: color-mix(in srgb, var(--blush) 65%, var(--cream));
+  border: 1px solid color-mix(in srgb, var(--rose) 65%, transparent);
+  color: var(--ink);
+}
+.stationery-lavender {
+  background: color-mix(in srgb, var(--lavender) 70%, var(--cream));
+  border: 1px solid color-mix(in srgb, var(--periwinkle) 65%, transparent);
+  color: var(--ink);
+}
+.stationery-butter {
+  background: color-mix(in srgb, var(--butter) 65%, var(--cream));
+  border: 1px solid color-mix(in srgb, var(--peach) 65%, transparent);
+  color: var(--ink);
+}
+.stationery-sky {
+  background: color-mix(in srgb, var(--sky) 65%, var(--cream));
+  border: 1px solid color-mix(in srgb, var(--periwinkle) 55%, transparent);
+  color: var(--ink);
+}
+
+:root[data-theme='night'] .stationery-cream {
+  background: color-mix(in srgb, var(--card) 92%, var(--butter));
+}
+:root[data-theme='night'] .stationery-blush {
+  background: color-mix(in srgb, var(--blush) 38%, var(--card));
+}
+:root[data-theme='night'] .stationery-lavender {
+  background: color-mix(in srgb, var(--lavender) 48%, var(--card));
+}
+:root[data-theme='night'] .stationery-butter {
+  background: color-mix(in srgb, var(--butter) 24%, var(--card));
+}
+:root[data-theme='night'] .stationery-sky {
+  background: color-mix(in srgb, var(--sky) 30%, var(--card));
+}
+
+@keyframes envelope-unfold {
+  0% { opacity: 0; transform: translateY(12px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.envelope-open {
+  animation: envelope-unfold 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes voice-rec-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.35); opacity: 0.45; }
+}
+.voice-pulse {
+  animation: voice-rec-pulse 1.1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feeling-particle { display: none; }
+}
