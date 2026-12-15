@@ -6,6 +6,8 @@ import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
+import { sendPushNotice } from '../../lib/notifications'
+import { PATHS } from '../../lib/paths'
 import { supabase } from '../../lib/supabase'
 import { whenLabel } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
@@ -112,6 +114,12 @@ export function ComfortTab() {
     setSendingItemId(null)
     setPackageNote('')
     show({ message: `Care package on its way to ${preferredName(other)} 🎁` })
+    void sendPushNotice({
+      type: 'feelings',
+      title: `${preferredName(profile, 'Someone')} sent you a care package 🎁`,
+      body: itemText,
+      url: PATHS.comfort,
+    })
   }
 
   async function addItem(e: FormEvent) {

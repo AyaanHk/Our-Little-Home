@@ -7,6 +7,8 @@ import { MOODS, SHAPE_CHOICES, moodFor } from '../../lib/moods'
 import { orbShape, type OrbShape } from '../../lib/orb'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
+import { sendPushNotice } from '../../lib/notifications'
+import { PATHS } from '../../lib/paths'
 import { saveMood } from '../../lib/moodApi'
 
 export function OrbTab() {
@@ -52,6 +54,13 @@ export function OrbTab() {
     setDraftNote(undefined)
     setBusy(false)
     show({ message: 'Your orb is shining ☁️' })
+    const savedDef = moodFor(color)
+    void sendPushNotice({
+      type: 'mood',
+      title: `${preferredName(profile, 'Someone')} updated their mood orb ☁️`,
+      body: savedDef ? `Feeling ${savedDef.label.toLowerCase()} today.` : 'Open Mood & Weather to check in.',
+      url: PATHS.mood,
+    })
   }
 
   return (

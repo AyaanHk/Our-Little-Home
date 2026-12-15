@@ -1,6 +1,7 @@
 import type { CornerData } from './cornerData'
 import {
   DEFAULT_NOTIFICATION_PREFS,
+  DEFAULT_PUSH_PREFS,
   buildNotifications,
   isWithinQuietHours,
   parseNotificationPrefs,
@@ -37,14 +38,20 @@ describe('notification preferences and quiet hours', () => {
   it('parses defaults safely for null, arrays, and partial objects', () => {
     expect(parseNotificationPrefs(null)).toEqual(DEFAULT_NOTIFICATION_PREFS)
     expect(parseNotificationPrefs([])).toEqual(DEFAULT_NOTIFICATION_PREFS)
+    expect(DEFAULT_PUSH_PREFS.selfies).toBe(true)
+    expect(DEFAULT_PUSH_PREFS.notes).toBe(true)
+    expect(DEFAULT_PUSH_PREFS.mood).toBe(true)
+    expect(DEFAULT_PUSH_PREFS.pet).toBe(false)
     expect(
       parseNotificationPrefs({
         feelings: false,
+        push: { pet: true, mood: false },
         quietHours: { enabled: true, start: '23:00', end: 'bad-time' },
       }),
     ).toEqual({
       ...DEFAULT_NOTIFICATION_PREFS,
       feelings: false,
+      push: { ...DEFAULT_PUSH_PREFS, pet: true, mood: false },
       quietHours: { enabled: true, start: '23:00', end: '07:30' },
     })
   })
@@ -76,8 +83,10 @@ describe('notification preferences and quiet hours', () => {
 describe('buildNotifications', () => {
   const names = { me: 'Sunny', other: 'Moonie' }
 
-  it('returns empty array when corner is null', () => {
+  it('returns empty array when corner is null or notifications are disabled', () => {
     expect(buildNotifications(null, names, 'me', 'UTC', NOW)).toEqual([])
+    const corner = emptyCorner({ recentNotes: 2 })
+    expect(buildNotifications(corner, names, 'me', 'UTC', NOW, { ...DEFAULT_NOTIFICATION_PREFS, enabled: false })).toEqual([])
   })
 
   it('combines unseen feelings, pending selfies, delivered letters, promises, voice notes, and upcoming mail', () => {
@@ -107,6 +116,25 @@ describe('buildNotifications', () => {
     expect(list[4].title).toContain('0:24')
     expect(list[5].unread).toBe(false)
     expect(list[5].subtitle).toBe('Arrives tomorrow')
+  })
+
+  it('adds an evening streak-at-risk reminder when a streak is active and my selfie is not posted yet', () => {
+    const corner = emptyCorner({
+      streakSummary: {
+        current: 5,
+        best: 5,
+        graceUsedThisWeek: true,
+        graceDays: [],
+        totalBothDays: 5,
+        activeCutoff: '2026-12-16',
+        recentDays: [],
+      },
+    })
+    const morning = buildNotifications(corner, names, 'me', 'UTC', new Date('2026-12-16T10:00:00Z'))
+    expect(morning.some((i) => i.key.startsWith('notif-streak-risk'))).toBe(false)
+
+    const evening = buildNotifications(corner, names, 'me', 'UTC', new Date('2026-12-16T19:30:00Z'))
+    expect(evening.some((i) => i.key.startsWith('notif-streak-risk') && i.title.includes('5-day streak'))).toBe(true)
   })
 
   it('decodes url-safe base64 VAPID keys into Uint8Array', () => {

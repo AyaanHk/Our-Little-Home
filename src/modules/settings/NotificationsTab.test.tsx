@@ -17,12 +17,27 @@ const { updateMock, refreshMock, mockProfile } = vi.hoisted(() => ({
     names_chosen: true,
     notification_prefs: {
       enabled: true,
+      pushEnabled: true,
       feelings: true,
       selfies: true,
       letters: true,
       promises: true,
       voiceNotes: true,
+      notes: true,
       questions: true,
+      mood: true,
+      pet: true,
+      push: {
+        feelings: true,
+        selfies: true,
+        letters: true,
+        promises: true,
+        voiceNotes: true,
+        notes: true,
+        questions: true,
+        mood: true,
+        pet: false,
+      },
       quietHours: { enabled: false, start: '22:30', end: '07:30' },
     },
     push_subscriptions: [],
@@ -68,7 +83,7 @@ describe('NotificationsTab', () => {
     vi.unstubAllEnvs()
   })
 
-  it('saves per-type preference changes, shows timezone for quiet hours, and expands the Home Screen guide', async () => {
+  it('shows Enable push notifications and per-item Push switches when enabled, hides the menu when disabled, and expands the Home Screen guide', async () => {
     await act(async () => {
       root.render(<NotificationsTab />)
     })
@@ -76,19 +91,40 @@ describe('NotificationsTab', () => {
     expect(container.textContent).toContain('Asia/Karachi')
     expect(container.textContent).toContain('In-app notifications and live updates are already working!')
 
-    const checkboxes = Array.from(container.querySelectorAll('input[type="checkbox"]')) as HTMLInputElement[]
-    // Index 1 is Feelings & care packages
-    await act(async () => {
-      checkboxes[1].click()
-    })
+    // Push master switch is visible & ON by default
+    const pushMaster = container.querySelector('button[role="switch"][aria-label="Enable push notifications"]') as HTMLButtonElement
+    expect(pushMaster).not.toBeNull()
+    expect(pushMaster.getAttribute('aria-checked')).toBe('true')
 
+    // Selfies/notes/mood push are ON by default, Biscuit & our room push is OFF by default
+    const selfiesPush = container.querySelector('button[role="switch"][aria-label="Push notification for Show Up selfies & streaks"]') as HTMLButtonElement
+    const petPush = container.querySelector('button[role="switch"][aria-label="Push notification for Biscuit & our room"]') as HTMLButtonElement
+    expect(selfiesPush.getAttribute('aria-checked')).toBe('true')
+    expect(petPush.getAttribute('aria-checked')).toBe('false')
+
+    // Toggle Biscuit push ON
+    await act(async () => {
+      petPush.click()
+    })
     expect(updateMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        notification_prefs: expect.objectContaining({ feelings: false }),
+        notification_prefs: expect.objectContaining({
+          push: expect.objectContaining({ pet: true }),
+        }),
       }),
     )
     expect(refreshMock).toHaveBeenCalledTimes(1)
 
+    // Toggle master Enable notifications OFF -> hides Enable push notifications and the entire customization menu
+    const masterSwitch = container.querySelector('button[role="switch"][aria-label="Enable notifications"]') as HTMLButtonElement
+    await act(async () => {
+      masterSwitch.click()
+    })
+    expect(container.querySelector('button[role="switch"][aria-label="Enable push notifications"]')).toBeNull()
+    expect(container.textContent).not.toContain('Customize each category')
+    expect(container.textContent).toContain('Notifications are paused')
+
+    // Home Screen guide expands cleanly
     const guideBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Add to Home Screen guide'),
     ) as HTMLButtonElement

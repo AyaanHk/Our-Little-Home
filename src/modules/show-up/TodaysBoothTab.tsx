@@ -9,6 +9,8 @@ import { SignedImage } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { ImageError, prepareSelfie } from '../../lib/image'
 import { preferredName } from '../../lib/names'
+import { sendPushNotice } from '../../lib/notifications'
+import { PATHS } from '../../lib/paths'
 import { fetchImageFile, isAppleMobile, saveFileToPhone, selfieFilename } from '../../lib/saveToPhone'
 import { expiryInfo } from '../../lib/selfieExpiry'
 import { POSE_PROMPTS, REACTION_STICKERS, poseForDay, type SelfieStatus } from '../../lib/showUp'
@@ -161,6 +163,17 @@ export function TodaysBoothTab() {
 
       await refreshCorner()
       showToast({ message: 'Selfie posted 📸' })
+      const myName = preferredName(profile, 'Someone')
+      const streak = corner?.streakSummary?.current ?? 0
+      void sendPushNotice({
+        type: 'selfies',
+        title: `${myName} posted today's selfie 📸`,
+        body:
+          streak > 0 && !theirSelfie
+            ? `Post yours to keep your ${streak}-day streak glowing 🌱`
+            : 'Open Show Up to post yours and reveal!',
+        url: PATHS.selfie,
+      })
     } catch (err) {
       if (uploadedPath) {
         await supabase.storage.from('selfies').remove([uploadedPath]).catch(() => undefined)
@@ -224,15 +237,34 @@ export function TodaysBoothTab() {
       setReaction('')
       setComment('')
       await refreshCorner()
+      const myName = preferredName(profile, 'Someone')
       if (nextStatus === 'confirmed') {
         if (mySelfie?.status === 'confirmed') {
           setCelebrateKey((k) => k + 1)
           showToast({ message: `Both confirmed — ${petName} got fed! 🍓` })
+          void sendPushNotice({
+            type: 'selfies',
+            title: `Both selfies confirmed — ${petName} got fed! 🍓`,
+            body: `${myName} confirmed your selfie ✨`,
+            url: PATHS.selfie,
+          })
         } else {
           showToast({ message: 'Confirmed! ✨' })
+          void sendPushNotice({
+            type: 'selfies',
+            title: `${myName} confirmed your selfie ✨`,
+            body: 'Open Show Up to see their reaction.',
+            url: PATHS.selfie,
+          })
         }
       } else {
         showToast({ message: `Asked ${otherName} for a fresh selfie ↻` })
+        void sendPushNotice({
+          type: 'selfies',
+          title: `${myName} asked for a fresh selfie ↻`,
+          body: "Open Today's Booth to take another one.",
+          url: PATHS.selfie,
+        })
       }
     } catch {
       setReviewError(SAVE_PROBLEM)

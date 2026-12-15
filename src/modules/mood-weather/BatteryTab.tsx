@@ -8,6 +8,7 @@ import { BATTERY_DEFAULT, BATTERY_STEP, batteryInfo } from '../../lib/moods'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { saveMood } from '../../lib/moodApi'
 import { preferredName } from '../../lib/names'
+import { sendPushNotice } from '../../lib/notifications'
 
 export function BatteryTab() {
   const { profile, other } = useAuth()
@@ -51,6 +52,12 @@ export function BatteryTab() {
     setDraftNote(undefined)
     setBusy(false)
     show({ message: 'Your battery is updated 🔋' })
+    void sendPushNotice({
+      type: 'mood',
+      title: `${preferredName(profile, 'Someone')} updated their battery (${value}%) 🔋`,
+      body: info.level === 'low' ? 'Running a little low today — maybe send some extra warmth.' : info.label,
+      url: '/mood-weather/battery-meter',
+    })
   }
 
   return (

@@ -7,6 +7,8 @@ import { Pup } from '../../components/Pup'
 import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
+import { sendPushNotice } from '../../lib/notifications'
+import { PATHS } from '../../lib/paths'
 import { supabase } from '../../lib/supabase'
 import {
   ROOM_ITEMS,
@@ -85,13 +87,22 @@ export function PetCornerTab() {
         }
         await refreshCorner()
         showToast({ message: toastText })
+        if (profile && (action === 'feed_snack' || action === 'play')) {
+          const petLabel = next?.name ?? pet?.name ?? 'Biscuit'
+          void sendPushNotice({
+            type: 'pet',
+            title: `${preferredName(profile, 'Someone')} spent time with ${petLabel} 🐾`,
+            body: action === 'feed_snack' ? `${petLabel} got a yummy snack!` : `${petLabel} loved playing!`,
+            url: PATHS.feedPet,
+          })
+        }
       } catch {
         setActionError(SAVE_PROBLEM)
       } finally {
         setBusy(false)
       }
     },
-    [refreshCorner, showToast],
+    [pet?.name, profile, refreshCorner, showToast],
   )
 
   const finishMiniGame = useCallback(

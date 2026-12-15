@@ -6,6 +6,7 @@ import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
+import { sendPushNotice } from '../../lib/notifications'
 import { reviewWeek } from '../../lib/review'
 import { supabase } from '../../lib/supabase'
 import { todayIn, weekLabel } from '../../lib/time'
@@ -112,6 +113,12 @@ export function ReviewTab() {
     setLow('')
     setNextWeek('')
     show({ message: 'Review saved 🌙' })
+    void sendPushNotice({
+      type: 'notes',
+      title: `${preferredName(profile, 'Someone')} finished this week's review 🌙`,
+      body: 'Submit yours to reveal both reviews together.',
+      url: '/daily-notes/weekly-review',
+    })
     await loaded.reload()
   }
 

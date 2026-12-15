@@ -3,7 +3,10 @@ import { useAuth } from '../../app/AuthProvider'
 import { useToast } from '../../app/Toast'
 import { ImageError, compressImage } from '../../lib/image'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { preferredName } from '../../lib/names'
+import { sendPushNotice } from '../../lib/notifications'
 import { TAG_LABEL, type Note, type NoteKind, type WishTag } from '../../lib/notes'
+import { PATHS } from '../../lib/paths'
 import { supabase } from '../../lib/supabase'
 
 interface NoteComposerProps {
@@ -61,6 +64,14 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
         return
       }
       show({ message: 'Saved ☁️' })
+      if (editing.kind === 'wish' && editing.is_draft && !isDraft) {
+        void sendPushNotice({
+          type: 'notes',
+          title: `${preferredName(profile, 'Someone')} shared a little wish 🌱`,
+          body: 'Open Daily Notes to read it together.',
+          url: PATHS.addNote,
+        })
+      }
       onDone()
       return
     }
@@ -114,9 +125,25 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
     setTag('tiny')
     if (fileInputRef.current) fileInputRef.current.value = ''
 
-    if (!isWish) show({ message: 'Added something sweet 💗' })
-    else if (isDraft) show({ message: 'Saved as a draft only you can see 🌱' })
-    else show({ message: 'Little wish added 🌱' })
+    if (!isWish) {
+      show({ message: 'Added something sweet 💗' })
+      void sendPushNotice({
+        type: 'notes',
+        title: `${preferredName(profile, 'Someone')} added a sweet note 💗`,
+        body: 'Open Daily Notes to read it.',
+        url: PATHS.addNote,
+      })
+    } else if (isDraft) {
+      show({ message: 'Saved as a draft only you can see 🌱' })
+    } else {
+      show({ message: 'Little wish added 🌱' })
+      void sendPushNotice({
+        type: 'notes',
+        title: `${preferredName(profile, 'Someone')} shared a little wish 🌱`,
+        body: 'Open Daily Notes to read it together.',
+        url: PATHS.addNote,
+      })
+    }
     onDone()
   }
 

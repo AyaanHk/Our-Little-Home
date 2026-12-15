@@ -5,7 +5,28 @@
 // If VAPID keys are not configured yet, returns { ok: true, skipped: 'unconfigured' } gracefully.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
-const ALLOWED_TYPES = new Set(['feelings', 'selfies', 'letters', 'promises', 'voiceNotes', 'questions'])
+const ALLOWED_TYPES = new Set([
+  'feelings',
+  'selfies',
+  'letters',
+  'promises',
+  'voiceNotes',
+  'notes',
+  'questions',
+  'mood',
+  'pet',
+])
+const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {
+  feelings: true,
+  selfies: true,
+  letters: true,
+  promises: true,
+  voiceNotes: true,
+  notes: true,
+  questions: true,
+  mood: true,
+  pet: false,
+}
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/
 
 const cors = {
@@ -215,7 +236,14 @@ Deno.serve(async (req) => {
     other.notification_prefs && typeof other.notification_prefs === 'object' && !Array.isArray(other.notification_prefs)
       ? other.notification_prefs
       : {}
-  if (prefs.enabled === false || prefs[type] === false) {
+  const pushMap =
+    prefs.push && typeof prefs.push === 'object' && !Array.isArray(prefs.push)
+      ? (prefs.push as Record<string, unknown>)
+      : {}
+  const pushAllowedForType =
+    typeof pushMap[type] === 'boolean' ? pushMap[type] : (DEFAULT_PUSH_BY_TYPE[type] ?? false)
+
+  if (prefs.enabled === false || prefs.pushEnabled === false || prefs[type] === false || !pushAllowedForType) {
     return json({ ok: true, skipped: 'disabled' })
   }
   if (isQuietNow(prefs, other.timezone || 'UTC')) {

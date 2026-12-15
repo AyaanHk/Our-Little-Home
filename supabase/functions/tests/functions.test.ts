@@ -359,6 +359,46 @@ describe('send-push', () => {
     expect(await (await send(samplePayload)).json()).toEqual({ ok: true, skipped: 'unconfigured' })
   })
 
+  it('respects pushEnabled master toggle and per-item push defaults (notes/mood/selfies ON, pet OFF by default)', async () => {
+    h.state.profileRows = [
+      { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
+      { id: 'B', timezone: 'UTC', notification_prefs: { enabled: true, pushEnabled: false }, push_subscriptions: [] },
+    ]
+    expect(await (await send(samplePayload)).json()).toEqual({ ok: true, skipped: 'disabled' })
+
+    // Default prefs: pet is OFF by default, notes/mood/selfies are ON by default (reaches unconfigured)
+    h.state.profileRows = [
+      { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
+      { id: 'B', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
+    ]
+    expect(await (await send({ type: 'pet', title: 'Biscuit', body: 'Snack time' })).json()).toEqual({
+      ok: true,
+      skipped: 'disabled',
+    })
+    expect(await (await send({ type: 'notes', title: 'Sweet note', body: 'Added a note' })).json()).toEqual({
+      ok: true,
+      skipped: 'unconfigured',
+    })
+    expect(await (await send({ type: 'mood', title: 'Mood orb', body: 'Feeling sunny' })).json()).toEqual({
+      ok: true,
+      skipped: 'unconfigured',
+    })
+
+    // User opts into pet push and opts out of notes push
+    h.state.profileRows = [
+      { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
+      { id: 'B', timezone: 'UTC', notification_prefs: { push: { pet: true, notes: false } }, push_subscriptions: [] },
+    ]
+    expect(await (await send({ type: 'pet', title: 'Biscuit', body: 'Snack time' })).json()).toEqual({
+      ok: true,
+      skipped: 'unconfigured',
+    })
+    expect(await (await send({ type: 'notes', title: 'Sweet note', body: 'Added a note' })).json()).toEqual({
+      ok: true,
+      skipped: 'disabled',
+    })
+  })
+
   it('sends encrypted push notifications and prunes 410 expired subscriptions when VAPID keys are configured', async () => {
     const b64u = (buf: ArrayBuffer) =>
       Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')

@@ -14,13 +14,16 @@ import {
 } from '../../lib/notifications'
 import { supabase } from '../../lib/supabase'
 
-const TYPE_ITEMS: { key: NotificationType; label: string; hint: string }[] = [
-  { key: 'feelings', label: 'Feelings & care packages', hint: 'Hugs, kisses, call-me taps, and care packages.' },
-  { key: 'selfies', label: 'Show Up selfies', hint: 'Pending selfies to confirm and retake requests.' },
-  { key: 'letters', label: 'Mailbox letters', hint: 'When a sealed letter is posted or arrives.' },
-  { key: 'promises', label: 'Little promises', hint: 'New coupons and redeemed promises.' },
-  { key: 'voiceNotes', label: 'Voice notes', hint: 'New audio notes left on your shelf.' },
-  { key: 'questions', label: 'Daily question', hint: 'Gentle daily check-in reminders.' },
+const TYPE_ITEMS: { key: NotificationType; emoji: string; label: string; hint: string }[] = [
+  { key: 'feelings', emoji: '🤗', label: 'Feelings & care packages', hint: 'Hugs, kisses, call-me taps, and care packages.' },
+  { key: 'selfies', emoji: '📸', label: 'Show Up selfies & streaks', hint: 'Selfie posts, confirmations, retakes, and streak-at-risk reminders.' },
+  { key: 'notes', emoji: '🌸', label: 'Daily notes & wishes', hint: 'Sweet things, shared wishes, Gratitude Jar, and weekly reviews.' },
+  { key: 'mood', emoji: '🌤️', label: 'Mood & weather', hint: 'Mood orb, daily weather, and battery check-ins.' },
+  { key: 'questions', emoji: '💭', label: 'Daily question', hint: 'When the other person answers today’s question.' },
+  { key: 'letters', emoji: '💌', label: 'Mailbox letters', hint: 'When a sealed letter is posted or arrives.' },
+  { key: 'promises', emoji: '🎟️', label: 'Little promises', hint: 'New coupons and redeemed promises.' },
+  { key: 'voiceNotes', emoji: '🎙️', label: 'Voice notes', hint: 'New audio notes left on your shelf.' },
+  { key: 'pet', emoji: '🐾', label: 'Biscuit & our room', hint: 'Pet snacks, playtime, and new room unlocks.' },
 ]
 
 interface StoredPushSub {
@@ -32,6 +35,34 @@ function readStoredSubs(raw: unknown): StoredPushSub[] {
   if (!Array.isArray(raw)) return []
   return raw.filter(
     (s): s is StoredPushSub => Boolean(s) && typeof s === 'object' && typeof (s as { endpoint?: unknown }).endpoint === 'string',
+  )
+}
+
+function CuteSwitch({
+  checked,
+  disabled,
+  label,
+  onChange,
+}: {
+  checked: boolean
+  disabled?: boolean
+  label: string
+  onChange: (next: boolean) => void
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="cute-switch"
+    >
+      <span className="cute-switch-track" aria-hidden="true">
+        <span className="cute-switch-thumb" />
+      </span>
+    </button>
   )
 }
 
@@ -172,96 +203,162 @@ export function NotificationsTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="card flex flex-col gap-3">
+      <section className="card flex flex-col gap-4">
         <div>
           <h2 className="text-xl font-semibold">Notification preferences</h2>
           <p className="text-sm text-ink-soft">
-            Choose what nudges you receive. Your in-app bell and live updates always stay ready.
+            Choose what shows up in your bell and what pops up as a phone push notification.
           </p>
         </div>
 
-        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 font-semibold">
-          <input
-            type="checkbox"
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-card2 px-4 py-3">
+          <div>
+            <p className="font-heading text-base font-semibold text-ink">Enable notifications</p>
+            <p className="text-xs text-ink-soft">Master switch for in-app bell &amp; phone alerts</p>
+          </div>
+          <CuteSwitch
             checked={prefs.enabled}
             disabled={busy}
-            onChange={(e) => void savePrefs({ ...prefs, enabled: e.target.checked })}
-            className="h-5 w-5 accent-[var(--primary)]"
+            label="Enable notifications"
+            onChange={(next) => void savePrefs({ ...prefs, enabled: next })}
           />
-          Enable notifications
-        </label>
-
-        <div className="flex flex-col gap-2 border-t border-line pt-3">
-          {TYPE_ITEMS.map((item) => (
-            <label
-              key={item.key}
-              className="flex min-h-[44px] cursor-pointer items-start gap-3 py-1"
-            >
-              <input
-                type="checkbox"
-                checked={prefs[item.key]}
-                disabled={busy || !prefs.enabled}
-                onChange={(e) => void savePrefs({ ...prefs, [item.key]: e.target.checked })}
-                className="mt-1 h-5 w-5 shrink-0 accent-[var(--primary)]"
-              />
-              <span>
-                <span className="block text-sm font-semibold">{item.label}</span>
-                <span className="block text-xs text-ink-soft">{item.hint}</span>
-              </span>
-            </label>
-          ))}
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-line pt-3">
-          <label className="flex min-h-[44px] cursor-pointer items-center gap-3 font-semibold">
-            <input
-              type="checkbox"
-              checked={prefs.quietHours.enabled}
-              disabled={busy || !prefs.enabled}
-              onChange={(e) =>
-                void savePrefs({
-                  ...prefs,
-                  quietHours: { ...prefs.quietHours, enabled: e.target.checked },
-                })
-              }
-              className="h-5 w-5 accent-[var(--primary)]"
-            />
-            Quiet hours (pause push while sleeping)
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-sm font-semibold">
-              Start
-              <input
-                type="time"
-                className="field"
-                disabled={busy || !prefs.enabled || !prefs.quietHours.enabled}
-                value={prefs.quietHours.start}
-                onChange={(e) =>
-                  void savePrefs({
-                    ...prefs,
-                    quietHours: { ...prefs.quietHours, start: e.target.value },
-                  })
-                }
+        {!prefs.enabled ? (
+          <p className="rounded-2xl bg-bg px-4 py-4 text-sm text-ink-soft">
+            Notifications are paused 🌙 Turn on <strong>Enable notifications</strong> anytime to customize your alerts.
+          </p>
+        ) : (
+          <>
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-bg px-4 py-3">
+              <div>
+                <p className="font-heading text-base font-semibold text-ink">Enable push notifications</p>
+                <p className="text-xs text-ink-soft">Allow lock-screen banners on your subscribed devices</p>
+              </div>
+              <CuteSwitch
+                checked={prefs.pushEnabled}
+                disabled={busy}
+                label="Enable push notifications"
+                onChange={(next) => void savePrefs({ ...prefs, pushEnabled: next })}
               />
-            </label>
-            <label className="flex flex-col gap-1 text-sm font-semibold">
-              End
-              <input
-                type="time"
-                className="field"
-                disabled={busy || !prefs.enabled || !prefs.quietHours.enabled}
-                value={prefs.quietHours.end}
-                onChange={(e) =>
-                  void savePrefs({
-                    ...prefs,
-                    quietHours: { ...prefs.quietHours, end: e.target.value },
-                  })
-                }
-              />
-            </label>
-          </div>
-          <p className="text-xs text-ink-soft">Uses your saved time zone ({profile.timezone}).</p>
-        </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
+                Customize each category
+              </p>
+              <ul className="flex flex-col gap-2">
+                {TYPE_ITEMS.map((item) => {
+                  const categoryOn = prefs[item.key]
+                  const pushOn = prefs.push[item.key]
+                  return (
+                    <li
+                      key={item.key}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-bg px-4 py-3"
+                    >
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <span aria-hidden="true" className="mt-0.5 text-xl leading-none">
+                          {item.emoji}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-ink">{item.label}</p>
+                          <p className="text-xs text-ink-soft">{item.hint}</p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {prefs.pushEnabled && categoryOn && (
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={pushOn}
+                            aria-label={`Push notification for ${item.label}`}
+                            disabled={busy}
+                            onClick={() =>
+                              void savePrefs({
+                                ...prefs,
+                                push: { ...prefs.push, [item.key]: !pushOn },
+                              })
+                            }
+                            className="cute-push-pill"
+                          >
+                            <span className="cute-push-dot" aria-hidden="true" />
+                            <span>Push {pushOn ? 'on' : 'off'}</span>
+                          </button>
+                        )}
+                        <CuteSwitch
+                          checked={categoryOn}
+                          disabled={busy}
+                          label={item.label}
+                          onChange={(next) => void savePrefs({ ...prefs, [item.key]: next })}
+                        />
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+
+            {prefs.pushEnabled && (
+              <div className="flex flex-col gap-3 border-t border-line pt-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-heading text-base font-semibold text-ink">Quiet hours</p>
+                    <p className="text-xs text-ink-soft">
+                      Pause phone push while sleeping ({profile.timezone})
+                    </p>
+                  </div>
+                  <CuteSwitch
+                    checked={prefs.quietHours.enabled}
+                    disabled={busy}
+                    label="Quiet hours"
+                    onChange={(next) =>
+                      void savePrefs({
+                        ...prefs,
+                        quietHours: { ...prefs.quietHours, enabled: next },
+                      })
+                    }
+                  />
+                </div>
+
+                {prefs.quietHours.enabled && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="flex flex-col gap-1 text-sm font-semibold">
+                      Start
+                      <input
+                        type="time"
+                        className="field"
+                        disabled={busy}
+                        value={prefs.quietHours.start}
+                        onChange={(e) =>
+                          void savePrefs({
+                            ...prefs,
+                            quietHours: { ...prefs.quietHours, start: e.target.value },
+                          })
+                        }
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-sm font-semibold">
+                      End
+                      <input
+                        type="time"
+                        className="field"
+                        disabled={busy}
+                        value={prefs.quietHours.end}
+                        onChange={(e) =>
+                          void savePrefs({
+                            ...prefs,
+                            quietHours: { ...prefs.quietHours, end: e.target.value },
+                          })
+                        }
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        )}
 
         <p role="status" aria-live="polite" className="min-h-[1.25rem] text-sm text-ink-soft">
           {statusMsg}
@@ -270,7 +367,7 @@ export function NotificationsTab() {
 
       <section className="card flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xl font-semibold">Phone push notifications</h2>
+          <h2 className="text-xl font-semibold">This device</h2>
           {standalone && (
             <span className="rounded-full bg-done px-3 py-1 text-xs font-semibold text-ink">
               Installed as an app ✨

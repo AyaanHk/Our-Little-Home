@@ -5,6 +5,8 @@ import { useToast } from '../../app/Toast'
 import { LoadError } from '../../components/LoadError'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
+import { sendPushNotice } from '../../lib/notifications'
+import { PATHS } from '../../lib/paths'
 import { supabase } from '../../lib/supabase'
 import { formatShortDate, todayIn } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
@@ -149,6 +151,12 @@ export function QuestionTab() {
       return
     }
     setAnswerText('')
+    void sendPushNotice({
+      type: 'questions',
+      title: `${preferredName(profile, 'Someone')} answered today's question 💭`,
+      body: 'Answer yours to reveal both together!',
+      url: PATHS.question,
+    })
     await todayLoad.reload()
     await refresh()
   }

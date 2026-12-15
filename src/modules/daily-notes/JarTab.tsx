@@ -6,6 +6,7 @@ import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
+import { sendPushNotice } from '../../lib/notifications'
 import {
   JAR_PAGE_SIZE,
   jarItems,
@@ -68,7 +69,7 @@ export function isLongJarNote(body: string): boolean {
   return body.trim().length > 120 || body.split('\n').length > 3
 }
 
-function JarEntryForm({ kind, onAdded }: { kind: GratitudeKind; onAdded: () => Promise<void> }) {
+function JarEntryForm({ kind, senderName, onAdded }: { kind: GratitudeKind; senderName: string; onAdded: () => Promise<void> }) {
   const { show } = useToast()
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
@@ -87,6 +88,12 @@ function JarEntryForm({ kind, onAdded }: { kind: GratitudeKind; onAdded: () => P
     }
     setBody('')
     show({ message: copy.toast })
+    void sendPushNotice({
+      type: 'notes',
+      title: `${senderName} dropped a note into the Gratitude Jar ✨`,
+      body: 'Open Daily Notes to shake the jar.',
+      url: '/daily-notes/gratitude-jar',
+    })
     await onAdded()
   }
 
@@ -395,8 +402,8 @@ export function JarTab() {
         <EmptyState title="The jar is waiting">Drop a little thank-you or a sweet love note in the jar 💮</EmptyState>
       )}
 
-      <JarEntryForm kind="gratitude" onAdded={loaded.reload} />
-      <JarEntryForm kind="love" onAdded={loaded.reload} />
+      <JarEntryForm kind="gratitude" senderName={preferredName(profile, 'Someone')} onAdded={loaded.reload} />
+      <JarEntryForm kind="love" senderName={preferredName(profile, 'Someone')} onAdded={loaded.reload} />
 
       <Sheet
         open={detailOpen && Boolean(picked)}

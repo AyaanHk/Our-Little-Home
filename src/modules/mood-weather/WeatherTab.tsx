@@ -6,6 +6,7 @@ import { LoadError } from '../../components/LoadError'
 import { WEATHER, buildHistory, forecastFor, weatherFor, type MoodRow } from '../../lib/moods'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
+import { sendPushNotice } from '../../lib/notifications'
 import { saveMood } from '../../lib/moodApi'
 import { supabase } from '../../lib/supabase'
 import { useLoad } from '../../lib/useLoad'
@@ -68,6 +69,13 @@ export function WeatherTab() {
       return
     }
     await refresh()
+    const picked = weatherFor(id)
+    void sendPushNotice({
+      type: 'mood',
+      title: `${preferredName(profile, 'Someone')} updated today's weather ${picked?.emoji ?? '🌤️'}`,
+      body: picked ? `Today feels ${picked.label.toLowerCase()}.` : 'Open Our Weather to check the forecast.',
+      url: '/mood-weather/our-weather',
+    })
   }
 
   return (
