@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { supabase } from '../../lib/supabase'
 import { MIN_PASSWORD, passwordProblem } from '../../lib/password'
+import { preferredName } from '../../lib/names'
 
 function ChangeMyPassword() {
   const [current, setCurrent] = useState('')
@@ -64,7 +65,7 @@ function HelpOther() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ text: string; good: boolean } | null>(null)
   if (!other) return null
-  const name = other.display_name
+  const name = preferredName(other)
 
   function ask(e: FormEvent) {
     e.preventDefault()

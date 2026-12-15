@@ -12,7 +12,9 @@ function walk(dir: string): string[] {
 }
 
 describe('copy rules', () => {
-  const files = [...walk('src'), 'index.html'].filter((f) => /\.(tsx?|css|html)$/.test(f) && !f.endsWith('copy.test.ts'))
+  const files = [...walk('src'), ...walk('supabase/migrations'), 'index.html'].filter(
+    (f) => /\.(tsx?|css|html|sql)$/.test(f) && !f.endsWith('copy.test.ts'),
+  )
   it('has none of the banned words', () => {
     const offenders = files.filter((f) => BANNED.test(readFileSync(f, 'utf8')))
     expect(offenders).toEqual([])

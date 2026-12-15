@@ -5,6 +5,7 @@ import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { forecastFor, weatherFor, type WeatherId } from '../../lib/moods'
+import { preferredName } from '../../lib/names'
 import { seasonFor } from '../../lib/season'
 import { supabase } from '../../lib/supabase'
 import {
@@ -370,7 +371,7 @@ export function SeasonWeatherTab() {
 
         {mySavedPref.enabled && !bothOptedIn && other && (
           <div role="status" className="rounded-2xl bg-bg px-4 py-3 text-sm text-ink-soft">
-            You&apos;ve opted in — live local weather turns on once {other.display_name} opts in too ☁️
+            You&apos;ve opted in — live local weather turns on once {preferredName(other)} opts in too ☁️
           </div>
         )}
 
@@ -379,7 +380,7 @@ export function SeasonWeatherTab() {
             {myLive.status === 'loading' && <p className="text-ink-soft">Checking your live local weather…</p>}
             {myLive.status === 'ready' && myLiveWeatherDef && (
               <p className="font-semibold text-ink">
-                {myLiveWeatherDef.emoji} {mySavedPref.city ? `${mySavedPref.city}: ` : `${profile.display_name}: `}
+                {myLiveWeatherDef.emoji} {mySavedPref.city ? `${mySavedPref.city}: ` : `${preferredName(profile)}: `}
                 {myLiveWeatherDef.label}
                 {myLive.tempC !== undefined ? ` · ${myLive.tempC}°C` : ''}
               </p>
@@ -395,7 +396,7 @@ export function SeasonWeatherTab() {
             {other && otherLive.status === 'ready' && otherLiveWeatherDef && (
               <p className="text-xs font-semibold text-ink-soft">
                 {otherLiveWeatherDef.emoji}{' '}
-                {otherSavedPref.city ? `${otherSavedPref.city} (${other.display_name}): ` : `${other.display_name}: `}
+                {otherSavedPref.city ? `${otherSavedPref.city} (${preferredName(other)}): ` : `${preferredName(other)}: `}
                 {otherLiveWeatherDef.label}
                 {otherLive.tempC !== undefined ? ` · ${otherLive.tempC}°C` : ''}
               </p>

@@ -87,4 +87,37 @@ describe('Sheet focus trap', () => {
     expect(container.querySelector('[role="dialog"]')).toBeNull()
     expect(document.activeElement).toBe(trigger)
   })
+
+  it('focuses the first form field instead of the Close button and keeps focus across inline onClose re-renders', async () => {
+    function FormHarness() {
+      const [val, setVal] = useState('')
+      return (
+        <Sheet open onClose={() => undefined} title="Name prompt">
+          <input
+            type="text"
+            aria-label="Your name"
+            value={val}
+            onChange={(e) => setVal(e.target.value)}
+          />
+          <button type="submit">Save</button>
+        </Sheet>
+      )
+    }
+
+    await act(async () => {
+      root.render(<FormHarness />)
+    })
+
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="Your name"]')!
+    expect(document.activeElement).toBe(input)
+
+    // Typing causes parent re-render with a fresh inline onClose; focus must remain on the input
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+      setter?.call(input, 'Sunny')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(input.value).toBe('Sunny')
+    expect(document.activeElement).toBe(input)
+  })
 })

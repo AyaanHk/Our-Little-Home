@@ -8,6 +8,7 @@ import { Pup } from '../../components/Pup'
 import { SignedImage } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { ImageError, prepareSelfie } from '../../lib/image'
+import { preferredName } from '../../lib/names'
 import { fetchImageFile, isAppleMobile, saveFileToPhone, selfieFilename } from '../../lib/saveToPhone'
 import { expiryInfo } from '../../lib/selfieExpiry'
 import { POSE_PROMPTS, REACTION_STICKERS, poseForDay, type SelfieStatus } from '../../lib/showUp'
@@ -48,7 +49,8 @@ export function TodaysBoothTab() {
   const { show: showToast } = useToast()
 
   const day = corner?.day ?? (profile ? todayIn(profile.timezone) : todayIn('UTC'))
-  const otherName = other?.display_name ?? 'your favourite person'
+  const myName = preferredName(profile)
+  const otherName = preferredName(other, 'your favourite person')
   const petName = corner?.pet?.name ?? 'Biscuit'
   const promptText = poseForDay(day) || POSE_PROMPTS[0]
 
@@ -369,7 +371,7 @@ export function TodaysBoothTab() {
                       fit="contain"
                       expandable
                       expiresAt={mySelfie.image_expires_at}
-                      downloadName={selfieFilename(day, profile.display_name, mimeFromPath(mySelfie.storage_path))}
+                      downloadName={selfieFilename(day, myName, mimeFromPath(mySelfie.storage_path))}
                     />
                   ) : (
                     <div className="flex flex-col items-center rounded-2xl bg-bg p-6 text-center">

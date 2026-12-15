@@ -17,6 +17,7 @@ const h = vi.hoisted(() => {
     updatedPasswordFor: [] as Array<[string, string]>,
     signedOutCalls: [] as Array<[string, string]>,
     insertedEvents: [] as Array<Record<string, unknown>>,
+    recentResetCount: 0,
     rpcCalls: [] as string[],
     expiredRows: [] as Array<{ id: string; storage_path: string; status: string }>,
     activeSelfiePaths: [] as string[],
@@ -33,6 +34,8 @@ const h = vi.hoisted(() => {
     const b: Record<string, unknown> = {}
     const chain = () => b
     b.select = chain
+    b.eq = chain
+    b.gte = chain
     b.not = chain
     b.lte = chain
     b.limit = chain
@@ -57,6 +60,11 @@ const h = vi.hoisted(() => {
       state.dbTouched++
       if (table === 'profiles') {
         resolve({ data: state.profileIds.map((id) => ({ id })), error: null })
+      } else if (table === 'events_feed') {
+        resolve({
+          data: Array.from({ length: state.recentResetCount }, (_, i) => ({ id: `r-${i}` })),
+          error: null,
+        })
       } else if (table === 'selfies' && isRangeQuery) {
         resolve({ data: state.activeSelfiePaths.map((storage_path) => ({ storage_path })), error: null })
       } else if (table === 'notes' && isRangeQuery) {
@@ -152,6 +160,7 @@ beforeEach(async () => {
     updatedPasswordFor: [],
     signedOutCalls: [],
     insertedEvents: [],
+    recentResetCount: 0,
     rpcCalls: [],
     expiredRows: [],
     activeSelfiePaths: [],
@@ -208,6 +217,12 @@ describe('reset-other-password', () => {
     expect((await ask('short')).status).toBe(400)
     expect((await ask('x'.repeat(73))).status).toBe(400)
     expect((await ask(undefined)).status).toBe(400)
+    expect(h.state.updatedPasswordFor).toEqual([])
+  })
+  it('rate-limits password resets to 3 per 15 minutes', async () => {
+    h.state.recentResetCount = 3
+    const res = await ask('temporary-pass')
+    expect(res.status).toBe(429)
     expect(h.state.updatedPasswordFor).toEqual([])
   })
 })

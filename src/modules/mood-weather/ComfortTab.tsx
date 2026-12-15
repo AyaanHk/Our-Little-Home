@@ -5,6 +5,7 @@ import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { preferredName } from '../../lib/names'
 import { supabase } from '../../lib/supabase'
 import { whenLabel } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
@@ -110,7 +111,7 @@ export function ComfortTab() {
     }
     setSendingItemId(null)
     setPackageNote('')
-    show({ message: `Care package on its way to ${other.display_name} 🎁` })
+    show({ message: `Care package on its way to ${preferredName(other)} 🎁` })
   }
 
   async function addItem(e: FormEvent) {
@@ -188,10 +189,10 @@ export function ComfortTab() {
 
       {/* 2. Things that help the other person */}
       {other && (
-        <section aria-label={`Things that help ${other.display_name}`} className="card flex flex-col gap-3">
-          <h2 className="text-xl font-semibold">Things that help {other.display_name}</h2>
+        <section aria-label={`Things that help ${preferredName(other)}`} className="card flex flex-col gap-3">
+          <h2 className="text-xl font-semibold">Things that help {preferredName(other)}</h2>
           {otherItems.length === 0 ? (
-            <p className="text-ink-soft">{other.display_name} hasn&apos;t added anything to their menu yet.</p>
+            <p className="text-ink-soft">{preferredName(other)} hasn&apos;t added anything to their menu yet.</p>
           ) : (
             <ul className="flex flex-col gap-3">
               {otherItems.map((it) => {

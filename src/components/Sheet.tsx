@@ -17,12 +17,22 @@ interface SheetProps {
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+const FORM_FIELD_SELECTOR =
+  'input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled])'
 
 function getFocusableElements(root: HTMLElement | null): HTMLElement[] {
   if (!root) return []
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
     (el) => !el.hasAttribute('disabled') && !el.closest('[aria-hidden="true"]'),
   )
+}
+
+function getInitialFocusTarget(root: HTMLElement | null): HTMLElement | null {
+  if (!root) return null
+  const field = Array.from(root.querySelectorAll<HTMLElement>(FORM_FIELD_SELECTOR)).find(
+    (el) => !el.hasAttribute('disabled') && !el.closest('[aria-hidden="true"]'),
+  )
+  return field ?? getFocusableElements(root)[0] ?? root
 }
 
 /** Accessible dialog with keyboard focus trapping (Tab / Shift+Tab), Escape close, and focus restoration. */
@@ -42,7 +52,7 @@ export function Sheet({
     if (!open) return
     const previous = document.activeElement as HTMLElement | null
     const unlockScroll = lockBodyScroll()
-    const initial = getFocusableElements(ref.current)[0] ?? ref.current
+    const initial = getInitialFocusTarget(ref.current)
     initial?.focus()
 
     const onKey = (e: KeyboardEvent) => {

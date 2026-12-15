@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../app/AuthProvider'
 import { useCornerData } from '../app/CornerData'
+import { preferredName } from '../lib/names'
 import { buildChips, type Chip } from '../lib/today'
 import { Avatar } from './Avatar'
 
@@ -15,6 +16,8 @@ export function TodayRibbon({ layout = 'ribbon' }: { layout?: 'ribbon' | 'cards'
   const { profile, other } = useAuth()
   const { data } = useCornerData()
   if (!profile) return null
+  const myName = preferredName(profile)
+  const otherName = preferredName(other, 'the other person')
   const chips = buildChips(data, profile.id, other?.id ?? null, profile.timezone)
   const cards = layout === 'cards'
 
@@ -28,7 +31,7 @@ export function TodayRibbon({ layout = 'ribbon' }: { layout?: 'ribbon' | 'cards'
             <li key={chip.id} className={cards ? '' : 'max-w-full'}>
               <Link
                 to={chip.to}
-                aria-label={describe(chip, profile.display_name, other?.display_name ?? 'the other person')}
+                aria-label={describe(chip, myName, otherName)}
                 className={`flex min-h-[44px] items-center gap-2 rounded-full px-4 py-2 font-heading text-sm font-medium shadow-soft transition-transform active:scale-95 ${both ? 'bg-done' : 'bg-card'} ${cards ? 'min-h-[64px] justify-between rounded-card px-5 text-base' : ''}`}
               >
                 <span className="flex items-center gap-2">
@@ -37,8 +40,8 @@ export function TodayRibbon({ layout = 'ribbon' }: { layout?: 'ribbon' | 'cards'
                 </span>
                 {chip.people ? (
                   <span className="flex gap-1.5">
-                    <Avatar name={profile.display_name} role={profile.role} done={chip.people.me} size={cards ? 32 : 26} />
-                    {other && <Avatar name={other.display_name} role={other.role} done={chip.people.other === true} unknown={chip.people.other === null} size={cards ? 32 : 26} />}
+                    <Avatar name={myName} role={profile.role} done={chip.people.me} size={cards ? 32 : 26} />
+                    {other && <Avatar name={otherName} role={other.role} done={chip.people.other === true} unknown={chip.people.other === null} size={cards ? 32 : 26} />}
                   </span>
                 ) : (
                   <span aria-hidden="true" className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ${chip.done ? 'bg-primary text-on-primary' : 'border-2 border-dashed border-line'}`}>

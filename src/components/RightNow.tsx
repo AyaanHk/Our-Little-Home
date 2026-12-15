@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../app/AuthProvider'
 import { useCornerData } from '../app/CornerData'
 import { buildFeed } from '../lib/feed'
+import { preferredName } from '../lib/names'
 
 // Phase 5 (Reach Out) prep: when `'miss-you'`, `'kiss'`, and `'call-me'` feelings launch in Reach Out,
 // feed items with `item.to` will automatically render as tappable links here.
@@ -9,8 +10,8 @@ export function RightNow() {
   const { profile, other } = useAuth()
   const { data } = useCornerData()
   if (!profile) return null
-  const names: Record<string, string> = { [profile.id]: profile.display_name }
-  if (other) names[other.id] = other.nickname || other.display_name
+  const names: Record<string, string> = { [profile.id]: preferredName(profile) }
+  if (other) names[other.id] = preferredName(other)
   const items = buildFeed(data, names, profile.id, profile.timezone)
 
   return (

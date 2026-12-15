@@ -31,7 +31,7 @@ export function Login() {
           Password
           <input className="field" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
-        <p role="alert" aria-live="polite" className="min-h-[1.25rem] text-sm text-primary">
+        <p role="alert" className="min-h-[1.25rem] text-sm text-primary">
           {error}
         </p>
         <button className="btn-primary" type="submit" disabled={busy}>

@@ -5,6 +5,7 @@ import { useToast } from '../../app/Toast'
 import { Avatar } from '../../components/Avatar'
 import { SignedImage, type ImageDimensions } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { preferredName } from '../../lib/names'
 import {
   NOTE_DELETE_WINDOW_MS,
   NOTE_EDIT_WINDOW_MS,
@@ -97,7 +98,8 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
   const canEdit = mine && canEditNote(note, now)
   const canDelete = mine && canDeleteNote(note, now)
   const canShareDraft = mine && note.kind === 'wish' && note.is_draft
-  const authorName = mine ? 'You' : (other?.display_name ?? 'Someone')
+  const myName = preferredName(profile)
+  const authorName = mine ? 'You' : preferredName(other, 'Someone')
   const authorRole: 'a' | 'b' = mine ? profile.role : (other?.role ?? (profile.role === 'a' ? 'b' : 'a'))
 
   if (editing) {
@@ -117,7 +119,7 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
   const pendingResolve = Boolean(note.kind === 'wish' && !note.is_draft && !isResolved && note.resolve_requested_by)
   const iRequestedResolve = Boolean(pendingResolve && note.resolve_requested_by === profile.id)
   const awaitingMyApproval = Boolean(pendingResolve && mine)
-  const otherLabel = other?.display_name ?? 'The other person'
+  const otherLabel = preferredName(other, 'The other person')
 
   async function setStatus(status: WishStatus) {
     if (busy || note.status === status || isResolved) return
@@ -223,7 +225,7 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
   return (
     <article className="card flex min-w-0 flex-col gap-3">
       <header className="flex flex-wrap items-center gap-2">
-        <Avatar name={mine ? profile.display_name : authorName} role={authorRole} size={32} />
+        <Avatar name={mine ? myName : authorName} role={authorRole} size={32} />
         <div className="flex flex-col">
           <span className="font-heading text-sm font-semibold text-ink">{authorName}</span>
           <time dateTime={note.created_at} className="text-xs text-ink-soft">
@@ -263,7 +265,7 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
           alt={`Photo added by ${authorName}`}
           fit={imageFit}
           expandable
-          downloadName={noteDownloadName(note, mine ? profile.display_name : authorName)}
+          downloadName={noteDownloadName(note, mine ? myName : authorName)}
           onImageLoad={onImageLoad}
         />
       )}

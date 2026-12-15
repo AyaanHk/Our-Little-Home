@@ -6,6 +6,7 @@ import { LoadError } from '../../components/LoadError'
 import { Pup } from '../../components/Pup'
 import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { preferredName } from '../../lib/names'
 import { supabase } from '../../lib/supabase'
 import {
   ROOM_ITEMS,
@@ -185,8 +186,8 @@ export function PetCornerTab() {
     ? petMoodBubbleText(
         pet.name,
         corner?.moods ?? [],
-        { id: profile.id, name: profile.display_name },
-        other ? { id: other.id, name: other.display_name } : null,
+        { id: profile.id, name: preferredName(profile) },
+        other ? { id: other.id, name: preferredName(other) } : null,
       )
     : null
 

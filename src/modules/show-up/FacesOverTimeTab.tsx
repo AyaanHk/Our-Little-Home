@@ -6,6 +6,7 @@ import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
 import { selfieFilename } from '../../lib/saveToPhone'
+import { preferredName } from '../../lib/names'
 import { expiryInfo } from '../../lib/selfieExpiry'
 import { buildMonthGrid, sameDayLastMonth, type SelfieRow } from '../../lib/showUp'
 import { supabase } from '../../lib/supabase'
@@ -122,7 +123,8 @@ export function FacesOverTimeTab() {
   if (failed && !payload) return <LoadError onRetry={() => void reload()} />
 
   const atCurrentMonth = viewYear > todayYear || (viewYear === todayYear && viewMonth0 >= todayMonth - 1)
-  const otherName = other?.display_name ?? 'The other person'
+  const myName = preferredName(profile)
+  const otherName = preferredName(other, 'The other person')
 
   function stepMonth(delta: number) {
     const d = new Date(Date.UTC(viewYear, viewMonth0 + delta, 1))
@@ -130,7 +132,7 @@ export function FacesOverTimeTab() {
     setViewMonth0(d.getUTCMonth())
   }
 
-  const nameFor = (authorId: string) => (authorId === profile.id ? profile.display_name : otherName)
+  const nameFor = (authorId: string) => (authorId === profile.id ? myName : otherName)
 
   const selectedHasLivePhoto = selectedRows.some(
     (r) => Boolean(r.storage_path) && !expiryInfo(r.image_expires_at).expired,
@@ -275,7 +277,7 @@ export function FacesOverTimeTab() {
           <div className="flex flex-wrap items-center gap-3 text-xs text-ink-soft">
             <span className="inline-flex items-center gap-1.5">
               <span aria-hidden="true" className="cal-dot cal-dot-me" />
-              {profile.display_name}
+              {myName}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span aria-hidden="true" className="cal-dot cal-dot-them" />

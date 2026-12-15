@@ -6,6 +6,8 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 
 const MIN_PASSWORD = 8
 const MAX_PASSWORD = 72 // the most characters the sign-in system keeps
+const RATE_WINDOW_MS = 15 * 60 * 1000
+const MAX_RESETS_PER_WINDOW = 3
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -40,6 +42,18 @@ Deno.serve(async (req) => {
   const callerId = userData.user.id
   const otherId = ids.includes(callerId) ? ids.find((id: string) => id !== callerId) : undefined
   if (!otherId) return json({ error: 'Only the two people in this corner can do this.' }, 403)
+
+  // Rate-limit password resets using recent events_feed entries (3 per 15 minutes).
+  const sinceIso = new Date(Date.now() - RATE_WINDOW_MS).toISOString()
+  const { data: recentResets, error: rateError } = await admin
+    .from('events_feed')
+    .select('id')
+    .eq('type', 'password_reset')
+    .gte('created_at', sinceIso)
+  if (rateError) return json({ error: 'Something went wrong. Please try again.' }, 500)
+  if ((recentResets ?? []).length >= MAX_RESETS_PER_WINDOW) {
+    return json({ error: 'Please wait a few minutes before resetting again.' }, 429)
+  }
 
   const { data: updatedData, error: updateError } = await admin.auth.admin.updateUserById(otherId, { password })
   if (updateError) return json({ error: "That password wasn't accepted. Try a different one." }, 400)

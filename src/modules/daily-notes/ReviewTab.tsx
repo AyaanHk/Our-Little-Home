@@ -5,6 +5,7 @@ import { useToast } from '../../app/Toast'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { preferredName } from '../../lib/names'
 import { reviewWeek } from '../../lib/review'
 import { supabase } from '../../lib/supabase'
 import { todayIn, weekLabel } from '../../lib/time'
@@ -79,7 +80,7 @@ export function ReviewTab() {
 
   const today = corner?.day ?? todayIn(profile.timezone)
   const win = reviewWeek(today)
-  const otherName = other?.display_name ?? 'the other person'
+  const otherName = preferredName(other, 'the other person')
   const rows = loaded.data ?? []
 
   const myCurrent = rows.find((r) => r.week_start === win.weekStart && r.author_id === profile.id) ?? null

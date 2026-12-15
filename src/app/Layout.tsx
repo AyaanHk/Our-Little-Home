@@ -11,6 +11,7 @@ import { Fab } from '../components/Fab'
 import { CornerDataProvider } from './CornerData'
 import { ToastProvider } from './Toast'
 import { daysOfUs, greetingFor } from '../lib/time'
+import { preferredName } from '../lib/names'
 
 const NAV = [
   { to: '/', label: 'Home', emoji: '☁️', end: true },
@@ -47,7 +48,7 @@ function Shell() {
           <Link to="/" className="inline-flex min-h-[44px] items-center py-1 font-heading text-xl font-semibold">
             {settings?.site_name ?? 'Our Little Corner'}
           </Link>
-          {profile && <span className="hidden text-sm text-ink-soft lg:inline">{greetingFor(profile.timezone)}, {profile.nickname || profile.display_name} ☁️</span>}
+          {profile && <span className="hidden text-sm text-ink-soft lg:inline">{greetingFor(profile.timezone)}, {preferredName(profile, '')} ☁️</span>}
           <div className="ml-auto flex items-center gap-3">
             <OrbPair />
             {days !== null && days > 0 && <span className="hidden rounded-full bg-card2 px-3 py-2 text-sm font-semibold sm:inline">day {days} of us</span>}

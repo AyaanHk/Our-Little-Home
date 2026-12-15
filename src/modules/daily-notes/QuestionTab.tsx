@@ -4,6 +4,7 @@ import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { LoadError } from '../../components/LoadError'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { preferredName } from '../../lib/names'
 import { supabase } from '../../lib/supabase'
 import { formatShortDate, todayIn } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
@@ -63,7 +64,7 @@ export function QuestionTab() {
   const [archiveLimit, setArchiveLimit] = useState(5)
 
   const day = corner?.day ?? (profile ? todayIn(profile.timezone) : '')
-  const otherName = other?.display_name ?? 'the other person'
+  const otherName = preferredName(other, 'the other person')
   const cachedQuestionRef = useRef<{ day: string; question: TodaysQuestion } | null>(null)
 
   const todayLoad = useLoad<TodayData>(

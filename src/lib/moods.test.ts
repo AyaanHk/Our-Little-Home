@@ -26,7 +26,7 @@ import {
   type Note,
 } from './notes'
 import { reviewWeek, weekStartFor } from './review'
-import { weekLabel } from './time'
+import { todayIn, weekLabel } from './time'
 
 const ME = 'user-me'
 const OTHER = 'user-other'
@@ -249,6 +249,21 @@ describe('weekly review window', () => {
     expect(reviewWeek('2026-12-14')).toEqual({ weekStart: '2026-12-07', sunday: '2026-12-13', isSunday: false })
     expect(reviewWeek('2026-12-19')).toEqual({ weekStart: '2026-12-07', sunday: '2026-12-13', isSunday: false })
     expect(reviewWeek('2026-12-20')).toEqual({ weekStart: '2026-12-14', sunday: '2026-12-20', isSunday: true })
+  })
+
+  it('opens on Sunday at local midnight across timezones (e.g. Saturday night UTC vs Sunday morning Asia/Karachi)', () => {
+    // 2026-12-12T20:30:00Z is Saturday 20:30 in UTC, but already Sunday 2026-12-13 01:30 in Asia/Karachi (+5).
+    const instant = new Date('2026-12-12T20:30:00Z')
+    expect(reviewWeek(todayIn('UTC', instant))).toEqual({
+      weekStart: '2026-11-30',
+      sunday: '2026-12-06',
+      isSunday: false,
+    })
+    expect(reviewWeek(todayIn('Asia/Karachi', instant))).toEqual({
+      weekStart: '2026-12-07',
+      sunday: '2026-12-13',
+      isSunday: true,
+    })
   })
 
   it('formats weekLabel in friendly en-GB form', () => {

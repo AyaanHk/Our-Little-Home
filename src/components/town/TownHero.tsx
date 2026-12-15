@@ -27,8 +27,8 @@ export function usePup() {
         happiness: data.pet.happiness,
         sleepiness: data.pet.sleepiness,
         last_fed_at: data.pet.last_fed_at,
-        last_pet_at: null,
-        last_played_at: null,
+        last_pet_at: data.pet.last_pet_at ?? null,
+        last_played_at: data.pet.last_played_at ?? null,
       }).mood === 'sleepy'
     : false
   return {

@@ -20,6 +20,7 @@ import {
   type SortDir,
   type SortKey,
 } from '../../lib/notes'
+import { preferredName } from '../../lib/names'
 import { supabase } from '../../lib/supabase'
 import { whenLabel } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
@@ -103,7 +104,7 @@ export function NotesTab() {
 
   const names: Record<string, string> = {
     [profile.id]: 'You',
-    ...(other ? { [other.id]: other.display_name } : {}),
+    ...(other ? { [other.id]: preferredName(other) } : {}),
   }
 
   const hasMore = hasMoreOlder ?? loaded.data?.hasMore ?? false
@@ -249,7 +250,7 @@ export function NotesTab() {
             >
               <option value="all">Both of us</option>
               <option value="me">You</option>
-              {other && <option value="them">{other.display_name}</option>}
+              {other && <option value="them">{preferredName(other)}</option>}
             </select>
           </label>
 

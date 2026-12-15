@@ -7,6 +7,7 @@ import { BatteryMeter } from '../../components/BatteryMeter'
 import { BATTERY_DEFAULT, BATTERY_STEP, batteryInfo } from '../../lib/moods'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { saveMood } from '../../lib/moodApi'
+import { preferredName } from '../../lib/names'
 
 export function BatteryTab() {
   const { profile, other } = useAuth()
@@ -21,6 +22,7 @@ export function BatteryTab() {
 
   const mySaved = data?.moods.find((m) => m.author_id === profile.id)
   const otherSaved = other ? data?.moods.find((m) => m.author_id === other.id) : undefined
+  const otherName = preferredName(other, 'the other person')
 
   const value = draftVal ?? mySaved?.battery ?? BATTERY_DEFAULT
   const note = draftNote ?? mySaved?.battery_note ?? ''
@@ -62,8 +64,8 @@ export function BatteryTab() {
 
         {other && (
           <div className="flex flex-col items-center gap-2 text-center">
-            <p className="font-heading text-lg font-semibold">{other.display_name}</p>
-            <BatteryMeter value={otherSaved?.battery ?? null} label={`${other.display_name}'s battery`} />
+            <p className="font-heading text-lg font-semibold">{otherName}</p>
+            <BatteryMeter value={otherSaved?.battery ?? null} label={`${otherName}'s battery`} />
             {otherSaved?.battery_note && <p className="font-hand text-2xl text-ink">“{otherSaved.battery_note}”</p>}
           </div>
         )}
@@ -72,7 +74,7 @@ export function BatteryTab() {
       {other && otherLow && (
         <div role="status" className="card flex flex-wrap items-center justify-between gap-3 bg-card2">
           <p className="text-sm font-semibold text-ink">
-            {other.display_name}&apos;s battery is running low today. Maybe a tiny comfort would feel nice?
+            {otherName}&apos;s battery is running low today. Maybe a tiny comfort would feel nice?
           </p>
           <Link to="/mood-weather/comfort-menu" className="btn-primary text-sm">
             Send a care package

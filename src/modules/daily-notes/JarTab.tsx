@@ -5,6 +5,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { preferredName } from '../../lib/names'
 import {
   JAR_PAGE_SIZE,
   jarItems,
@@ -340,7 +341,7 @@ export function JarTab() {
         <div aria-live="polite" className="w-full max-w-md min-w-0">
           {picked && (() => {
             const canExpand = isLongJarNote(picked.body) || textOverflowing
-            const pickedAuthor = picked.author_id === profile.id ? 'You' : (other?.display_name ?? 'Someone')
+            const pickedAuthor = picked.author_id === profile.id ? 'You' : preferredName(other, 'Someone')
             const handleSlipClick = (e: MouseEvent<HTMLDivElement>) => {
               if (!canExpand) return
               if ((e.target as HTMLElement).closest('button, a')) return
@@ -409,7 +410,7 @@ export function JarTab() {
                 {JAR_BADGE[picked.kind]}
               </span>
               <span className="text-xs text-ink-soft">
-                {picked.author_id === profile.id ? 'You' : (other?.display_name ?? 'Someone')} ·{' '}
+                {picked.author_id === profile.id ? 'You' : preferredName(other, 'Someone')} ·{' '}
                 {whenLabel(picked.created_at, profile.timezone)}
               </span>
             </div>

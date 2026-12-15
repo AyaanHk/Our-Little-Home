@@ -5,6 +5,7 @@ import { useToast } from '../../app/Toast'
 import { LoadError } from '../../components/LoadError'
 import { WEATHER, buildHistory, forecastFor, weatherFor, type MoodRow } from '../../lib/moods'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { preferredName } from '../../lib/names'
 import { saveMood } from '../../lib/moodApi'
 import { supabase } from '../../lib/supabase'
 import { useLoad } from '../../lib/useLoad'
@@ -54,7 +55,7 @@ export function WeatherTab() {
 
   const myDef = weatherFor(myWeather)
   const otherDef = weatherFor(otherWeather)
-  const otherName = other?.display_name ?? 'the other person'
+  const otherName = preferredName(other, 'the other person')
   const grid = today && history.data ? buildHistory(history.data, profile.id, today, 8) : []
 
   async function pick(id: string) {
@@ -84,7 +85,7 @@ export function WeatherTab() {
           <p>You: {myDef ? myDef.label : 'not picked yet'}</p>
           {other && (
             <p>
-              {other.display_name}: {otherDef ? otherDef.label : 'not picked yet'}
+              {otherName}: {otherDef ? otherDef.label : 'not picked yet'}
             </p>
           )}
         </div>
@@ -117,7 +118,7 @@ export function WeatherTab() {
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-semibold">Past 8 weeks</h2>
           <p className="text-xs text-ink-soft">
-            {other ? `Top is yours, bottom is ${other.display_name}'s` : 'Your sky over the last 8 weeks'}
+            {other ? `Top is yours, bottom is ${otherName}'s` : 'Your sky over the last 8 weeks'}
           </p>
         </div>
 

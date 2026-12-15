@@ -6,6 +6,7 @@ import { MoodOrb } from '../../components/MoodOrb'
 import { MOODS, SHAPE_CHOICES, moodFor } from '../../lib/moods'
 import { orbShape, type OrbShape } from '../../lib/orb'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { preferredName } from '../../lib/names'
 import { saveMood } from '../../lib/moodApi'
 
 export function OrbTab() {
@@ -29,7 +30,7 @@ export function OrbTab() {
 
   const myDef = moodFor(mySaved?.orb_color)
   const otherDef = moodFor(otherSaved?.orb_color)
-  const otherName = other?.display_name ?? ''
+  const otherName = other ? preferredName(other, '') : ''
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()

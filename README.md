@@ -239,7 +239,7 @@ If you maintain a local scratch Postgres instance with `auth`/`storage` stubs, r
 ### Step 4: Redeploy BOTH modified Edge Functions
 Both Edge Functions were updated in `v0.4.1` and must be redeployed:
 - **`cleanup-selfies`** (`supabase/functions/cleanup-selfies/index.ts`): now sweeps orphaned selfie files (>24h) and orphaned note photos in `memories/notes/` (>24h) in addition to expired selfies. Keep your existing `CLEANUP_SECRET` secret intact.
-- **`reset-other-password`** (`supabase/functions/reset-other-password/index.ts`): now invalidates the other person's existing sessions globally via the Admin API and logs a `password_reset` event in `events_feed`.
+- **`reset-other-password`** (`supabase/functions/reset-other-password/index.ts`): now rate-limits resets (3 per 15 minutes), invalidates the other person's existing sessions globally via the Admin API, and logs a `password_reset` event in `events_feed`.
 
 **Via Supabase Dashboard:**
 1. Open **Edge Functions → `cleanup-selfies` → Code**, replace with `supabase/functions/cleanup-selfies/index.ts`, and click **Deploy**.
