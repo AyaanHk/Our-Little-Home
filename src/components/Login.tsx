@@ -20,7 +20,7 @@ export function Login() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col items-center justify-center gap-4 p-6">
       <Pup size={140} />
-      <h1 className="text-center text-3xl font-semibold">Our Little Corner</h1>
+      <h1 className="text-center text-3xl font-semibold">Our Little Home</h1>
       <p className="-mt-2 text-center font-hand text-2xl text-ink-soft">just for the two of us</p>
       <form onSubmit={submit} className="card flex w-full flex-col gap-3">
         <label className="flex flex-col gap-1 text-sm font-semibold">

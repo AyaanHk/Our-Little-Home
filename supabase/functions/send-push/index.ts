@@ -1,4 +1,4 @@
-// Optional Web Push sender for Our Little Corner (Phase 5).
+// Optional Web Push sender for Our Little Home (Phase 5).
 // JWT-verified: only one of the two members can call it, and it ONLY ever notifies the OTHER member.
 // Respects the receiver's notification_prefs (per-type toggles + quiet hours in their timezone).
 // Works with zero external dependencies beyond @supabase/supabase-js (pure Web Crypto VAPID + RFC 8291).

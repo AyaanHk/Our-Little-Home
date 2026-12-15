@@ -48,7 +48,7 @@ function Shell() {
       <header className="safe-top sticky top-0 z-30 bar-bg backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
           <Link to="/" className="inline-flex min-h-[44px] items-center py-1 font-heading text-xl font-semibold">
-            {settings?.site_name ?? 'Our Little Corner'}
+            {settings?.site_name && settings.site_name !== 'Our Little Corner' ? settings.site_name : 'Our Little Home'}
           </Link>
           {profile && <span className="hidden text-sm text-ink-soft lg:inline">{greetingFor(profile.timezone)}, {preferredName(profile, '')} ☁️</span>}
           <div className="ml-auto flex items-center gap-2 sm:gap-3">

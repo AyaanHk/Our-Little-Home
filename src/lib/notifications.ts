@@ -362,3 +362,52 @@ export async function sendPushNotice(payload: {
     // Push is optional; in-app bell and Realtime remain active.
   }
 }
+
+export interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
+}
+
+let deferredPrompt: BeforeInstallPromptEvent | null = null
+const installListeners = new Set<() => void>()
+let installInitialized = false
+
+function notifyInstallListeners() {
+  for (const fn of installListeners) fn()
+}
+
+/** Captures the browser's native install prompt (Chrome, Samsung Internet, Edge) for one-tap app install. */
+export function initInstallPrompt(): void {
+  if (installInitialized || typeof window === 'undefined') return
+  installInitialized = true
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault()
+    deferredPrompt = e as BeforeInstallPromptEvent
+    notifyInstallListeners()
+  })
+  window.addEventListener('appinstalled', () => {
+    deferredPrompt = null
+    notifyInstallListeners()
+  })
+}
+
+export function canPromptInstall(): boolean {
+  return deferredPrompt !== null
+}
+
+export function subscribeInstallPrompt(listener: () => void): () => void {
+  installListeners.add(listener)
+  return () => {
+    installListeners.delete(listener)
+  }
+}
+
+export async function triggerInstallPrompt(): Promise<'accepted' | 'dismissed' | 'unavailable'> {
+  if (!deferredPrompt) return 'unavailable'
+  const ev = deferredPrompt
+  deferredPrompt = null
+  notifyInstallListeners()
+  await ev.prompt()
+  const { outcome } = await ev.userChoice
+  return outcome
+}

@@ -1,5 +1,5 @@
 /* global self, URL */
-// Our Little Corner — minimal Web Push service worker (Phase 5)
+// Our Little Home — minimal Web Push service worker (Phase 5)
 // Intentionally does NOT cache app assets yet (deferred to Phase 8 PWA polish)
 // so GitHub Pages updates never get stuck behind stale caches.
 
@@ -13,7 +13,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('push', (event) => {
   let data = {
-    title: 'Our Little Corner',
+    title: 'Our Little Home',
     body: 'Something sweet is waiting for you.',
     url: '/',
     type: 'olc-note',

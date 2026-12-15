@@ -1,4 +1,4 @@
-# Our Little Corner
+# Our Little Home
 
 A tiny private website for two. React + Vite + Tailwind on the front, Supabase for the database, sign-in and storage, GitHub Pages for hosting. Everything here runs on free plans.
 

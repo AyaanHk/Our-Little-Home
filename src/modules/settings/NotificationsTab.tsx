@@ -2,8 +2,11 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import {
+  canPromptInstall,
   isStandalonePwa,
   parseNotificationPrefs,
+  subscribeInstallPrompt,
+  triggerInstallPrompt,
   urlBase64ToUint8Array,
   webPushSupport,
   type NotificationPrefs,
@@ -41,6 +44,8 @@ export function NotificationsTab() {
   const [busy, setBusy] = useState(false)
   const [pushBusy, setPushBusy] = useState(false)
   const [guideOpen, setGuideOpen] = useState(false)
+  const [installReady, setInstallReady] = useState(() => canPromptInstall())
+  const [installMsg, setInstallMsg] = useState('')
 
   const vapidPublicKey = (import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim()
   const support = webPushSupport()
@@ -51,6 +56,11 @@ export function NotificationsTab() {
     setPrefs(parseNotificationPrefs(profile?.notification_prefs))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefsJson])
+
+  useEffect(() => {
+    setInstallReady(canPromptInstall())
+    return subscribeInstallPrompt(() => setInstallReady(canPromptInstall()))
+  }, [])
 
   useEffect(() => {
     if (!support.supported || !vapidPublicKey) return
@@ -276,7 +286,7 @@ export function NotificationsTab() {
         ) : !support.supported ? (
           <p className="text-sm text-ink-soft">
             {support.reason === 'ios-needs-install'
-              ? 'On iPhone and iPad, push notifications work after adding Our Little Corner to your Home Screen (iOS 16.4+) and opening it from there.'
+              ? 'On iPhone and iPad, push notifications work after adding Our Little Home to your Home Screen (iOS 16.4+) and opening it from there.'
               : 'This browser does not support Web Push notifications, so we will keep everything fresh in your in-app bell.'}
           </p>
         ) : (
@@ -321,12 +331,34 @@ export function NotificationsTab() {
           <span aria-hidden="true">{guideOpen ? '▲' : '▼'}</span>
         </button>
 
+        {installReady && !standalone && (
+          <div className="flex flex-col gap-2 rounded-2xl bg-card2 p-3">
+            <p className="text-sm font-semibold text-ink">Ready to install as an app on this device</p>
+            <button
+              type="button"
+              onClick={() => {
+                void triggerInstallPrompt().then((outcome) => {
+                  if (outcome === 'accepted') setInstallMsg('Installing Our Little Home on your Home Screen ✨')
+                })
+              }}
+              className="btn-primary self-start text-sm"
+            >
+              📲 Install Our Little Home
+            </button>
+          </div>
+        )}
+        {installMsg && (
+          <p role="status" aria-live="polite" className="text-sm text-ink-soft">
+            {installMsg}
+          </p>
+        )}
+
         {guideOpen && (
           <div className="flex flex-col gap-3 text-sm text-ink-soft">
             <div>
               <p className="font-semibold text-ink">iPhone &amp; iPad (Safari, iOS 16.4+)</p>
               <ol className="mt-1 list-decimal space-y-1 pl-5">
-                <li>Open Our Little Corner in Safari (push notifications on iPhone require adding from Safari).</li>
+                <li>Open Our Little Home in Safari (push notifications on iPhone require adding from Safari).</li>
                 <li>Tap the Share button at the bottom of the screen.</li>
                 <li>Scroll down and tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.</li>
                 <li>Open the app from your Home Screen icon, then return here to turn on push notifications.</li>
@@ -335,17 +367,17 @@ export function NotificationsTab() {
             <div>
               <p className="font-semibold text-ink">Android — Samsung Internet</p>
               <ol className="mt-1 list-decimal space-y-1 pl-5">
-                <li>Open Our Little Corner in Samsung Internet.</li>
-                <li>Tap the menu icon (<strong>≡</strong>) in the bottom-right corner, or the install icon in the address bar if shown.</li>
+                <li>Open Our Little Home in Samsung Internet.</li>
+                <li>Tap the install icon in the address bar if shown, or tap the menu icon (<strong>≡</strong>) in the bottom-right corner.</li>
                 <li>Tap <strong>Add page to</strong> → <strong>Home screen</strong>, then tap <strong>Add</strong>.</li>
               </ol>
             </div>
             <div>
               <p className="font-semibold text-ink">Android — Chrome, Edge, Brave &amp; Firefox</p>
               <ol className="mt-1 list-decimal space-y-1 pl-5">
-                <li>Open Our Little Corner in your browser.</li>
-                <li>Tap the menu button (<strong>⋮</strong> or <strong>≡</strong>).</li>
-                <li>Tap <strong>Install app</strong>, <strong>Add to Home screen</strong>, or <strong>Add to phone</strong> and confirm.</li>
+                <li>Open Our Little Home in your browser and tap the menu button (<strong>⋮</strong> or <strong>≡</strong>).</li>
+                <li>Scroll down and tap <strong>Install app</strong>, <strong>Add to Home screen</strong>, or <strong>Add to phone</strong>, then confirm.</li>
+                <li><em>Note:</em> Do not tap the download arrow (⬇) at the top of Chrome&apos;s menu — that saves an offline <code>.mht</code> file instead of installing the app.</li>
               </ol>
             </div>
           </div>
