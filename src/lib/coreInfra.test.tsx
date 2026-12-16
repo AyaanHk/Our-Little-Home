@@ -161,6 +161,145 @@ describe('loadCornerData question caching and care-package split', () => {
   })
 })
 
+describe('loadCornerData single-RPC snapshot fast path', () => {
+  beforeEach(() => {
+    fromMock.mockReset()
+    rpcMock.mockReset()
+  })
+
+  it('loads all corner data in 1 RPC call with 0 table queries, forwards cached question ID, and builds Sunday recap', async () => {
+    const baseSnapshot = {
+      moods: [{ author_id: 'me', orb_color: 'peach', orb_shape: 'cloud', note: 'cozy', weather: 'sunny', battery: 80, battery_note: null }],
+      todaySelfies: [{ id: 's1', author_id: 'me', day: '2026-12-10', status: 'confirmed', reaction: '💗', comment: null, storage_path: null, pose_prompt: null, confirmed_by: 'other', confirmed_at: null, created_at: '2026-12-10T08:00:00Z', image_expires_at: '2026-12-11T08:00:00Z', image_deleted_at: null }],
+      todayQuestionId: 'q-today',
+      answers: [{ author_id: 'me' }],
+      pet: { id: 'p1', name: 'Biscuit', species: 'puppy', fullness: 80, happiness: 90, sleepiness: 10, level: 2, xp: 40, last_fed_at: null, last_pet_at: null, last_played_at: null, accessories: ['ribbon_collar'] },
+      totalStars: 145,
+      roomUnlocks: [{ id: 'u1', item_key: 'cozy_rug', unlocked_at: '2026-12-01T00:00:00Z' }],
+      streakSummary: {
+        current: 4,
+        best: 7,
+        graceUsedThisWeek: false,
+        graceDays: [],
+        totalBothDays: 10,
+        activeCutoff: '2026-12-10',
+        recentDays: [{ day: '2026-12-10', kind: 'both' }],
+      },
+      weekSelfies: null,
+      weekStars: null,
+      surprise: { content: { text: 'hello' } },
+      unseenFeelings: [
+        { id: 'f1', type: 'care-package' },
+        { id: 'f2', type: 'hug' },
+      ],
+      recentFeelings: [
+        { id: 'f2', from_id: 'other', type: 'hug', item: null, note: 'hi', created_at: '2026-12-10T09:05:00Z', seen_at: null },
+        { id: 'f1', from_id: 'other', type: 'care-package', item: 'tea', note: null, created_at: '2026-12-10T09:00:00Z', seen_at: null },
+      ],
+      letters: [{ id: 'l1', from_id: 'other', deliver_at: '2026-12-10T07:00:00Z' }],
+      promises: [
+        { id: 'pr1', from_id: 'other', title: 'Movie night', created_at: '2026-12-10T06:00:00Z', expires_at: '2026-12-20T00:00:00Z' },
+        { id: 'pr2', from_id: 'other', title: 'Expired', created_at: '2026-12-01T06:00:00Z', expires_at: '2026-12-05T00:00:00Z' },
+      ],
+      voiceNotes: [{ id: 'v1', from_id: 'other', duration_s: 12, caption: 'hi', created_at: '2026-12-10T09:30:00Z' }],
+      capsules: [
+        { id: 'c1', author_id: 'other', unlock_at: '2026-12-10T01:00:00Z', opened_at: null },
+        { id: 'c2', author_id: 'me', unlock_at: '2026-12-10T01:00:00Z', opened_at: null },
+      ],
+      recentNotes: 3,
+      events: [{ id: 'e1', type: 'feeling', actor_id: 'other', payload: { type: 'hug' }, created_at: '2026-12-10T09:05:00Z' }],
+      upcomingLetters: [{ id: 'ul1', from_id: 'other', deliver_at: '2026-12-15T00:00:00Z' }],
+      upcomingCapsules: [{ id: 'uc1', author_id: 'other', unlock_at: '2027-01-01T00:00:00Z' }],
+    }
+
+    rpcMock.mockResolvedValueOnce({ data: baseSnapshot, error: null })
+    const weekday = await loadCornerData('me', 'UTC', new Date('2026-12-10T10:00:00Z'))
+
+    expect(rpcMock).toHaveBeenCalledTimes(1)
+    expect(fromMock).toHaveBeenCalledTimes(0)
+    expect(rpcMock).toHaveBeenCalledWith(
+      'get_corner_snapshot',
+      expect.objectContaining({
+        p_day: '2026-12-10',
+        p_question_id: null,
+        p_week_start: null,
+        p_star_since: null,
+      }),
+    )
+    expect(weekday.totalStars).toBe(145)
+    expect(weekday.pet?.name).toBe('Biscuit')
+    expect(weekday.unlockedItems).toEqual(['cozy_rug'])
+    expect(weekday.streakSummary?.current).toBe(4)
+    expect(weekday.carePackagesUnseen).toBe(1)
+    expect(weekday.feelingsUnseen).toBe(1)
+    expect(weekday.latestUnseenFeeling?.id).toBe('f2')
+    expect(weekday.unredeemedPromisesForMe).toBe(1)
+    expect(weekday.activePromisesForMe?.map((p) => p.id)).toEqual(['pr1'])
+    expect(weekday.lettersWaiting).toBe(1)
+    expect(weekday.capsulesWaiting).toBe(1)
+    expect(weekday.recentNotes).toBe(3)
+    expect(weekday.weeklyRecap).toBeNull()
+
+    // Cached question ID forwarded on same day
+    rpcMock.mockResolvedValueOnce({ data: baseSnapshot, error: null })
+    await loadCornerData('me', 'UTC', new Date('2026-12-10T11:00:00Z'), { day: '2026-12-10', questionId: 'q-today' })
+    expect(rpcMock).toHaveBeenLastCalledWith(
+      'get_corner_snapshot',
+      expect.objectContaining({ p_day: '2026-12-10', p_question_id: 'q-today' }),
+    )
+
+    // Sunday (2026-12-13) forwards week bounds and builds weeklyRecap in the same single RPC
+    rpcMock.mockResolvedValueOnce({
+      data: {
+        ...baseSnapshot,
+        weekSelfies: [
+          { author_id: 'me', day: '2026-12-13', status: 'confirmed', reaction: '💗' },
+          { author_id: 'other', day: '2026-12-13', status: 'confirmed', reaction: '✨' },
+        ],
+        weekStars: [{ amount: 25 }, { amount: 15 }],
+      },
+      error: null,
+    })
+    const sunday = await loadCornerData('me', 'UTC', new Date('2026-12-13T10:00:00Z'), { day: '2026-12-10', questionId: 'q-today' })
+    expect(fromMock).toHaveBeenCalledTimes(0)
+    expect(rpcMock).toHaveBeenLastCalledWith(
+      'get_corner_snapshot',
+      expect.objectContaining({
+        p_day: '2026-12-13',
+        p_question_id: null,
+        p_week_start: '2026-12-07',
+        p_star_since: expect.any(String),
+      }),
+    )
+    expect(sunday.weeklyRecap?.starsEarned).toBe(40)
+    expect(sunday.weeklyRecap?.daysShownUp).toBe(1)
+  })
+
+  it('falls back seamlessly to legacy queries when get_corner_snapshot is not deployed yet (PGRST202)', async () => {
+    rpcMock.mockImplementation((name: string) => {
+      if (name === 'get_corner_snapshot') {
+        return Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.get_corner_snapshot' } })
+      }
+      if (name === 'star_total') return Promise.resolve({ data: 50, error: null })
+      return Promise.resolve({ data: [], error: null })
+    })
+    fromMock.mockImplementation(() => makeQuery({ data: [], error: null }))
+
+    const res = await loadCornerData('me', 'UTC', new Date('2026-12-10T10:00:00Z'))
+    expect(res.totalStars).toBe(50)
+    expect(fromMock).toHaveBeenCalled()
+  })
+
+  it('throws on transient network errors instead of firing 18 fallback queries', async () => {
+    rpcMock.mockResolvedValueOnce({ data: null, error: { message: 'TypeError: Failed to fetch' } })
+
+    await expect(loadCornerData('me', 'UTC', new Date('2026-12-10T10:00:00Z'))).rejects.toEqual({
+      message: 'TypeError: Failed to fetch',
+    })
+    expect(fromMock).toHaveBeenCalledTimes(0)
+  })
+})
+
 describe('useLoad visibility pause and non-destructive refresh failure', () => {
   let container: HTMLDivElement
   let root: ReturnType<typeof createRoot>

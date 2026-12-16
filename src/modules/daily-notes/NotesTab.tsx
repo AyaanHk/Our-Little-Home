@@ -22,6 +22,7 @@ import {
 } from '../../lib/notes'
 import { preferredName } from '../../lib/names'
 import { sweepExpiredSoftDeletedNotes } from '../../lib/noteCleanup'
+import { scrollPanelIntoView } from '../../lib/scrollIntoView'
 import { supabase } from '../../lib/supabase'
 import { whenLabel } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
@@ -47,6 +48,7 @@ export function NotesTab() {
   const { show } = useToast()
 
   const [composing, setComposing] = useState(false)
+  const composerWrapRef = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<'cards' | 'table'>('cards')
   const [filters, setFilters] = useState<NoteFilters>(NO_FILTERS)
   const [sortKey, setSortKey] = useState<SortKey>('date')
@@ -129,6 +131,11 @@ export function NotesTab() {
     activePhotoPath && activeImage?.path === activePhotoPath
       ? { width: activeImage.width, height: activeImage.height }
       : null
+
+  useEffect(() => {
+    if (!composing) return
+    return scrollPanelIntoView(composerWrapRef.current)
+  }, [composing])
 
   useEffect(() => {
     if (activeNoteId && loaded.data && !activeNote) {
@@ -262,16 +269,23 @@ export function NotesTab() {
       </div>
 
       {composing && (
-        <NoteComposer
-          onDone={() => {
-            setComposing(false)
-            handleChanged()
-          }}
-          onCancel={() => setComposing(false)}
-        />
+        <div ref={composerWrapRef} className="scroll-panel">
+          <NoteComposer
+            onDone={() => {
+              setComposing(false)
+              handleChanged()
+            }}
+            onCancel={() => setComposing(false)}
+          />
+        </div>
       )}
 
-      <details className="card">
+      <details
+        className="card scroll-panel"
+        onToggle={(e) => {
+          if (e.currentTarget.open) scrollPanelIntoView(e.currentTarget)
+        }}
+      >
         <summary className="flex min-h-[44px] cursor-pointer items-center justify-between font-heading text-base font-semibold">
           <span>Filters {filterCount > 0 ? `(${filterCount})` : ''}</span>
           <span className="text-xs text-ink-soft">Tap to filter</span>

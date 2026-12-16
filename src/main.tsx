@@ -5,8 +5,10 @@ import { ThemeProvider } from './app/ThemeProvider'
 import { AuthProvider } from './app/AuthProvider'
 import { App } from './app/App'
 import { initInstallPrompt } from './lib/notifications'
+import { initTypingReveal } from './lib/typingReveal'
 
 initInstallPrompt()
+initTypingReveal()
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {

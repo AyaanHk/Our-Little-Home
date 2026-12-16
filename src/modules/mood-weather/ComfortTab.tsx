@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
@@ -8,6 +8,7 @@ import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
 import { PATHS } from '../../lib/paths'
+import { scrollPanelIntoView } from '../../lib/scrollIntoView'
 import { supabase } from '../../lib/supabase'
 import { whenLabel } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
@@ -42,6 +43,12 @@ export function ComfortTab() {
   const [sendingItemId, setSendingItemId] = useState<string | null>(null)
   const [packageNote, setPackageNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const sendFormRef = useRef<HTMLFormElement>(null)
+
+  useEffect(() => {
+    if (!sendingItemId) return
+    return scrollPanelIntoView(sendFormRef.current)
+  }, [sendingItemId])
 
   const meId = profile?.id ?? ''
   const loaded = useLoad<ComfortData>(
@@ -228,7 +235,11 @@ export function ComfortTab() {
                       </button>
                     </div>
                     {open && (
-                      <form onSubmit={(e) => void sendPackage(e, it.text)} className="flex flex-col gap-2 border-t border-line pt-3">
+                      <form
+                        ref={sendFormRef}
+                        onSubmit={(e) => void sendPackage(e, it.text)}
+                        className="scroll-panel flex flex-col gap-2 border-t border-line pt-3"
+                      >
                         <label className="flex flex-col gap-1 text-sm font-semibold">
                           Add a little note (optional)
                           <input

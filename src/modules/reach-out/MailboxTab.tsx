@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
@@ -48,6 +48,7 @@ export function MailboxTab() {
   const [customDelivery, setCustomDelivery] = useState<LocalDateTime>(() => earliestCustomDelivery(timeZone))
   const [body, setBody] = useState('')
   const [letterFocused, setLetterFocused] = useState(false)
+  const letterBoxRef = useRef<HTMLDivElement>(null)
   const [photoFile, setPhotoFile] = useState<File | null>(null)
   const [formError, setFormError] = useState('')
   const [justOpenedId, setJustOpenedId] = useState<string | null>(null)
@@ -79,6 +80,20 @@ export function MailboxTab() {
     if (realtimeTick > 0) void loaded.reload()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [realtimeTick])
+
+  useEffect(() => {
+    if (!letterFocused) return
+    const scrollLetter = () => {
+      letterBoxRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+    }
+    const timer = window.setTimeout(scrollLetter, 120)
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null
+    vv?.addEventListener('resize', scrollLetter)
+    return () => {
+      window.clearTimeout(timer)
+      vv?.removeEventListener('resize', scrollLetter)
+    }
+  }, [letterFocused])
 
   const presets = useMemo(() => letterDeliveryPresets(timeZone), [timeZone])
 
@@ -365,6 +380,7 @@ export function MailboxTab() {
                   key={t.id}
                   type="button"
                   aria-pressed={stationery === t.id}
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => setStationery(t.id)}
                   className={`min-h-[44px] rounded-full px-4 text-sm font-semibold transition-transform active:scale-95 ${
                     t.className
@@ -415,7 +431,11 @@ export function MailboxTab() {
             )}
           </fieldset>
 
-          <div className={`${stationeryClassFor(stationery)} stationery-paper rounded-2xl p-4`}>
+          <div
+            ref={letterBoxRef}
+            data-typing-box="true"
+            className={`${stationeryClassFor(stationery)} stationery-paper scroll-panel rounded-2xl p-4`}
+          >
             <label className="flex flex-col gap-1 text-sm font-semibold">
               Your letter
               <div className="relative mt-1">

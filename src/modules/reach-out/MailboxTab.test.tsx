@@ -150,6 +150,23 @@ describe('MailboxTab', () => {
     expect(document.activeElement).not.toBe(textarea)
     expect(dialog.querySelector('[data-testid="letter-caret-cue"]')).not.toBeNull()
 
+    // Focusing the letter textarea scrolls the full letter box into view
+    const letterBox = dialog.querySelector('.stationery-cream.stationery-paper') as HTMLElement
+    const scrollSpy = vi.fn()
+    letterBox.scrollIntoView = scrollSpy
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        textarea.focus()
+      })
+      await act(async () => {
+        vi.advanceTimersByTime(150)
+      })
+      expect(scrollSpy).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' })
+    } finally {
+      vi.useRealTimers()
+    }
+
     const customBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Pick date'),
     ) as HTMLButtonElement

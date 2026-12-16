@@ -17,6 +17,7 @@ import {
   type VoiceNoteRow,
 } from '../../lib/reachOut'
 import { supabase } from '../../lib/supabase'
+import { scrollPanelIntoView } from '../../lib/scrollIntoView'
 import { whenLabel } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
 import { softHaptic } from '../../lib/world'
@@ -54,6 +55,12 @@ export function VoiceDrawerTab() {
   const chunksRef = useRef<Blob[]>([])
   const startedAtRef = useRef<number>(0)
   const timerRef = useRef<number | null>(null)
+  const draftFormRef = useRef<HTMLFormElement>(null)
+
+  useEffect(() => {
+    if (!draftBlob || !draftUrl) return
+    return scrollPanelIntoView(draftFormRef.current)
+  }, [draftBlob, draftUrl])
 
   const meId = profile?.id ?? ''
   const loaded = useLoad<VoiceNoteRow[]>(
@@ -360,7 +367,11 @@ export function VoiceDrawerTab() {
         )}
 
         {draftBlob && draftUrl && (
-          <form onSubmit={sendVoiceNote} className="flex flex-col gap-3 rounded-2xl bg-card2 p-4">
+          <form
+            ref={draftFormRef}
+            onSubmit={sendVoiceNote}
+            className="scroll-panel flex flex-col gap-3 rounded-2xl bg-card2 p-4"
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-semibold">Preview ({formatDuration(draftDuration)})</span>
               <button type="button" onClick={clearDraft} className="btn-soft !min-h-[44px] !px-4 text-xs">

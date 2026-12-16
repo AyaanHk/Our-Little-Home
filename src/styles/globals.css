@@ -616,6 +616,20 @@
   box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 30%, transparent);
 }
 
+/* Safe scroll margins so opened inline menus/pickers and typing fields clear header & bottom nav */
+.scroll-panel,
+input,
+textarea {
+  scroll-margin-top: 5.5rem;
+  scroll-margin-bottom: 6.5rem;
+}
+[role='dialog'] .scroll-panel,
+[role='dialog'] input,
+[role='dialog'] textarea {
+  scroll-margin-top: 1rem;
+  scroll-margin-bottom: 1.5rem;
+}
+
 @keyframes envelope-unfold {
   0% { opacity: 0; transform: translateY(12px) scale(0.96); }
   100% { opacity: 1; transform: translateY(0) scale(1); }

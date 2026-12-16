@@ -20,6 +20,7 @@ import {
   type Note,
 } from '../../lib/notes'
 import { rand } from '../../lib/rand'
+import { scrollPanelIntoView } from '../../lib/scrollIntoView'
 import { supabase } from '../../lib/supabase'
 import { whenLabel } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
@@ -130,6 +131,12 @@ export function JarTab() {
   const [hasMoreOlder, setHasMoreOlder] = useState<boolean | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const slipTextRef = useRef<HTMLParagraphElement>(null)
+  const slipWrapRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!picked) return
+    return scrollPanelIntoView(slipWrapRef.current)
+  }, [picked])
 
   const meId = profile?.id ?? ''
 
@@ -352,7 +359,7 @@ export function JarTab() {
           )}
         </div>
 
-        <div aria-live="polite" className="w-full max-w-md min-w-0">
+        <div ref={slipWrapRef} aria-live="polite" className="scroll-panel w-full max-w-md min-w-0">
           {picked && (() => {
             const canExpand = isLongJarNote(picked.body) || textOverflowing
             const pickedAuthor = picked.author_id === profile.id ? 'You' : preferredName(other, 'Someone')

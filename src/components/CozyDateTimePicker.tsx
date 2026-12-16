@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   clampToFutureDateTime,
   earliestCustomDelivery,
@@ -7,6 +7,7 @@ import {
   zonedWallClockToDate,
   type LocalDateTime,
 } from '../lib/reachOut'
+import { scrollPanelIntoView } from '../lib/scrollIntoView'
 
 interface CozyDateTimePickerProps {
   value: LocalDateTime
@@ -69,6 +70,9 @@ export function CozyDateTimePicker({ value, timeZone, now, onChange }: CozyDateT
   const selectedParts = parseYmd(value.date)
   const [viewYear, setViewYear] = useState(selectedParts.year)
   const [viewMonth, setViewMonth] = useState(selectedParts.month)
+  const pickerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => scrollPanelIntoView(pickerRef.current), [])
 
   const canGoPrev =
     viewYear > earliestParts.year || (viewYear === earliestParts.year && viewMonth > earliestParts.month)
@@ -161,7 +165,11 @@ export function CozyDateTimePicker({ value, timeZone, now, onChange }: CozyDateT
   }).format(previewDate)
 
   return (
-    <div className="cozy-cal-card mt-1 flex flex-col gap-3 rounded-2xl p-4" data-testid="cozy-datetime-picker">
+    <div
+      ref={pickerRef}
+      className="cozy-cal-card scroll-panel mt-1 flex flex-col gap-3 rounded-2xl p-4"
+      data-testid="cozy-datetime-picker"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bg px-3 py-2 text-sm">
         <span className="font-heading font-semibold text-ink">📅 {previewText}</span>
         <span className="text-xs text-ink-soft">{tz}</span>
@@ -326,10 +334,16 @@ function formatYmdShort(dateStr: string): string {
 /** Optional date-only cozy calendar picker matching the Mailbox calendar theme (blocks all past dates). */
 export function CozyDatePicker({ value, minDate, disabled = false, onChange }: CozyDatePickerProps) {
   const [open, setOpen] = useState(false)
+  const calRef = useRef<HTMLDivElement>(null)
   const minParts = useMemo(() => parseYmd(minDate), [minDate])
   const initialParts = value ? parseYmd(value) : minParts
   const [viewYear, setViewYear] = useState(initialParts.year)
   const [viewMonth, setViewMonth] = useState(initialParts.month)
+
+  useEffect(() => {
+    if (!open) return
+    return scrollPanelIntoView(calRef.current)
+  }, [open])
 
   const canGoPrev = viewYear > minParts.year || (viewYear === minParts.year && viewMonth > minParts.month)
 
@@ -394,7 +408,7 @@ export function CozyDatePicker({ value, minDate, disabled = false, onChange }: C
       </div>
 
       {open && (
-        <div className="cozy-cal-card flex max-w-sm flex-col gap-3 rounded-2xl p-4">
+        <div ref={calRef} className="cozy-cal-card scroll-panel flex max-w-sm flex-col gap-3 rounded-2xl p-4">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"

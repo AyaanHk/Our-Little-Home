@@ -118,25 +118,30 @@ async function loadStarTotal(): Promise<number> {
   }
 }
 
+function parseStreakSummary(data: unknown): ServerStreakSummary | null {
+  if (!data || typeof data !== 'object') return null
+  const raw = data as Record<string, unknown>
+  if (typeof raw.current !== 'number' || typeof raw.activeCutoff !== 'string') return null
+  return {
+    current: Number(raw.current) || 0,
+    best: Number(raw.best) || 0,
+    graceUsedThisWeek: Boolean(raw.graceUsedThisWeek),
+    graceDays: Array.isArray(raw.graceDays) ? raw.graceDays.filter((d): d is string => typeof d === 'string') : [],
+    totalBothDays: Number(raw.totalBothDays) || 0,
+    activeCutoff: raw.activeCutoff,
+    recentDays: Array.isArray(raw.recentDays)
+      ? (raw.recentDays as ServerStreakSummary['recentDays']).filter(
+          (r) => r && typeof r.day === 'string' && (r.kind === 'both' || r.kind === 'grace' || r.kind === 'open'),
+        )
+      : [],
+  }
+}
+
 async function loadStreakSummary(): Promise<ServerStreakSummary | null> {
   try {
     const { data, error } = await supabase.rpc('show_up_streak_summary')
-    if (error || !data || typeof data !== 'object') return null
-    const raw = data as Record<string, unknown>
-    if (typeof raw.current !== 'number' || typeof raw.activeCutoff !== 'string') return null
-    return {
-      current: Number(raw.current) || 0,
-      best: Number(raw.best) || 0,
-      graceUsedThisWeek: Boolean(raw.graceUsedThisWeek),
-      graceDays: Array.isArray(raw.graceDays) ? raw.graceDays.filter((d): d is string => typeof d === 'string') : [],
-      totalBothDays: Number(raw.totalBothDays) || 0,
-      activeCutoff: raw.activeCutoff,
-      recentDays: Array.isArray(raw.recentDays)
-        ? (raw.recentDays as ServerStreakSummary['recentDays']).filter(
-            (r) => r && typeof r.day === 'string' && (r.kind === 'both' || r.kind === 'grace' || r.kind === 'open'),
-          )
-        : [],
-    }
+    if (error) return null
+    return parseStreakSummary(data)
   } catch {
     return null
   }
@@ -187,16 +192,106 @@ async function loadQuestionAndAnswers(
   return { questionId, answers }
 }
 
-export async function loadCornerData(
+interface AssembleInput {
+  meId: string
+  day: string
+  now: Date
+  moods: CornerMood[]
+  todaySelfies: SelfieRow[]
+  todayQuestionId: string | null
+  answers: { author_id: string }[]
+  rawPet: CornerPet | null | undefined
+  totalStars: number
+  roomUnlocks: RoomUnlock[]
+  roomUnlocksError: boolean
+  streakSummary: ServerStreakSummary | null
+  weeklyRecap: WeeklyRecap | null
+  surprise: { content: Record<string, unknown> } | null
+  unseenFeelings: { id: string; type: string }[]
+  recentFeelings: RecentFeeling[]
+  letters: { id: string; from_id: string; deliver_at: string }[]
+  promises: { id: string; from_id: string; title: string; created_at: string; expires_at: string | null }[]
+  voiceNotes: { id: string; from_id: string; duration_s: number; caption: string | null; created_at: string }[]
+  capsules: { id: string; author_id: string; unlock_at: string; opened_at: string | null }[]
+  recentNotes: number
+  events: FeedEvent[]
+  upcomingLetters: CornerData['upcomingLetters']
+  upcomingCapsules: CornerData['upcomingCapsules']
+}
+
+function assembleCornerData(input: AssembleInput): CornerData {
+  const carePackagesUnseen = input.unseenFeelings.filter((f) => f.type === 'care-package').length
+  const feelingsUnseen = input.unseenFeelings.length - carePackagesUnseen
+  const nowMs = input.now.getTime()
+  const activePromisesForMe = input.promises.filter((p) => !p.expires_at || Date.parse(p.expires_at) > nowMs)
+  const latestUnseenFeeling = input.recentFeelings.find((f) => f.type !== 'care-package' && !f.seen_at) ?? null
+  const normalizedPet: CornerPet | null = input.rawPet
+    ? {
+        ...input.rawPet,
+        id: input.rawPet.id ?? '',
+        last_pet_at: input.rawPet.last_pet_at ?? null,
+        last_played_at: input.rawPet.last_played_at ?? null,
+        accessories: Array.isArray(input.rawPet.accessories)
+          ? input.rawPet.accessories.filter((a): a is string => typeof a === 'string')
+          : [],
+      }
+    : null
+  const unlockedItems = input.roomUnlocks.map((u) => u.item_key).filter((k): k is string => typeof k === 'string')
+  const selfies = input.todaySelfies.map((s) => ({ author_id: s.author_id, status: s.status }))
+
+  return {
+    day: input.day,
+    moods: input.moods,
+    selfies,
+    todaySelfies: input.todaySelfies,
+    hasQuestionToday: Boolean(input.todayQuestionId),
+    todayQuestionId: input.todayQuestionId,
+    answers: input.answers,
+    pet: normalizedPet,
+    totalStars: input.totalStars,
+    unlockedItems,
+    roomUnlocks: input.roomUnlocks,
+    roomUnlocksError: input.roomUnlocksError,
+    streakSummary: input.streakSummary,
+    weeklyRecap: input.weeklyRecap,
+    surprise: input.surprise,
+    carePackagesUnseen,
+    feelingsUnseen,
+    recentFeelings: input.recentFeelings,
+    lettersWaiting: input.letters.length,
+    deliveredLettersWaiting: input.letters,
+    unredeemedPromisesForMe: activePromisesForMe.length,
+    activePromisesForMe,
+    recentVoiceNotes: input.voiceNotes,
+    latestUnseenFeeling,
+    capsulesWaiting: input.capsules.filter((c) => c.author_id !== input.meId && !c.opened_at).length,
+    recentNotes: input.recentNotes,
+    events: input.events,
+    upcomingLetters: input.upcomingLetters,
+    upcomingCapsules: input.upcomingCapsules,
+  }
+}
+
+function isMissingRpcError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const err = error as { code?: string | null; message?: string | null }
+  if (err.code === 'PGRST202' || err.code === '42883') return true
+  if (typeof err.message === 'string' && /could not find the function|does not exist/i.test(err.message)) return true
+  return false
+}
+
+function asArray<T>(val: unknown): T[] {
+  return Array.isArray(val) ? (val as T[]) : []
+}
+
+async function loadCornerDataLegacy(
   meId: string,
-  timeZone: string,
-  now: Date = new Date(),
+  day: string,
+  now: Date,
+  nowIso: string,
+  since: string,
   cachedQuestion?: CachedQuestion | null,
 ): Promise<CornerData> {
-  const day = todayIn(timeZone, now)
-  const nowIso = now.toISOString()
-  const since = new Date(now.getTime() - 86_400_000).toISOString()
-
   const [
     moods,
     todaySelfies,
@@ -282,56 +377,101 @@ export async function loadCornerData(
     rows<CornerData['upcomingCapsules'][number]>(supabase.rpc('upcoming_capsules')),
   ])
 
-  const carePackagesUnseen = unseenFeelings.filter((f) => f.type === 'care-package').length
-  const feelingsUnseen = unseenFeelings.length - carePackagesUnseen
-  const nowMs = now.getTime()
-  const activePromisesForMe = promises.filter((p) => !p.expires_at || Date.parse(p.expires_at) > nowMs)
-  const latestUnseenFeeling = recentFeelings.find((f) => f.type !== 'care-package' && !f.seen_at) ?? null
-  const rawPet = pet[0]
-  const normalizedPet: CornerPet | null = rawPet
-    ? {
-        ...rawPet,
-        id: rawPet.id ?? '',
-        last_pet_at: rawPet.last_pet_at ?? null,
-        last_played_at: rawPet.last_played_at ?? null,
-        accessories: Array.isArray(rawPet.accessories)
-          ? rawPet.accessories.filter((a): a is string => typeof a === 'string')
-          : [],
-      }
-    : null
-  const roomUnlocks = unlocksResult.data
-  const unlockedItems = roomUnlocks.map((u) => u.item_key).filter((k): k is string => typeof k === 'string')
-  const selfies = todaySelfies.map((s) => ({ author_id: s.author_id, status: s.status }))
-
-  return {
+  return assembleCornerData({
+    meId,
     day,
+    now,
     moods,
-    selfies,
     todaySelfies,
-    hasQuestionToday: Boolean(questionInfo.questionId),
     todayQuestionId: questionInfo.questionId,
     answers: questionInfo.answers,
-    pet: normalizedPet,
+    rawPet: pet[0],
     totalStars,
-    unlockedItems,
-    roomUnlocks,
+    roomUnlocks: unlocksResult.data,
     roomUnlocksError: unlocksResult.failed,
     streakSummary,
     weeklyRecap,
     surprise: surprise[0] ?? null,
-    carePackagesUnseen,
-    feelingsUnseen,
+    unseenFeelings,
     recentFeelings,
-    lettersWaiting: letters.length,
-    deliveredLettersWaiting: letters,
-    unredeemedPromisesForMe: activePromisesForMe.length,
-    activePromisesForMe,
-    recentVoiceNotes: voiceNotes,
-    latestUnseenFeeling,
-    capsulesWaiting: capsules.filter((c) => c.author_id !== meId && !c.opened_at).length,
+    letters,
+    promises,
+    voiceNotes,
+    capsules,
     recentNotes: notes.length,
     events,
     upcomingLetters: upLetters,
     upcomingCapsules: upCapsules,
+  })
+}
+
+export async function loadCornerData(
+  meId: string,
+  timeZone: string,
+  now: Date = new Date(),
+  cachedQuestion?: CachedQuestion | null,
+): Promise<CornerData> {
+  const day = todayIn(timeZone, now)
+  const nowIso = now.toISOString()
+  const since = new Date(now.getTime() - 86_400_000).toISOString()
+  const cachedQuestionId = cachedQuestion && cachedQuestion.day === day && cachedQuestion.questionId ? cachedQuestion.questionId : null
+  const isSunday = reviewWeek(day).isSunday
+  const weekStart = isSunday ? weekStartFor(day) : null
+  const starSince = weekStart ? new Date(Date.parse(`${weekStart}T00:00:00Z`) - 86_400_000).toISOString() : null
+
+  const { data, error } = await supabase.rpc('get_corner_snapshot', {
+    p_day: day,
+    p_now: nowIso,
+    p_since: since,
+    p_question_id: cachedQuestionId,
+    p_week_start: weekStart,
+    p_star_since: starSince,
+  })
+
+  if (error) {
+    if (isMissingRpcError(error)) {
+      return loadCornerDataLegacy(meId, day, now, nowIso, since, cachedQuestion)
+    }
+    throw error
   }
+
+  if (data && typeof data === 'object' && !Array.isArray(data) && 'moods' in data) {
+    const snap = data as Record<string, unknown>
+    const starsNum = Number(snap.totalStars)
+    const weekSelfies = asArray<Pick<SelfieRow, 'author_id' | 'day' | 'status' | 'reaction'>>(snap.weekSelfies)
+    const weekStars = asArray<{ amount: number }>(snap.weekStars)
+    const weeklyRecap = isSunday ? buildWeeklyRecap(weekSelfies, weekStars) : null
+    const rawSurprise = snap.surprise && typeof snap.surprise === 'object' && !Array.isArray(snap.surprise)
+      ? (snap.surprise as { content: Record<string, unknown> })
+      : null
+
+    return assembleCornerData({
+      meId,
+      day,
+      now,
+      moods: asArray<CornerMood>(snap.moods),
+      todaySelfies: asArray<SelfieRow>(snap.todaySelfies),
+      todayQuestionId: typeof snap.todayQuestionId === 'string' ? snap.todayQuestionId : null,
+      answers: asArray<{ author_id: string }>(snap.answers),
+      rawPet: snap.pet && typeof snap.pet === 'object' && !Array.isArray(snap.pet) ? (snap.pet as CornerPet) : null,
+      totalStars: Number.isFinite(starsNum) ? starsNum : 0,
+      roomUnlocks: asArray<RoomUnlock>(snap.roomUnlocks),
+      roomUnlocksError: false,
+      streakSummary: parseStreakSummary(snap.streakSummary),
+      weeklyRecap,
+      surprise: rawSurprise,
+      unseenFeelings: asArray<{ id: string; type: string }>(snap.unseenFeelings),
+      recentFeelings: asArray<RecentFeeling>(snap.recentFeelings),
+      letters: asArray<{ id: string; from_id: string; deliver_at: string }>(snap.letters),
+      promises: asArray<{ id: string; from_id: string; title: string; created_at: string; expires_at: string | null }>(snap.promises),
+      voiceNotes: asArray<{ id: string; from_id: string; duration_s: number; caption: string | null; created_at: string }>(snap.voiceNotes),
+      capsules: asArray<{ id: string; author_id: string; unlock_at: string; opened_at: string | null }>(snap.capsules),
+      recentNotes: Number(snap.recentNotes) || 0,
+      events: asArray<FeedEvent>(snap.events),
+      upcomingLetters: asArray<CornerData['upcomingLetters'][number]>(snap.upcomingLetters),
+      upcomingCapsules: asArray<CornerData['upcomingCapsules'][number]>(snap.upcomingCapsules),
+    })
+  }
+
+  return loadCornerDataLegacy(meId, day, now, nowIso, since, cachedQuestion)
 }

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { scrollPanelIntoView } from '../../lib/scrollIntoView'
 import {
   NOTIFICATION_MODULES,
   canPromptInstall,
@@ -91,6 +92,20 @@ export function NotificationsTab() {
   const [guideOpen, setGuideOpen] = useState(false)
   const [installReady, setInstallReady] = useState(() => canPromptInstall())
   const [installMsg, setInstallMsg] = useState('')
+  const [lastExpandedModule, setLastExpandedModule] = useState<NotificationModuleId | null>(null)
+  const drawerRefs = useRef<Partial<Record<NotificationModuleId, HTMLDivElement | null>>>({})
+  const quietHoursRef = useRef<HTMLDivElement>(null)
+  const guideRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!lastExpandedModule) return
+    return scrollPanelIntoView(drawerRefs.current[lastExpandedModule])
+  }, [lastExpandedModule])
+
+  useEffect(() => {
+    if (!guideOpen) return
+    return scrollPanelIntoView(guideRef.current)
+  }, [guideOpen])
 
   const vapidPublicKey = (import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim()
   const support = webPushSupport()
@@ -147,7 +162,9 @@ export function NotificationsTab() {
   }
 
   function toggleModuleExpanded(id: NotificationModuleId) {
-    setExpandedModules((prev) => ({ ...prev, [id]: !prev[id] }))
+    const opening = !expandedModules[id]
+    setExpandedModules((prev) => ({ ...prev, [id]: opening }))
+    setLastExpandedModule(opening ? id : null)
   }
 
   function toggleModuleInApp(mod: NotificationModuleDef, next: boolean) {
@@ -386,7 +403,12 @@ export function NotificationsTab() {
                       </div>
 
                       {isOpen && (
-                        <div className="notif-sub-drawer notif-drawer-tint">
+                        <div
+                          ref={(el) => {
+                            drawerRefs.current[mod.id] = el
+                          }}
+                          className="notif-sub-drawer notif-drawer-tint scroll-panel"
+                        >
                           <ul className="flex flex-col px-3 py-1">
                             {mod.submodules.map((sub) => {
                               const subOn = prefs.items[sub.key]
@@ -470,17 +492,20 @@ export function NotificationsTab() {
                     checked={prefs.quietHours.enabled}
                     disabled={busy}
                     label="Quiet hours"
-                    onChange={(next) =>
+                    onChange={(next) => {
                       void savePrefs({
                         ...prefs,
                         quietHours: { ...prefs.quietHours, enabled: next },
                       })
-                    }
+                      if (next) {
+                        window.setTimeout(() => scrollPanelIntoView(quietHoursRef.current), 40)
+                      }
+                    }}
                   />
                 </div>
 
                 {prefs.quietHours.enabled && (
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div ref={quietHoursRef} className="scroll-panel grid gap-3 sm:grid-cols-2">
                     <label className="flex flex-col gap-1 text-sm font-semibold">
                       Start
                       <input
@@ -619,7 +644,7 @@ export function NotificationsTab() {
         )}
 
         {guideOpen && (
-          <div className="flex flex-col gap-3 text-sm text-ink-soft">
+          <div ref={guideRef} className="scroll-panel flex flex-col gap-3 text-sm text-ink-soft">
             <div>
               <p className="font-semibold text-ink">iPhone &amp; iPad (Safari, iOS 16.4+)</p>
               <ol className="mt-1 list-decimal space-y-1 pl-5">
