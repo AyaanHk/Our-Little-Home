@@ -249,6 +249,45 @@ export function NotificationsTab() {
     }
   }
 
+  async function sendTestPush() {
+    if (pushBusy) return
+    setPushBusy(true)
+    setPushMsg('')
+    try {
+      const { data, error } = await supabase.functions.invoke('send-push', {
+        body: { selfTest: true },
+      })
+      if (error) {
+        setPushMsg('Could not reach the push service right now. Make sure send-push is deployed.')
+      } else {
+        const res = (data ?? {}) as {
+          skipped?: string
+          sent?: number
+          pruned?: number
+          failedStatus?: number
+          failedReason?: string
+        }
+        if (res.skipped === 'unconfigured') {
+          setPushMsg('VAPID secrets are not configured in Supabase Edge Functions yet.')
+        } else if (res.sent && res.sent > 0) {
+          setPushMsg('Test push sent! You should see a notification in a second 🔔')
+        } else if (res.failedStatus !== undefined) {
+          setPushMsg(
+            `Push server returned HTTP ${res.failedStatus}${res.failedReason ? ` (${res.failedReason})` : ''}. Double-check your VAPID keys.`,
+          )
+        } else if (res.pruned && res.pruned > 0) {
+          setPushMsg('This device subscription expired — tap Turn off, then Turn on again.')
+        } else {
+          setPushMsg('No saved subscription found for your account — tap Turn off, then Turn on again.')
+        }
+      }
+    } catch {
+      setPushMsg(SAVE_PROBLEM)
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <section className="card flex flex-col gap-4">
@@ -493,14 +532,24 @@ export function NotificationsTab() {
         ) : (
           <div className="flex flex-wrap items-center gap-3">
             {pushActive ? (
-              <button
-                type="button"
-                disabled={pushBusy}
-                onClick={() => void disablePush()}
-                className="btn-soft"
-              >
-                Turn off push on this device
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={() => void sendTestPush()}
+                  className="btn-primary"
+                >
+                  Send test push 🔔
+                </button>
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={() => void disablePush()}
+                  className="btn-soft"
+                >
+                  Turn off push on this device
+                </button>
+              </>
             ) : (
               <button
                 type="button"

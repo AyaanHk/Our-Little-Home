@@ -453,6 +453,15 @@ describe('send-push', () => {
       expect(res.status).toBe(200)
       expect(await res.json()).toEqual({ ok: true, sent: 1, pruned: 1 })
       expect(h.state.profileUpdates).toEqual([{ id: 'B', patch: { push_subscriptions: [goodSub] } }])
+
+      // selfTest targets the caller's own subscriptions even if quiet hours/toggles are off
+      h.state.profileRows = [
+        { id: 'A', timezone: 'UTC', notification_prefs: { enabled: false }, push_subscriptions: [goodSub] },
+        { id: 'B', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
+      ]
+      const selfRes = await send({ selfTest: true })
+      expect(selfRes.status).toBe(200)
+      expect(await selfRes.json()).toEqual({ ok: true, sent: 1, pruned: 0 })
     } finally {
       fetchSpy.mockRestore()
     }

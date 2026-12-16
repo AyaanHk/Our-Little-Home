@@ -253,12 +253,17 @@ Deno.serve(async (req) => {
   if (userError || !userData?.user) return json({ error: 'Please sign in again.' }, 401)
 
   const body = await req.json().catch(() => null)
+  const selfTest = body?.selfTest === true
   const type = typeof body?.type === 'string' ? body.type : ''
-  const title = typeof body?.title === 'string' ? body.title.trim() : ''
-  const text = typeof body?.body === 'string' ? body.body.trim() : ''
-  const rawUrl = typeof body?.url === 'string' ? body.url.trim() : '/'
+  const title = selfTest ? 'Our Little Home' : typeof body?.title === 'string' ? body.title.trim() : ''
+  const text = selfTest
+    ? 'Push notifications are working on this device! 🔔'
+    : typeof body?.body === 'string'
+      ? body.body.trim()
+      : ''
+  const rawUrl = selfTest ? '/settings/notifications' : typeof body?.url === 'string' ? body.url.trim() : '/'
 
-  if (!ALLOWED_TYPES.has(type) || title.length < 1 || title.length > 100 || text.length < 1 || text.length > 200) {
+  if (!selfTest && (!ALLOWED_TYPES.has(type) || title.length < 1 || title.length > 100 || text.length < 1 || text.length > 200)) {
     return json({ error: 'Invalid notification payload.' }, 400)
   }
   const url = rawUrl.startsWith('/') && !rawUrl.startsWith('//') ? rawUrl : '/'
@@ -277,59 +282,71 @@ Deno.serve(async (req) => {
   const callerId = userData.user.id
   const caller = list.find((p) => p.id === callerId)
   const other = caller ? list.find((p) => p.id !== callerId) : undefined
-  if (!caller || !other) return json({ error: 'Only the two people in this corner can do this.' }, 403)
+  const target = selfTest ? caller : other
+  if (!caller || !target) return json({ error: 'Only the two people in this corner can do this.' }, 403)
 
-  const prefs =
-    other.notification_prefs && typeof other.notification_prefs === 'object' && !Array.isArray(other.notification_prefs)
-      ? other.notification_prefs
-      : {}
-  const itemsMap =
-    prefs.items && typeof prefs.items === 'object' && !Array.isArray(prefs.items)
-      ? (prefs.items as Record<string, unknown>)
-      : {}
-  const pushMap =
-    prefs.push && typeof prefs.push === 'object' && !Array.isArray(prefs.push)
-      ? (prefs.push as Record<string, unknown>)
-      : {}
-  const itemAllowed =
-    typeof itemsMap[type] === 'boolean'
-      ? itemsMap[type]
-      : typeof prefs[type] === 'boolean'
-        ? prefs[type]
-        : (DEFAULT_ITEM_BY_TYPE[type] ?? false)
-  const pushAllowedForType =
-    typeof pushMap[type] === 'boolean' ? pushMap[type] : (DEFAULT_PUSH_BY_TYPE[type] ?? false)
+  if (!selfTest) {
+    const prefs =
+      target.notification_prefs &&
+      typeof target.notification_prefs === 'object' &&
+      !Array.isArray(target.notification_prefs)
+        ? target.notification_prefs
+        : {}
+    const itemsMap =
+      prefs.items && typeof prefs.items === 'object' && !Array.isArray(prefs.items)
+        ? (prefs.items as Record<string, unknown>)
+        : {}
+    const pushMap =
+      prefs.push && typeof prefs.push === 'object' && !Array.isArray(prefs.push)
+        ? (prefs.push as Record<string, unknown>)
+        : {}
+    const itemAllowed =
+      typeof itemsMap[type] === 'boolean'
+        ? itemsMap[type]
+        : typeof prefs[type] === 'boolean'
+          ? prefs[type]
+          : (DEFAULT_ITEM_BY_TYPE[type] ?? false)
+    const pushAllowedForType =
+      typeof pushMap[type] === 'boolean' ? pushMap[type] : (DEFAULT_PUSH_BY_TYPE[type] ?? false)
 
-  if (prefs.enabled === false || prefs.pushEnabled === false || !itemAllowed || !pushAllowedForType) {
-    return json({ ok: true, skipped: 'disabled' })
-  }
-  if (isQuietNow(prefs, other.timezone || 'UTC')) {
-    return json({ ok: true, skipped: 'quiet_hours' })
+    if (prefs.enabled === false || prefs.pushEnabled === false || !itemAllowed || !pushAllowedForType) {
+      console.log(`[send-push] skipped=disabled type=${type}`)
+      return json({ ok: true, skipped: 'disabled' })
+    }
+    if (isQuietNow(prefs, target.timezone || 'UTC')) {
+      console.log(`[send-push] skipped=quiet_hours type=${type}`)
+      return json({ ok: true, skipped: 'quiet_hours' })
+    }
   }
 
   const vapidPublic = (Deno.env.get('VAPID_PUBLIC_KEY') ?? '').trim()
   const vapidPrivate = (Deno.env.get('VAPID_PRIVATE_KEY') ?? '').trim()
   const vapidSubject = (Deno.env.get('VAPID_SUBJECT') ?? '').trim()
   if (!vapidPublic || !vapidPrivate || !vapidSubject) {
+    console.log('[send-push] skipped=unconfigured')
     return json({ ok: true, skipped: 'unconfigured' })
   }
 
-  const subs = Array.isArray(other.push_subscriptions)
-    ? other.push_subscriptions.filter((s) => s && typeof s.endpoint === 'string' && s.endpoint.startsWith('https://'))
+  const subs = Array.isArray(target.push_subscriptions)
+    ? target.push_subscriptions.filter((s) => s && typeof s.endpoint === 'string' && s.endpoint.startsWith('https://'))
     : []
   if (subs.length === 0) {
+    console.log(`[send-push] no_subscriptions selfTest=${selfTest} type=${type}`)
     return json({ ok: true, sent: 0, pruned: 0 })
   }
 
-  const payloadBytes = te.encode(JSON.stringify({ title, body: text, url, type }))
+  const payloadBytes = te.encode(JSON.stringify({ title, body: text, url, type: selfTest ? 'test' : type }))
   const expiredEndpoints = new Set<string>()
   let sent = 0
+  let failedStatus: number | undefined
+  let failedReason: string | undefined
 
   for (const sub of subs) {
     try {
       const jwt = await signVapidJwt(sub.endpoint, vapidPublic, vapidPrivate, vapidSubject)
       const headers: Record<string, string> = {
         TTL: '86400',
+        Urgency: 'high',
         Authorization: `vapid t=${jwt}, k=${vapidPublic}`,
       }
       let reqBody: ArrayBuffer | undefined
@@ -344,16 +361,30 @@ Deno.serve(async (req) => {
         expiredEndpoints.add(sub.endpoint)
       } else if (res.ok) {
         sent += 1
+      } else {
+        failedStatus = res.status
+        const errText = (await res.text().catch(() => '')).trim().slice(0, 120)
+        failedReason = errText || undefined
+        console.error(`[send-push] endpoint status=${res.status} reason=${failedReason ?? 'unknown'}`)
       }
-    } catch {
-      // Ignore single-endpoint network failures so other devices still receive push.
+    } catch (err) {
+      failedStatus = 0
+      failedReason = err instanceof Error ? err.message.slice(0, 120) : 'request failed'
+      console.error(`[send-push] endpoint error=${failedReason}`)
     }
   }
 
   if (expiredEndpoints.size > 0) {
     const remaining = subs.filter((s) => !expiredEndpoints.has(s.endpoint))
-    await admin.from('profiles').update({ push_subscriptions: remaining }).eq('id', other.id)
+    await admin.from('profiles').update({ push_subscriptions: remaining }).eq('id', target.id)
   }
 
-  return json({ ok: true, sent, pruned: expiredEndpoints.size })
+  console.log(`[send-push] done selfTest=${selfTest} type=${type} subs=${subs.length} sent=${sent} pruned=${expiredEndpoints.size}`)
+  return json({
+    ok: true,
+    sent,
+    pruned: expiredEndpoints.size,
+    ...(failedStatus !== undefined ? { failedStatus } : {}),
+    ...(failedReason ? { failedReason } : {}),
+  })
 })
