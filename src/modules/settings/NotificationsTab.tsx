@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import {
+  NOTIFICATION_MODULES,
   canPromptInstall,
   isStandalonePwa,
   parseNotificationPrefs,
@@ -9,22 +10,12 @@ import {
   triggerInstallPrompt,
   urlBase64ToUint8Array,
   webPushSupport,
+  type NotificationModuleDef,
+  type NotificationModuleId,
   type NotificationPrefs,
   type NotificationType,
 } from '../../lib/notifications'
 import { supabase } from '../../lib/supabase'
-
-const TYPE_ITEMS: { key: NotificationType; emoji: string; label: string; hint: string }[] = [
-  { key: 'feelings', emoji: '🤗', label: 'Feelings & care packages', hint: 'Hugs, kisses, call-me taps, and care packages.' },
-  { key: 'selfies', emoji: '📸', label: 'Show Up selfies & streaks', hint: 'Selfie posts, confirmations, retakes, and streak-at-risk reminders.' },
-  { key: 'notes', emoji: '🌸', label: 'Daily notes & wishes', hint: 'Sweet things, shared wishes, Gratitude Jar, and weekly reviews.' },
-  { key: 'mood', emoji: '🌤️', label: 'Mood & weather', hint: 'Mood orb, daily weather, and battery check-ins.' },
-  { key: 'questions', emoji: '💭', label: 'Daily question', hint: 'When the other person answers today’s question.' },
-  { key: 'letters', emoji: '💌', label: 'Mailbox letters', hint: 'When a sealed letter is posted or arrives.' },
-  { key: 'promises', emoji: '🎟️', label: 'Little promises', hint: 'New coupons and redeemed promises.' },
-  { key: 'voiceNotes', emoji: '🎙️', label: 'Voice notes', hint: 'New audio notes left on your shelf.' },
-  { key: 'pet', emoji: '🐾', label: 'Biscuit & our room', hint: 'Pet snacks, playtime, and new room unlocks.' },
-]
 
 interface StoredPushSub {
   endpoint: string
@@ -66,9 +57,32 @@ function CuteSwitch({
   )
 }
 
+function ChevronIcon({ up }: { up?: boolean }) {
+  return (
+    <span className="notif-chevron-pill" aria-hidden="true">
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 16 16"
+        fill="none"
+        className={`transition-transform duration-200 ${up ? 'rotate-180' : ''}`}
+      >
+        <path
+          d="M3.5 6L8 10.5L12.5 6"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  )
+}
+
 export function NotificationsTab() {
   const { profile, refresh } = useAuth()
   const [prefs, setPrefs] = useState<NotificationPrefs>(() => parseNotificationPrefs(profile?.notification_prefs))
+  const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({})
   const [statusMsg, setStatusMsg] = useState('')
   const [pushMsg, setPushMsg] = useState('')
   const [pushActive, setPushActive] = useState(false)
@@ -130,6 +144,40 @@ export function NotificationsTab() {
     }
     setStatusMsg('Saved ☁️')
     await refresh()
+  }
+
+  function toggleModuleExpanded(id: NotificationModuleId) {
+    setExpandedModules((prev) => ({ ...prev, [id]: !prev[id] }))
+  }
+
+  function toggleModuleInApp(mod: NotificationModuleDef, next: boolean) {
+    const nextItems = { ...prefs.items }
+    for (const sub of mod.submodules) {
+      nextItems[sub.key] = next
+    }
+    void savePrefs({ ...prefs, items: nextItems })
+  }
+
+  function toggleModulePush(mod: NotificationModuleDef, next: boolean) {
+    const nextPush = { ...prefs.push }
+    for (const sub of mod.submodules) {
+      nextPush[sub.key] = next
+    }
+    void savePrefs({ ...prefs, push: nextPush })
+  }
+
+  function toggleSubInApp(key: NotificationType, next: boolean) {
+    void savePrefs({
+      ...prefs,
+      items: { ...prefs.items, [key]: next },
+    })
+  }
+
+  function toggleSubPush(key: NotificationType, next: boolean) {
+    void savePrefs({
+      ...prefs,
+      push: { ...prefs.push, [key]: next },
+    })
   }
 
   async function enablePush() {
@@ -224,11 +272,7 @@ export function NotificationsTab() {
           />
         </div>
 
-        {!prefs.enabled ? (
-          <p className="rounded-2xl bg-bg px-4 py-4 text-sm text-ink-soft">
-            Notifications are paused 🌙 Turn on <strong>Enable notifications</strong> anytime to customize your alerts.
-          </p>
-        ) : (
+        {prefs.enabled && (
           <>
             <div className="flex items-center justify-between gap-3 rounded-2xl bg-bg px-4 py-3">
               <div>
@@ -245,54 +289,114 @@ export function NotificationsTab() {
 
             <div className="flex flex-col gap-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
-                Customize each category
+                Customize each module
               </p>
-              <ul className="flex flex-col gap-2">
-                {TYPE_ITEMS.map((item) => {
-                  const categoryOn = prefs[item.key]
-                  const pushOn = prefs.push[item.key]
-                  return (
-                    <li
-                      key={item.key}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-bg px-4 py-3"
-                    >
-                      <div className="flex min-w-0 flex-1 items-start gap-3">
-                        <span aria-hidden="true" className="mt-0.5 text-xl leading-none">
-                          {item.emoji}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-ink">{item.label}</p>
-                          <p className="text-xs text-ink-soft">{item.hint}</p>
-                        </div>
-                      </div>
+              <ul className="flex flex-col gap-3">
+                {NOTIFICATION_MODULES.map((mod) => {
+                  const activeSubs = mod.submodules.filter((s) => prefs.items[s.key])
+                  const moduleOn = activeSubs.length > 0
+                  const modulePushOn = activeSubs.some((s) => prefs.push[s.key])
+                  const isOpen = Boolean(expandedModules[mod.id])
 
-                      <div className="flex items-center gap-2">
-                        {prefs.pushEnabled && categoryOn && (
+                  return (
+                    <li key={mod.id} className="flex flex-col">
+                      <div className="notif-card">
+                        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                          <div className="flex min-w-0 flex-1 items-center gap-3">
+                            <span aria-hidden="true" className="text-2xl leading-none">
+                              {mod.emoji}
+                            </span>
+                            <p className="font-heading text-base font-semibold text-ink">{mod.label}</p>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {prefs.pushEnabled && moduleOn && (
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={modulePushOn}
+                                aria-label={`Push notification for ${mod.label}`}
+                                disabled={busy}
+                                onClick={() => toggleModulePush(mod, !modulePushOn)}
+                                className="cute-push-pill"
+                              >
+                                <span className="cute-push-dot" aria-hidden="true" />
+                                <span>Push {modulePushOn ? 'on' : 'off'}</span>
+                              </button>
+                            )}
+                            <CuteSwitch
+                              checked={moduleOn}
+                              disabled={busy}
+                              label={mod.label}
+                              onChange={(next) => toggleModuleInApp(mod, next)}
+                            />
+                          </div>
+                        </div>
+
+                        {!isOpen && (
                           <button
                             type="button"
-                            role="switch"
-                            aria-checked={pushOn}
-                            aria-label={`Push notification for ${item.label}`}
-                            disabled={busy}
-                            onClick={() =>
-                              void savePrefs({
-                                ...prefs,
-                                push: { ...prefs.push, [item.key]: !pushOn },
-                              })
-                            }
-                            className="cute-push-pill"
+                            aria-expanded={false}
+                            aria-label={`Expand ${mod.label} options`}
+                            onClick={() => toggleModuleExpanded(mod.id)}
+                            className="notif-expand-bar notif-drawer-tint"
                           >
-                            <span className="cute-push-dot" aria-hidden="true" />
-                            <span>Push {pushOn ? 'on' : 'off'}</span>
+                            <ChevronIcon />
                           </button>
                         )}
-                        <CuteSwitch
-                          checked={categoryOn}
-                          disabled={busy}
-                          label={item.label}
-                          onChange={(next) => void savePrefs({ ...prefs, [item.key]: next })}
-                        />
                       </div>
+
+                      {isOpen && (
+                        <div className="notif-sub-drawer notif-drawer-tint">
+                          <ul className="flex flex-col px-3 py-1">
+                            {mod.submodules.map((sub) => {
+                              const subOn = prefs.items[sub.key]
+                              const subPushOn = prefs.push[sub.key]
+                              return (
+                                <li
+                                  key={sub.key}
+                                  className="notif-sub-row flex flex-wrap items-center justify-between gap-2 py-2"
+                                >
+                                  <span className="min-w-0 flex-1 text-sm font-semibold text-ink">
+                                    {sub.label}
+                                  </span>
+                                  <div className="flex items-center gap-2">
+                                    {prefs.pushEnabled && subOn && (
+                                      <button
+                                        type="button"
+                                        role="switch"
+                                        aria-checked={subPushOn}
+                                        aria-label={`Push notification for ${sub.label}`}
+                                        disabled={busy}
+                                        onClick={() => toggleSubPush(sub.key, !subPushOn)}
+                                        className="cute-push-pill"
+                                      >
+                                        <span className="cute-push-dot" aria-hidden="true" />
+                                        <span>Push {subPushOn ? 'on' : 'off'}</span>
+                                      </button>
+                                    )}
+                                    <CuteSwitch
+                                      checked={subOn}
+                                      disabled={busy}
+                                      label={sub.label}
+                                      onChange={(next) => toggleSubInApp(sub.key, next)}
+                                    />
+                                  </div>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                          <button
+                            type="button"
+                            aria-expanded={true}
+                            aria-label={`Collapse ${mod.label} options`}
+                            onClick={() => toggleModuleExpanded(mod.id)}
+                            className="notif-expand-bar notif-drawer-tint"
+                          >
+                            <ChevronIcon up />
+                          </button>
+                        </div>
+                      )}
                     </li>
                   )
                 })}

@@ -115,7 +115,7 @@ export function ComfortTab() {
     setPackageNote('')
     show({ message: `Care package on its way to ${preferredName(other)} 🎁` })
     void sendPushNotice({
-      type: 'feelings',
+      type: 'carePackages',
       title: `${preferredName(profile, 'Someone')} sent you a care package 🎁`,
       body: itemText,
       url: PATHS.comfort,

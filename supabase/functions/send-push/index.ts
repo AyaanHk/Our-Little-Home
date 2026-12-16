@@ -5,28 +5,75 @@
 // If VAPID keys are not configured yet, returns { ok: true, skipped: 'unconfigured' } gracefully.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
-const ALLOWED_TYPES = new Set([
-  'feelings',
-  'selfies',
-  'letters',
-  'promises',
-  'voiceNotes',
-  'notes',
-  'questions',
-  'mood',
-  'pet',
-])
+const DEFAULT_ITEM_BY_TYPE: Record<string, boolean> = {
+  feelings: true,
+  promises: true,
+  letters: true,
+  voiceNotes: true,
+  selfies: true,
+  streaks: true,
+  notes: true,
+  gratitude: true,
+  questions: true,
+  reviews: true,
+  moodOrb: true,
+  weather: true,
+  battery: true,
+  carePackages: true,
+  mood: true,
+  pet: true,
+  room: true,
+  capsules: false,
+  timeline: false,
+  corkboard: false,
+  onThisDay: false,
+  quiz: false,
+  puzzles: false,
+  thisOrThat: false,
+  trivia: false,
+  bucketList: false,
+  adventureWheel: false,
+  goalsGarden: false,
+  wishlist: false,
+  unlockables: false,
+  surpriseBox: false,
+  badges: false,
+}
 const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {
   feelings: true,
-  selfies: true,
-  letters: true,
   promises: true,
+  letters: true,
   voiceNotes: true,
+  selfies: true,
+  streaks: true,
   notes: true,
+  gratitude: true,
   questions: true,
+  reviews: true,
+  moodOrb: true,
+  weather: true,
+  battery: true,
+  carePackages: true,
   mood: true,
   pet: false,
+  room: false,
+  capsules: false,
+  timeline: false,
+  corkboard: false,
+  onThisDay: false,
+  quiz: false,
+  puzzles: false,
+  thisOrThat: false,
+  trivia: false,
+  bucketList: false,
+  adventureWheel: false,
+  goalsGarden: false,
+  wishlist: false,
+  unlockables: false,
+  surpriseBox: false,
+  badges: false,
 }
+const ALLOWED_TYPES = new Set(Object.keys(DEFAULT_ITEM_BY_TYPE))
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/
 
 const cors = {
@@ -236,14 +283,24 @@ Deno.serve(async (req) => {
     other.notification_prefs && typeof other.notification_prefs === 'object' && !Array.isArray(other.notification_prefs)
       ? other.notification_prefs
       : {}
+  const itemsMap =
+    prefs.items && typeof prefs.items === 'object' && !Array.isArray(prefs.items)
+      ? (prefs.items as Record<string, unknown>)
+      : {}
   const pushMap =
     prefs.push && typeof prefs.push === 'object' && !Array.isArray(prefs.push)
       ? (prefs.push as Record<string, unknown>)
       : {}
+  const itemAllowed =
+    typeof itemsMap[type] === 'boolean'
+      ? itemsMap[type]
+      : typeof prefs[type] === 'boolean'
+        ? prefs[type]
+        : (DEFAULT_ITEM_BY_TYPE[type] ?? false)
   const pushAllowedForType =
     typeof pushMap[type] === 'boolean' ? pushMap[type] : (DEFAULT_PUSH_BY_TYPE[type] ?? false)
 
-  if (prefs.enabled === false || prefs.pushEnabled === false || prefs[type] === false || !pushAllowedForType) {
+  if (prefs.enabled === false || prefs.pushEnabled === false || !itemAllowed || !pushAllowedForType) {
     return json({ ok: true, skipped: 'disabled' })
   }
   if (isQuietNow(prefs, other.timezone || 'UTC')) {

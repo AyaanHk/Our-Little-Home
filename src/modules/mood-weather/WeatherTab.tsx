@@ -71,7 +71,7 @@ export function WeatherTab() {
     await refresh()
     const picked = weatherFor(id)
     void sendPushNotice({
-      type: 'mood',
+      type: 'weather',
       title: `${preferredName(profile, 'Someone')} updated today's weather ${picked?.emoji ?? '🌤️'}`,
       body: picked ? `Today feels ${picked.label.toLowerCase()}.` : 'Open Our Weather to check the forecast.',
       url: '/mood-weather/our-weather',

@@ -89,7 +89,7 @@ function JarEntryForm({ kind, senderName, onAdded }: { kind: GratitudeKind; send
     setBody('')
     show({ message: copy.toast })
     void sendPushNotice({
-      type: 'notes',
+      type: 'gratitude',
       title: `${senderName} dropped a note into the Gratitude Jar ✨`,
       body: 'Open Daily Notes to shake the jar.',
       url: '/daily-notes/gratitude-jar',

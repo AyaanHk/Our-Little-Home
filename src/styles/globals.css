@@ -568,3 +568,65 @@
 .cute-push-pill[aria-checked='true'] .cute-push-dot {
   background: var(--primary);
 }
+
+/* Expandable module cards & tinted narrower submodule drawers */
+.notif-card {
+  border-radius: 20px;
+  background: var(--bg);
+  border: 1.5px solid color-mix(in srgb, var(--line) 48%, transparent);
+  overflow: hidden;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--plum) 8%, transparent);
+}
+.notif-drawer-tint {
+  background: color-mix(in srgb, var(--lavender) 42%, var(--card));
+}
+:root[data-theme='night'] .notif-drawer-tint {
+  background: color-mix(in srgb, var(--card2) 86%, var(--bg));
+}
+.notif-expand-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.25rem 0.75rem;
+  border-top: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+.notif-expand-bar:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--lavender) 58%, var(--card));
+}
+:root[data-theme='night'] .notif-expand-bar:hover {
+  background: color-mix(in srgb, var(--card2) 96%, var(--primary));
+}
+.notif-chevron-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 20px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--bg) 65%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
+}
+@keyframes drawer-drop {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.notif-sub-drawer {
+  margin-inline: 0.75rem;
+  border-radius: 0 0 18px 18px;
+  border: 1.5px solid color-mix(in srgb, var(--line) 48%, transparent);
+  border-top: 0;
+  overflow: hidden;
+  animation: drawer-drop 0.22s ease-out both;
+}
+.notif-sub-row {
+  border-top: 1px solid color-mix(in srgb, var(--line) 30%, transparent);
+}
+.notif-sub-row:first-child {
+  border-top: 0;
+}

@@ -384,12 +384,25 @@ describe('send-push', () => {
       skipped: 'unconfigured',
     })
 
-    // User opts into pet push and opts out of notes push
+    // User opts into pet push and opts out of notes push; upcoming modules (e.g. capsules) default OFF
+    expect(await (await send({ type: 'capsules', title: 'Capsule', body: 'Unlocked!' })).json()).toEqual({
+      ok: true,
+      skipped: 'disabled',
+    })
     h.state.profileRows = [
       { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
-      { id: 'B', timezone: 'UTC', notification_prefs: { push: { pet: true, notes: false } }, push_subscriptions: [] },
+      {
+        id: 'B',
+        timezone: 'UTC',
+        notification_prefs: { items: { capsules: true }, push: { pet: true, notes: false, capsules: true } },
+        push_subscriptions: [],
+      },
     ]
     expect(await (await send({ type: 'pet', title: 'Biscuit', body: 'Snack time' })).json()).toEqual({
+      ok: true,
+      skipped: 'unconfigured',
+    })
+    expect(await (await send({ type: 'capsules', title: 'Capsule', body: 'Unlocked!' })).json()).toEqual({
       ok: true,
       skipped: 'unconfigured',
     })

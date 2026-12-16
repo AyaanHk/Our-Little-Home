@@ -5,16 +5,172 @@ import { supabase } from './supabase'
 import { whenPhrase } from './time'
 import { roomItemFor } from './world'
 
+export type NotificationModuleId =
+  | 'reachOut'
+  | 'showUp'
+  | 'dailyNotes'
+  | 'moodWeather'
+  | 'world'
+  | 'memories'
+  | 'playTogether'
+  | 'adventures'
+  | 'surprises'
+
 export type NotificationType =
   | 'feelings'
-  | 'selfies'
-  | 'letters'
   | 'promises'
+  | 'letters'
   | 'voiceNotes'
+  | 'selfies'
+  | 'streaks'
   | 'notes'
+  | 'gratitude'
   | 'questions'
-  | 'mood'
+  | 'reviews'
+  | 'moodOrb'
+  | 'weather'
+  | 'battery'
+  | 'carePackages'
   | 'pet'
+  | 'room'
+  | 'capsules'
+  | 'timeline'
+  | 'corkboard'
+  | 'onThisDay'
+  | 'quiz'
+  | 'puzzles'
+  | 'thisOrThat'
+  | 'trivia'
+  | 'bucketList'
+  | 'adventureWheel'
+  | 'goalsGarden'
+  | 'wishlist'
+  | 'unlockables'
+  | 'surpriseBox'
+  | 'badges'
+
+export interface NotificationSubmoduleDef {
+  key: NotificationType
+  label: string
+  defaultEnabled: boolean
+  defaultPush: boolean
+}
+
+export interface NotificationModuleDef {
+  id: NotificationModuleId
+  emoji: string
+  label: string
+  submodules: readonly NotificationSubmoduleDef[]
+}
+
+export const NOTIFICATION_MODULES: readonly NotificationModuleDef[] = [
+  {
+    id: 'reachOut',
+    emoji: '💌',
+    label: 'Reach Out',
+    submodules: [
+      { key: 'feelings', label: 'Send a Feeling', defaultEnabled: true, defaultPush: true },
+      { key: 'promises', label: 'Little Promises', defaultEnabled: true, defaultPush: true },
+      { key: 'letters', label: 'Mailbox', defaultEnabled: true, defaultPush: true },
+      { key: 'voiceNotes', label: 'Voice Note Drawer', defaultEnabled: true, defaultPush: true },
+    ],
+  },
+  {
+    id: 'showUp',
+    emoji: '📸',
+    label: 'Show Up',
+    submodules: [
+      { key: 'selfies', label: "Today's Booth", defaultEnabled: true, defaultPush: true },
+      { key: 'streaks', label: 'Streaks & Grace', defaultEnabled: true, defaultPush: true },
+    ],
+  },
+  {
+    id: 'dailyNotes',
+    emoji: '🌸',
+    label: 'Daily Notes',
+    submodules: [
+      { key: 'notes', label: 'Sweet Things & Little Wishes', defaultEnabled: true, defaultPush: true },
+      { key: 'gratitude', label: 'Gratitude Jar', defaultEnabled: true, defaultPush: true },
+      { key: 'questions', label: 'Question of the Day', defaultEnabled: true, defaultPush: true },
+      { key: 'reviews', label: 'Weekly Review', defaultEnabled: true, defaultPush: true },
+    ],
+  },
+  {
+    id: 'moodWeather',
+    emoji: '🌤️',
+    label: 'Mood & Weather',
+    submodules: [
+      { key: 'moodOrb', label: 'Check-in Orb', defaultEnabled: true, defaultPush: true },
+      { key: 'weather', label: 'Our Weather', defaultEnabled: true, defaultPush: true },
+      { key: 'battery', label: 'Battery Meter', defaultEnabled: true, defaultPush: true },
+      { key: 'carePackages', label: 'Comfort Menu', defaultEnabled: true, defaultPush: true },
+    ],
+  },
+  {
+    id: 'world',
+    emoji: '🏡',
+    label: 'Our Little World',
+    submodules: [
+      { key: 'pet', label: 'Pet Corner', defaultEnabled: true, defaultPush: false },
+      { key: 'room', label: 'The Room', defaultEnabled: true, defaultPush: false },
+    ],
+  },
+  {
+    id: 'memories',
+    emoji: '🔮',
+    label: 'Time Capsule & Memories',
+    submodules: [
+      { key: 'capsules', label: 'Capsule Vault', defaultEnabled: false, defaultPush: false },
+      { key: 'timeline', label: 'Timeline Path', defaultEnabled: false, defaultPush: false },
+      { key: 'corkboard', label: 'Photo Corkboard', defaultEnabled: false, defaultPush: false },
+      { key: 'onThisDay', label: 'On This Day', defaultEnabled: false, defaultPush: false },
+    ],
+  },
+  {
+    id: 'playTogether',
+    emoji: '🎮',
+    label: 'Play Together',
+    submodules: [
+      { key: 'quiz', label: 'Know-Me Quiz', defaultEnabled: false, defaultPush: false },
+      { key: 'puzzles', label: 'Co-op Puzzles', defaultEnabled: false, defaultPush: false },
+      { key: 'thisOrThat', label: 'This or That', defaultEnabled: false, defaultPush: false },
+      { key: 'trivia', label: 'Us Trivia', defaultEnabled: false, defaultPush: false },
+    ],
+  },
+  {
+    id: 'adventures',
+    emoji: '🗺️',
+    label: 'Adventures & Dreams',
+    submodules: [
+      { key: 'bucketList', label: 'Bucket List Map', defaultEnabled: false, defaultPush: false },
+      { key: 'adventureWheel', label: 'Adventure Wheel', defaultEnabled: false, defaultPush: false },
+      { key: 'goalsGarden', label: 'Goals Garden', defaultEnabled: false, defaultPush: false },
+      { key: 'wishlist', label: 'Secret Wishlist', defaultEnabled: false, defaultPush: false },
+    ],
+  },
+  {
+    id: 'surprises',
+    emoji: '🎁',
+    label: 'Surprises & Rewards',
+    submodules: [
+      { key: 'unlockables', label: 'Unlockables', defaultEnabled: false, defaultPush: false },
+      { key: 'surpriseBox', label: 'Daily Surprise Box', defaultEnabled: false, defaultPush: false },
+      { key: 'badges', label: 'Badges', defaultEnabled: false, defaultPush: false },
+    ],
+  },
+]
+
+export const ALL_NOTIFICATION_TYPES: readonly NotificationType[] = NOTIFICATION_MODULES.flatMap((m) =>
+  m.submodules.map((s) => s.key),
+)
+
+export const DEFAULT_ITEM_PREFS: Record<NotificationType, boolean> = Object.fromEntries(
+  NOTIFICATION_MODULES.flatMap((m) => m.submodules.map((s) => [s.key, s.defaultEnabled])),
+) as Record<NotificationType, boolean>
+
+export const DEFAULT_PUSH_PREFS: Record<NotificationType, boolean> = Object.fromEntries(
+  NOTIFICATION_MODULES.flatMap((m) => m.submodules.map((s) => [s.key, s.defaultPush])),
+) as Record<NotificationType, boolean>
 
 export interface QuietHoursPref {
   enabled: boolean
@@ -25,43 +181,15 @@ export interface QuietHoursPref {
 export interface NotificationPrefs {
   enabled: boolean
   pushEnabled: boolean
-  feelings: boolean
-  selfies: boolean
-  letters: boolean
-  promises: boolean
-  voiceNotes: boolean
-  notes: boolean
-  questions: boolean
-  mood: boolean
-  pet: boolean
+  items: Record<NotificationType, boolean>
   push: Record<NotificationType, boolean>
   quietHours: QuietHoursPref
-}
-
-export const DEFAULT_PUSH_PREFS: Record<NotificationType, boolean> = {
-  feelings: true,
-  selfies: true,
-  letters: true,
-  promises: true,
-  voiceNotes: true,
-  notes: true,
-  questions: true,
-  mood: true,
-  pet: false,
 }
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   enabled: true,
   pushEnabled: true,
-  feelings: true,
-  selfies: true,
-  letters: true,
-  promises: true,
-  voiceNotes: true,
-  notes: true,
-  questions: true,
-  mood: true,
-  pet: true,
+  items: { ...DEFAULT_ITEM_PREFS },
   push: { ...DEFAULT_PUSH_PREFS },
   quietHours: {
     enabled: false,
@@ -80,45 +208,62 @@ function boolOr(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback
 }
 
+const LEGACY_GROUP_FOR: Partial<Record<NotificationType, string>> = {
+  moodOrb: 'mood',
+  weather: 'mood',
+  battery: 'mood',
+  carePackages: 'feelings',
+  gratitude: 'notes',
+  reviews: 'notes',
+  streaks: 'selfies',
+  room: 'pet',
+}
+
 export function parseNotificationPrefs(raw: unknown): NotificationPrefs {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return {
       ...DEFAULT_NOTIFICATION_PREFS,
+      items: { ...DEFAULT_ITEM_PREFS },
       push: { ...DEFAULT_PUSH_PREFS },
       quietHours: { ...DEFAULT_NOTIFICATION_PREFS.quietHours },
     }
   }
   const obj = raw as Record<string, unknown>
-  const qh = obj.quietHours && typeof obj.quietHours === 'object' && !Array.isArray(obj.quietHours)
-    ? (obj.quietHours as Record<string, unknown>)
+  const itemsRaw = obj.items && typeof obj.items === 'object' && !Array.isArray(obj.items)
+    ? (obj.items as Record<string, unknown>)
     : {}
   const pushRaw = obj.push && typeof obj.push === 'object' && !Array.isArray(obj.push)
     ? (obj.push as Record<string, unknown>)
     : {}
+  const qh = obj.quietHours && typeof obj.quietHours === 'object' && !Array.isArray(obj.quietHours)
+    ? (obj.quietHours as Record<string, unknown>)
+    : {}
+
+  const items = { ...DEFAULT_ITEM_PREFS }
+  const push = { ...DEFAULT_PUSH_PREFS }
+
+  for (const key of ALL_NOTIFICATION_TYPES) {
+    const legacyKey = LEGACY_GROUP_FOR[key]
+    if (typeof itemsRaw[key] === 'boolean') {
+      items[key] = itemsRaw[key] as boolean
+    } else if (typeof obj[key] === 'boolean') {
+      items[key] = obj[key] as boolean
+    } else if (legacyKey && typeof obj[legacyKey] === 'boolean') {
+      items[key] = obj[legacyKey] as boolean
+    }
+
+    if (typeof pushRaw[key] === 'boolean') {
+      push[key] = pushRaw[key] as boolean
+    } else if (legacyKey && typeof pushRaw[legacyKey] === 'boolean') {
+      push[key] = pushRaw[legacyKey] as boolean
+    }
+  }
 
   return {
     enabled: boolOr(obj.enabled, DEFAULT_NOTIFICATION_PREFS.enabled),
     pushEnabled: boolOr(obj.pushEnabled, DEFAULT_NOTIFICATION_PREFS.pushEnabled),
-    feelings: boolOr(obj.feelings, DEFAULT_NOTIFICATION_PREFS.feelings),
-    selfies: boolOr(obj.selfies, DEFAULT_NOTIFICATION_PREFS.selfies),
-    letters: boolOr(obj.letters, DEFAULT_NOTIFICATION_PREFS.letters),
-    promises: boolOr(obj.promises, DEFAULT_NOTIFICATION_PREFS.promises),
-    voiceNotes: boolOr(obj.voiceNotes, DEFAULT_NOTIFICATION_PREFS.voiceNotes),
-    notes: boolOr(obj.notes, DEFAULT_NOTIFICATION_PREFS.notes),
-    questions: boolOr(obj.questions, DEFAULT_NOTIFICATION_PREFS.questions),
-    mood: boolOr(obj.mood, DEFAULT_NOTIFICATION_PREFS.mood),
-    pet: boolOr(obj.pet, DEFAULT_NOTIFICATION_PREFS.pet),
-    push: {
-      feelings: boolOr(pushRaw.feelings, DEFAULT_PUSH_PREFS.feelings),
-      selfies: boolOr(pushRaw.selfies, DEFAULT_PUSH_PREFS.selfies),
-      letters: boolOr(pushRaw.letters, DEFAULT_PUSH_PREFS.letters),
-      promises: boolOr(pushRaw.promises, DEFAULT_PUSH_PREFS.promises),
-      voiceNotes: boolOr(pushRaw.voiceNotes, DEFAULT_PUSH_PREFS.voiceNotes),
-      notes: boolOr(pushRaw.notes, DEFAULT_PUSH_PREFS.notes),
-      questions: boolOr(pushRaw.questions, DEFAULT_PUSH_PREFS.questions),
-      mood: boolOr(pushRaw.mood, DEFAULT_PUSH_PREFS.mood),
-      pet: boolOr(pushRaw.pet, DEFAULT_PUSH_PREFS.pet),
-    },
+    items,
+    push,
     quietHours: {
       enabled: boolOr(qh.enabled, DEFAULT_NOTIFICATION_PREFS.quietHours.enabled),
       start: validClock(qh.start, DEFAULT_NOTIFICATION_PREFS.quietHours.start),
@@ -156,7 +301,6 @@ export function isWithinQuietHours(
   if (start < end) {
     return current >= start && current < end
   }
-  // Overnight wrap (e.g. 22:30 -> 07:30)
   return current >= start || current < end
 }
 
@@ -182,38 +326,38 @@ export function buildNotifications(
   const items: AppNotification[] = []
 
   // 1. Unseen feelings and care packages
-  if (prefs.feelings) {
-    for (const f of corner.recentFeelings) {
-      if (f.seen_at) continue
-      const who = names[f.from_id] ?? 'Someone'
-      if (f.type === 'care-package') {
-        items.push({
-          key: `notif-feeling-${f.id}`,
-          emoji: '🎁',
-          title: `${who} sent you a care package`,
-          subtitle: f.item?.trim() || 'Open Comfort Menu to see it',
-          to: PATHS.comfort,
-          unread: true,
-          createdAt: f.created_at,
-        })
-        continue
-      }
-      const meta = feelingMetaFor(f.type)
-      if (!meta) continue
+  for (const f of corner.recentFeelings) {
+    if (f.seen_at) continue
+    const who = names[f.from_id] ?? 'Someone'
+    if (f.type === 'care-package') {
+      if (!prefs.items.carePackages) continue
       items.push({
         key: `notif-feeling-${f.id}`,
-        emoji: meta.emoji,
-        title: `${who} ${meta.receivedPhrase}`,
-        subtitle: 'Tap to see in Reach Out',
-        to: PATHS.sendFeeling,
+        emoji: '🎁',
+        title: `${who} sent you a care package`,
+        subtitle: f.item?.trim() || 'Open Comfort Menu to see it',
+        to: PATHS.comfort,
         unread: true,
         createdAt: f.created_at,
       })
+      continue
     }
+    if (!prefs.items.feelings) continue
+    const meta = feelingMetaFor(f.type)
+    if (!meta) continue
+    items.push({
+      key: `notif-feeling-${f.id}`,
+      emoji: meta.emoji,
+      title: `${who} ${meta.receivedPhrase}`,
+      subtitle: 'Tap to see in Reach Out',
+      to: PATHS.sendFeeling,
+      unread: true,
+      createdAt: f.created_at,
+    })
   }
 
-  // 2. Selfie check-in needing attention + gentle evening streak reminder
-  if (prefs.selfies) {
+  // 2. Selfie check-in needing attention
+  if (prefs.items.selfies) {
     const otherPendingSelfie = corner.selfies.find((s) => s.author_id !== meId && s.status === 'pending')
     if (otherPendingSelfie) {
       const who = names[otherPendingSelfie.author_id] ?? 'Someone'
@@ -237,7 +381,10 @@ export function buildNotifications(
         unread: true,
       })
     }
+  }
 
+  // 2b. Gentle evening streak reminder
+  if (prefs.items.streaks) {
     const streakCount = corner.streakSummary?.current ?? 0
     const mySelfie = corner.selfies.find((s) => s.author_id === meId)
     const bothConfirmedToday =
@@ -266,7 +413,7 @@ export function buildNotifications(
   }
 
   // 3. Delivered unopened letters
-  if (prefs.letters) {
+  if (prefs.items.letters) {
     for (const l of corner.deliveredLettersWaiting ?? []) {
       const who = names[l.from_id] ?? 'Someone'
       items.push({
@@ -282,7 +429,7 @@ export function buildNotifications(
   }
 
   // 4. Active unredeemed promises for me
-  if (prefs.promises) {
+  if (prefs.items.promises) {
     for (const p of corner.activePromisesForMe ?? []) {
       const who = names[p.from_id] ?? 'Someone'
       items.push({
@@ -298,7 +445,7 @@ export function buildNotifications(
   }
 
   // 5. Recent voice notes received in last 24h
-  if (prefs.voiceNotes) {
+  if (prefs.items.voiceNotes) {
     for (const v of corner.recentVoiceNotes ?? []) {
       const who = names[v.from_id] ?? 'Someone'
       items.push({
@@ -314,7 +461,7 @@ export function buildNotifications(
   }
 
   // 6. Recent daily notes from the other person (last 24h)
-  if (prefs.notes && corner.recentNotes > 0) {
+  if (prefs.items.notes && corner.recentNotes > 0) {
     items.push({
       key: `notif-notes-${corner.day}-${corner.recentNotes}`,
       emoji: '🌸',
@@ -329,7 +476,7 @@ export function buildNotifications(
   }
 
   // 7. Sealed letters on the way (non-unread info)
-  if (prefs.letters) {
+  if (prefs.items.letters) {
     for (const u of corner.upcomingLetters) {
       const who = names[u.from_id] ?? 'Someone'
       items.push({
@@ -347,7 +494,7 @@ export function buildNotifications(
   // 8. Recent notable feed events (non-unread)
   for (const e of corner.events) {
     const who = (e.actor_id && names[e.actor_id]) || 'Someone'
-    if (e.type === 'selfie_confirmed' && e.actor_id !== meId && prefs.selfies) {
+    if (e.type === 'selfie_confirmed' && e.actor_id !== meId && prefs.items.selfies) {
       items.push({
         key: `notif-event-${e.id}`,
         emoji: '📸',
@@ -357,7 +504,7 @@ export function buildNotifications(
         unread: false,
         createdAt: e.created_at,
       })
-    } else if (e.type === 'promise_redeemed' && e.actor_id !== meId && prefs.promises) {
+    } else if (e.type === 'promise_redeemed' && e.actor_id !== meId && prefs.items.promises) {
       const title = typeof e.payload?.title === 'string' ? e.payload.title : 'a promise'
       items.push({
         key: `notif-event-${e.id}`,
@@ -368,7 +515,7 @@ export function buildNotifications(
         unread: false,
         createdAt: e.created_at,
       })
-    } else if (e.type === 'room_unlock' && prefs.pet) {
+    } else if (e.type === 'room_unlock' && prefs.items.room) {
       const itemKey = typeof e.payload?.item_key === 'string' ? e.payload.item_key : ''
       if (!itemKey) continue
       const label = roomItemFor(itemKey)?.label ?? itemKey.replace(/_/g, ' ')

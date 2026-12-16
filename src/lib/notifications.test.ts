@@ -1,7 +1,9 @@
 import type { CornerData } from './cornerData'
 import {
+  DEFAULT_ITEM_PREFS,
   DEFAULT_NOTIFICATION_PREFS,
   DEFAULT_PUSH_PREFS,
+  NOTIFICATION_MODULES,
   buildNotifications,
   isWithinQuietHours,
   parseNotificationPrefs,
@@ -35,38 +37,51 @@ const emptyCorner = (over: Partial<CornerData> = {}): CornerData => ({
 })
 
 describe('notification preferences and quiet hours', () => {
-  it('parses defaults safely for null, arrays, and partial objects', () => {
-    expect(parseNotificationPrefs(null)).toEqual(DEFAULT_NOTIFICATION_PREFS)
-    expect(parseNotificationPrefs([])).toEqual(DEFAULT_NOTIFICATION_PREFS)
+  it('defines all 9 modules with built modules ON and upcoming modules OFF by default', () => {
+    expect(NOTIFICATION_MODULES).toHaveLength(9)
+    expect(DEFAULT_ITEM_PREFS.feelings).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.selfies).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.notes).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.moodOrb).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.pet).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.capsules).toBe(false)
+    expect(DEFAULT_ITEM_PREFS.quiz).toBe(false)
+    expect(DEFAULT_ITEM_PREFS.bucketList).toBe(false)
+    expect(DEFAULT_ITEM_PREFS.badges).toBe(false)
+
     expect(DEFAULT_PUSH_PREFS.selfies).toBe(true)
     expect(DEFAULT_PUSH_PREFS.notes).toBe(true)
-    expect(DEFAULT_PUSH_PREFS.mood).toBe(true)
+    expect(DEFAULT_PUSH_PREFS.moodOrb).toBe(true)
     expect(DEFAULT_PUSH_PREFS.pet).toBe(false)
-    expect(
-      parseNotificationPrefs({
-        feelings: false,
-        push: { pet: true, mood: false },
-        quietHours: { enabled: true, start: '23:00', end: 'bad-time' },
-      }),
-    ).toEqual({
-      ...DEFAULT_NOTIFICATION_PREFS,
+    expect(DEFAULT_PUSH_PREFS.capsules).toBe(false)
+  })
+
+  it('parses defaults safely and stays backward-compatible with older flat prefs', () => {
+    expect(parseNotificationPrefs(null)).toEqual(DEFAULT_NOTIFICATION_PREFS)
+    expect(parseNotificationPrefs([])).toEqual(DEFAULT_NOTIFICATION_PREFS)
+    const parsed = parseNotificationPrefs({
       feelings: false,
-      push: { ...DEFAULT_PUSH_PREFS, pet: true, mood: false },
-      quietHours: { enabled: true, start: '23:00', end: '07:30' },
+      mood: false,
+      items: { capsules: true },
+      push: { pet: true, mood: false },
+      quietHours: { enabled: true, start: '23:00', end: 'bad-time' },
     })
+    expect(parsed.items.feelings).toBe(false)
+    expect(parsed.items.moodOrb).toBe(false)
+    expect(parsed.items.weather).toBe(false)
+    expect(parsed.items.capsules).toBe(true)
+    expect(parsed.push.pet).toBe(true)
+    expect(parsed.push.moodOrb).toBe(false)
+    expect(parsed.quietHours).toEqual({ enabled: true, start: '23:00', end: '07:30' })
   })
 
   it('handles overnight quiet hours across timezones (22:30 -> 07:30)', () => {
     const prefs = parseNotificationPrefs({
       quietHours: { enabled: true, start: '22:30', end: '07:30' },
     })
-    // 18:00 UTC = 23:00 Asia/Karachi -> inside quiet hours
     expect(isWithinQuietHours(prefs, 'Asia/Karachi', new Date('2026-12-16T18:00:00Z'))).toBe(true)
-    // 02:00 UTC = 07:00 Asia/Karachi -> inside quiet hours
     expect(isWithinQuietHours(prefs, 'Asia/Karachi', new Date('2026-12-16T02:00:00Z'))).toBe(true)
-    // 02:30 UTC = 07:30 Asia/Karachi -> end boundary is exclusive -> outside
     expect(isWithinQuietHours(prefs, 'Asia/Karachi', new Date('2026-12-16T02:30:00Z'))).toBe(false)
-    // 10:00 UTC = 15:00 Asia/Karachi -> outside
     expect(isWithinQuietHours(prefs, 'Asia/Karachi', new Date('2026-12-16T10:00:00Z'))).toBe(false)
   })
 

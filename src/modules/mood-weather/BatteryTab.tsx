@@ -53,7 +53,7 @@ export function BatteryTab() {
     setBusy(false)
     show({ message: 'Your battery is updated 🔋' })
     void sendPushNotice({
-      type: 'mood',
+      type: 'battery',
       title: `${preferredName(profile, 'Someone')} updated their battery (${value}%) 🔋`,
       body: info.level === 'low' ? 'Running a little low today — maybe send some extra warmth.' : info.label,
       url: '/mood-weather/battery-meter',

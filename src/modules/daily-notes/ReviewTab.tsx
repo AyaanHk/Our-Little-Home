@@ -114,7 +114,7 @@ export function ReviewTab() {
     setNextWeek('')
     show({ message: 'Review saved 🌙' })
     void sendPushNotice({
-      type: 'notes',
+      type: 'reviews',
       title: `${preferredName(profile, 'Someone')} finished this week's review 🌙`,
       body: 'Submit yours to reveal both reviews together.',
       url: '/daily-notes/weekly-review',

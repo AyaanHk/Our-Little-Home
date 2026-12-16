@@ -56,7 +56,7 @@ export function OrbTab() {
     show({ message: 'Your orb is shining ☁️' })
     const savedDef = moodFor(color)
     void sendPushNotice({
-      type: 'mood',
+      type: 'moodOrb',
       title: `${preferredName(profile, 'Someone')} updated their mood orb ☁️`,
       body: savedDef ? `Feeling ${savedDef.label.toLowerCase()} today.` : 'Open Mood & Weather to check in.',
       url: PATHS.mood,
