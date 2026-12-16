@@ -2,8 +2,11 @@ import {
   FEELING_BUTTONS,
   PROMISE_PRESETS,
   STATIONERY_THEMES,
+  clampToFutureDateTime,
+  earliestCustomDelivery,
   feelingMetaFor,
   formatDuration,
+  isPastDateTime,
   isPromiseExpired,
   letterDeliveryPresets,
   pickVoiceMimeType,
@@ -53,6 +56,23 @@ describe('reachOut pure helpers', () => {
     expect(presets[1].iso).toBe('2026-12-17T04:00:00.000Z')
     // This weekend Saturday Dec 19 10:00 Asia/Karachi = 05:00 UTC
     expect(presets[2].iso).toBe('2026-12-19T05:00:00.000Z')
+  })
+
+  it('computes earliest custom delivery slot and blocks past dates/times (including late-night rollover)', () => {
+    const dec16At10pm = new Date('2026-12-16T22:00:00Z')
+    expect(earliestCustomDelivery('UTC', dec16At10pm)).toEqual({ date: '2026-12-16', hour: 22, minute: 5 })
+    expect(isPastDateTime({ date: '2026-12-16', hour: 21, minute: 0 }, 'UTC', dec16At10pm)).toBe(true)
+    expect(isPastDateTime({ date: '2026-12-15', hour: 23, minute: 55 }, 'UTC', dec16At10pm)).toBe(true)
+    expect(isPastDateTime({ date: '2026-12-16', hour: 22, minute: 5 }, 'UTC', dec16At10pm)).toBe(false)
+    expect(clampToFutureDateTime({ date: '2026-12-16', hour: 9, minute: 0 }, 'UTC', dec16At10pm)).toEqual({
+      date: '2026-12-16',
+      hour: 22,
+      minute: 5,
+    })
+
+    // 23:57 rolls over to next day 00:00
+    const lateNight = new Date('2026-12-16T23:57:00Z')
+    expect(earliestCustomDelivery('UTC', lateNight)).toEqual({ date: '2026-12-17', hour: 0, minute: 0 })
   })
 
   it('formats durations cleanly and clamps negative/NaN values', () => {

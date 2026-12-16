@@ -118,5 +118,32 @@ describe('MailboxTab', () => {
       openBtn.click()
     })
     expect(updateMock).toHaveBeenCalledTimes(1)
+
+    // Opened letter uses stationery-paper sketch class
+    expect(container.querySelector('.stationery-blush.stationery-paper')).not.toBeNull()
+
+    // Compose sheet uses "Letter paper" (not "Stationery") and the cozy calendar picker (no datetime-local)
+    const writeBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Write a letter'),
+    ) as HTMLButtonElement
+    await act(async () => {
+      writeBtn.click()
+    })
+
+    const dialog = document.body.querySelector('[role="dialog"]')!
+    expect(dialog).not.toBeNull()
+    expect(dialog.textContent).toContain('Letter paper')
+    expect(dialog.textContent).not.toContain('Stationery')
+    expect(dialog.querySelector('.stationery-cream.stationery-paper')).not.toBeNull()
+
+    const customBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Pick date'),
+    ) as HTMLButtonElement
+    await act(async () => {
+      customBtn.click()
+    })
+
+    expect(dialog.querySelector('input[type="datetime-local"]')).toBeNull()
+    expect(dialog.querySelector('[data-testid="cozy-datetime-picker"]')).not.toBeNull()
   })
 })

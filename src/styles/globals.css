@@ -422,46 +422,145 @@
   border: 2px dashed color-mix(in srgb, var(--line) 75%, transparent);
 }
 
+/* Letter paper themes — distinct cozy shades in light & dark mode + subtle sketch watermarks */
 .stationery-cream {
-  background: color-mix(in srgb, var(--cream) 88%, var(--butter));
-  border: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+  background: linear-gradient(160deg, #fff9ec 0%, #fbf0d8 100%);
+  border: 1.5px solid #e5cfa8;
   color: var(--ink);
 }
 .stationery-blush {
-  background: color-mix(in srgb, var(--blush) 65%, var(--cream));
-  border: 1px solid color-mix(in srgb, var(--rose) 65%, transparent);
+  background: linear-gradient(160deg, #ffe6ee 0%, #ffd6e5 100%);
+  border: 1.5px solid #f0a5be;
   color: var(--ink);
 }
 .stationery-lavender {
-  background: color-mix(in srgb, var(--lavender) 70%, var(--cream));
-  border: 1px solid color-mix(in srgb, var(--periwinkle) 65%, transparent);
+  background: linear-gradient(160deg, #efe8ff 0%, #e0d5ff 100%);
+  border: 1.5px solid #b8aaf0;
   color: var(--ink);
 }
 .stationery-butter {
-  background: color-mix(in srgb, var(--butter) 65%, var(--cream));
-  border: 1px solid color-mix(in srgb, var(--peach) 65%, transparent);
+  background: linear-gradient(160deg, #fff5bf 0%, #fde89d 100%);
+  border: 1.5px solid #e5c76f;
   color: var(--ink);
 }
 .stationery-sky {
-  background: color-mix(in srgb, var(--sky) 65%, var(--cream));
-  border: 1px solid color-mix(in srgb, var(--periwinkle) 55%, transparent);
+  background: linear-gradient(160deg, #ddf2ff 0%, #c8e7ff 100%);
+  border: 1.5px solid #92c5f0;
   color: var(--ink);
 }
 
+/* Subtle cutesy hand-drawn sketch watermarks layered gently over letter paper surfaces */
+.stationery-paper {
+  background-repeat: repeat, no-repeat;
+  background-size: 140px 140px, 100% 100%;
+}
+.stationery-cream.stationery-paper {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none'%3E%3Cg stroke='%239B7448' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='0.14'%3E%3Cpath d='M24 38c6-10 14-14 22-14-1 9-6 16-14 19-3 1-6 1-8-5z'/%3E%3Cpath d='M22 44c5-7 12-12 20-16'/%3E%3Cpath d='M104 98c-7-9-15-12-23-11 2 8 7 15 15 17 3 1 6 0 8-6z'/%3E%3Cpath d='M107 104c-6-6-12-10-20-13'/%3E%3Cpath d='M108 28v8M104 32h8'/%3E%3Ccircle cx='34' cy='106' r='2'/%3E%3Ccircle cx='72' cy='58' r='1.6'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(160deg, #fff9ec 0%, #fbf0d8 100%);
+}
+.stationery-blush.stationery-paper {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none'%3E%3Cg stroke='%23C9587E' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='0.15'%3E%3Cpath d='M34 38c-2-5-9-5-11 0-2 5 5 11 11 15 6-4 13-10 11-15-2-5-9-5-11 0z'/%3E%3Cpath d='M104 94c-1.5-4-7-4-8.5 0-1.5 4 4 8.5 8.5 11.5 4.5-3 10-7.5 8.5-11.5-1.5-4-7-4-8.5 0z'/%3E%3Cpath d='M104 30c-1-2.5-4.5-2.5-5.5 0-1 2.5 2.5 5.5 5.5 7.5 3-2 6.5-5 5.5-7.5-1-2.5-4.5-2.5-5.5 0z'/%3E%3Ccircle cx='30' cy='104' r='2'/%3E%3Ccircle cx='70' cy='68' r='1.6'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(160deg, #ffe6ee 0%, #ffd6e5 100%);
+}
+.stationery-lavender.stationery-paper {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none'%3E%3Cg stroke='%236B58B8' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='0.15'%3E%3Cpath d='M36 26a11 11 0 1 0 12 16 9 9 0 1 1-12-16z'/%3E%3Cpath d='M104 86l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5z'/%3E%3Cpath d='M104 28l1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6-3.6-1.4 3.6-1.4 1.4-3.6z'/%3E%3Cpath d='M32 102l1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6-3.6-1.4 3.6-1.4 1.4-3.6z'/%3E%3Ccircle cx='72' cy='62' r='1.7'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(160deg, #efe8ff 0%, #e0d5ff 100%);
+}
+.stationery-butter.stationery-paper {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none'%3E%3Cg stroke='%23B8861E' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='0.16'%3E%3Ccircle cx='34' cy='36' r='4.5'/%3E%3Cpath d='M34 24v4M34 44v4M22 36h4M42 36h4M25.5 27.5l2.8 2.8M39.7 41.7l2.8 2.8M42.5 27.5l-2.8 2.8M28.3 41.7l-2.8 2.8'/%3E%3Ccircle cx='102' cy='98' r='3.5'/%3E%3Cpath d='M102 89v3M102 104v3M93 98h3M108 98h3M95.5 91.5l2 2M106.5 102.5l2 2M108.5 91.5l-2 2M97.5 102.5l-2 2'/%3E%3Cpath d='M104 30l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5 1.5-4z'/%3E%3Ccircle cx='34' cy='104' r='2'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(160deg, #fff5bf 0%, #fde89d 100%);
+}
+.stationery-sky.stationery-paper {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none'%3E%3Cg stroke='%23407DB8' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='0.16'%3E%3Cpath d='M22 44h24a6 6 0 0 0 1-11.9A8.5 8.5 0 0 0 31 30a6.5 6.5 0 0 0-9 14z'/%3E%3Cpath d='M86 104h22a5.5 5.5 0 0 0 .8-10.9 7.5 7.5 0 0 0-14.2-2 5.8 5.8 0 0 0-8.6 12.9z'/%3E%3Cpath d='M92 34c5-4 11-4 16 0s10 4 14 0'/%3E%3Ccircle cx='36' cy='102' r='1.8'/%3E%3Ccircle cx='72' cy='68' r='1.5'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(160deg, #ddf2ff 0%, #c8e7ff 100%);
+}
+
 :root[data-theme='night'] .stationery-cream {
-  background: color-mix(in srgb, var(--card) 92%, var(--butter));
+  background: linear-gradient(160deg, #473c35 0%, #3c322c 100%);
+  border-color: #7d695b;
 }
 :root[data-theme='night'] .stationery-blush {
-  background: color-mix(in srgb, var(--blush) 38%, var(--card));
+  background: linear-gradient(160deg, #562f48 0%, #47253b 100%);
+  border-color: #a6628a;
 }
 :root[data-theme='night'] .stationery-lavender {
-  background: color-mix(in srgb, var(--lavender) 48%, var(--card));
+  background: linear-gradient(160deg, #3b3261 0%, #2f2752 100%);
+  border-color: #8073ba;
 }
 :root[data-theme='night'] .stationery-butter {
-  background: color-mix(in srgb, var(--butter) 24%, var(--card));
+  background: linear-gradient(160deg, #4d4426 0%, #3f371e 100%);
+  border-color: #a18e50;
 }
 :root[data-theme='night'] .stationery-sky {
-  background: color-mix(in srgb, var(--sky) 30%, var(--card));
+  background: linear-gradient(160deg, #233e54 0%, #1c3346 100%);
+  border-color: #5a8cb3;
+}
+
+:root[data-theme='night'] .stationery-cream.stationery-paper {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none'%3E%3Cg stroke='%23E8CFAF' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='0.14'%3E%3Cpath d='M24 38c6-10 14-14 22-14-1 9-6 16-14 19-3 1-6 1-8-5z'/%3E%3Cpath d='M22 44c5-7 12-12 20-16'/%3E%3Cpath d='M104 98c-7-9-15-12-23-11 2 8 7 15 15 17 3 1 6 0 8-6z'/%3E%3Cpath d='M107 104c-6-6-12-10-20-13'/%3E%3Cpath d='M108 28v8M104 32h8'/%3E%3Ccircle cx='34' cy='106' r='2'/%3E%3Ccircle cx='72' cy='58' r='1.6'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(160deg, #473c35 0%, #3c322c 100%);
+}
+:root[data-theme='night'] .stationery-blush.stationery-paper {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none'%3E%3Cg stroke='%23F7B5CE' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='0.15'%3E%3Cpath d='M34 38c-2-5-9-5-11 0-2 5 5 11 11 15 6-4 13-10 11-15-2-5-9-5-11 0z'/%3E%3Cpath d='M104 94c-1.5-4-7-4-8.5 0-1.5 4 4 8.5 8.5 11.5 4.5-3 10-7.5 8.5-11.5-1.5-4-7-4-8.5 0z'/%3E%3Cpath d='M104 30c-1-2.5-4.5-2.5-5.5 0-1 2.5 2.5 5.5 5.5 7.5 3-2 6.5-5 5.5-7.5-1-2.5-4.5-2.5-5.5 0z'/%3E%3Ccircle cx='30' cy='104' r='2'/%3E%3Ccircle cx='70' cy='68' r='1.6'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(160deg, #562f48 0%, #47253b 100%);
+}
+:root[data-theme='night'] .stationery-lavender.stationery-paper {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none'%3E%3Cg stroke='%23CFC6FF' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='0.15'%3E%3Cpath d='M36 26a11 11 0 1 0 12 16 9 9 0 1 1-12-16z'/%3E%3Cpath d='M104 86l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5z'/%3E%3Cpath d='M104 28l1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6-3.6-1.4 3.6-1.4 1.4-3.6z'/%3E%3Cpath d='M32 102l1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6-3.6-1.4 3.6-1.4 1.4-3.6z'/%3E%3Ccircle cx='72' cy='62' r='1.7'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(160deg, #3b3261 0%, #2f2752 100%);
+}
+:root[data-theme='night'] .stationery-butter.stationery-paper {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none'%3E%3Cg stroke='%23F5DF96' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='0.15'%3E%3Ccircle cx='34' cy='36' r='4.5'/%3E%3Cpath d='M34 24v4M34 44v4M22 36h4M42 36h4M25.5 27.5l2.8 2.8M39.7 41.7l2.8 2.8M42.5 27.5l-2.8 2.8M28.3 41.7l-2.8 2.8'/%3E%3Ccircle cx='102' cy='98' r='3.5'/%3E%3Cpath d='M102 89v3M102 104v3M93 98h3M108 98h3M95.5 91.5l2 2M106.5 102.5l2 2M108.5 91.5l-2 2M97.5 102.5l-2 2'/%3E%3Cpath d='M104 30l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5 1.5-4z'/%3E%3Ccircle cx='34' cy='104' r='2'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(160deg, #4d4426 0%, #3f371e 100%);
+}
+:root[data-theme='night'] .stationery-sky.stationery-paper {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none'%3E%3Cg stroke='%23B5DCFF' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='0.15'%3E%3Cpath d='M22 44h24a6 6 0 0 0 1-11.9A8.5 8.5 0 0 0 31 30a6.5 6.5 0 0 0-9 14z'/%3E%3Cpath d='M86 104h22a5.5 5.5 0 0 0 .8-10.9 7.5 7.5 0 0 0-14.2-2 5.8 5.8 0 0 0-8.6 12.9z'/%3E%3Cpath d='M92 34c5-4 11-4 16 0s10 4 14 0'/%3E%3Ccircle cx='36' cy='102' r='1.8'/%3E%3Ccircle cx='72' cy='68' r='1.5'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(160deg, #233e54 0%, #1c3346 100%);
+}
+
+/* Cozy calendar + time picker (Mailbox custom delivery) */
+.cozy-cal-card {
+  background: color-mix(in srgb, var(--card2) 78%, var(--bg));
+  border: 1.5px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+.cozy-cal-day {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink);
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+.cozy-cal-day:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 16%, var(--bg));
+}
+.cozy-cal-day:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.cozy-cal-day:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+.cozy-cal-day-today {
+  border: 1.5px dashed color-mix(in srgb, var(--primary) 70%, transparent);
+}
+.cozy-cal-day-selected {
+  background: var(--primary) !important;
+  color: var(--on-primary) !important;
+  border-color: var(--primary) !important;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 30%, transparent);
 }
 
 @keyframes envelope-unfold {

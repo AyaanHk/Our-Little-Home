@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from '
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
+import { CozyDateTimePicker } from '../../components/CozyDateTimePicker'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
@@ -13,9 +14,12 @@ import { sendPushNotice } from '../../lib/notifications'
 import { PATHS } from '../../lib/paths'
 import {
   STATIONERY_THEMES,
+  earliestCustomDelivery,
   letterDeliveryPresets,
   stationeryClassFor,
+  zonedWallClockToDate,
   type LetterRow,
+  type LocalDateTime,
   type StationeryTheme,
   type UpcomingLetterRow,
 } from '../../lib/reachOut'
@@ -34,18 +38,18 @@ export function MailboxTab() {
   const { refresh, realtimeTick } = useCornerData()
   const { show } = useToast()
 
+  const meId = profile?.id ?? ''
+  const timeZone = profile?.timezone ?? 'UTC'
+
   const [composeOpen, setComposeOpen] = useState(false)
   const [stationery, setStationery] = useState<StationeryTheme>('cream')
   const [deliveryMode, setDeliveryMode] = useState<string>('later-today')
-  const [customDeliverAt, setCustomDeliverAt] = useState('')
+  const [customDelivery, setCustomDelivery] = useState<LocalDateTime>(() => earliestCustomDelivery(timeZone))
   const [body, setBody] = useState('')
   const [photoFile, setPhotoFile] = useState<File | null>(null)
   const [formError, setFormError] = useState('')
   const [justOpenedId, setJustOpenedId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-
-  const meId = profile?.id ?? ''
-  const timeZone = profile?.timezone ?? 'UTC'
 
   const loaded = useLoad<MailboxData>(
     async () => {
@@ -104,12 +108,8 @@ export function MailboxTab() {
 
     let deliverIso: string
     if (deliveryMode === 'custom') {
-      if (!customDeliverAt) {
-        setFormError('Pick a delivery date and time.')
-        return
-      }
-      const parsed = new Date(customDeliverAt)
-      if (!Number.isFinite(parsed.getTime()) || parsed.getTime() < Date.now() - 60_000) {
+      const parsed = zonedWallClockToDate(customDelivery.date, customDelivery.hour, customDelivery.minute, timeZone)
+      if (!Number.isFinite(parsed.getTime()) || parsed.getTime() <= Date.now()) {
         setFormError('Delivery time must be in the future.')
         return
       }
@@ -162,7 +162,7 @@ export function MailboxTab() {
       softHaptic()
       setBody('')
       setPhotoFile(null)
-      setCustomDeliverAt('')
+      setCustomDelivery(earliestCustomDelivery(timeZone))
       setComposeOpen(false)
       show({ message: `Letter sealed and posted for ${otherName} ✉️` })
       // Spoiler-free notification: never includes letter body or photo path.
@@ -214,6 +214,7 @@ export function MailboxTab() {
           disabled={!other}
           onClick={() => {
             setFormError('')
+            setCustomDelivery(earliestCustomDelivery(timeZone))
             setComposeOpen(true)
           }}
           className="btn-primary"
@@ -286,7 +287,7 @@ export function MailboxTab() {
               return (
                 <li
                   key={l.id}
-                  className={`${stationeryClassFor(l.stationery)} ${
+                  className={`${stationeryClassFor(l.stationery)} stationery-paper ${
                     justOpenedId === l.id ? 'envelope-open' : ''
                   } flex flex-col gap-3 rounded-card p-5 shadow-soft`}
                 >
@@ -350,7 +351,7 @@ export function MailboxTab() {
       <Sheet open={composeOpen} onClose={() => setComposeOpen(false)} title="Write a letter">
         <form onSubmit={sendLetter} className="flex flex-col gap-4">
           <fieldset className="flex flex-col gap-2">
-            <legend className="text-sm font-semibold">Stationery</legend>
+            <legend className="text-sm font-semibold">Letter paper</legend>
             <div className="flex flex-wrap gap-2">
               {STATIONERY_THEMES.map((t) => (
                 <button
@@ -362,7 +363,7 @@ export function MailboxTab() {
                     t.className
                   } ${stationery === t.id ? 'ring-2 ring-primary' : ''}`}
                 >
-                  {t.label}
+                  <span aria-hidden="true">{t.emoji}</span> {t.label}
                 </button>
               ))}
             </div>
@@ -387,7 +388,10 @@ export function MailboxTab() {
               <button
                 type="button"
                 aria-pressed={deliveryMode === 'custom'}
-                onClick={() => setDeliveryMode('custom')}
+                onClick={() => {
+                  setCustomDelivery(earliestCustomDelivery(timeZone))
+                  setDeliveryMode('custom')
+                }}
                 className={`btn-soft !min-h-[44px] !px-4 text-sm ${
                   deliveryMode === 'custom' ? '!bg-primary !text-on-primary' : ''
                 }`}
@@ -396,20 +400,15 @@ export function MailboxTab() {
               </button>
             </div>
             {deliveryMode === 'custom' && (
-              <label className="mt-1 flex flex-col gap-1 text-sm font-semibold">
-                Delivery date &amp; time
-                <input
-                  type="datetime-local"
-                  className="field"
-                  required
-                  value={customDeliverAt}
-                  onChange={(e) => setCustomDeliverAt(e.target.value)}
-                />
-              </label>
+              <CozyDateTimePicker
+                value={customDelivery}
+                timeZone={timeZone}
+                onChange={setCustomDelivery}
+              />
             )}
           </fieldset>
 
-          <div className={`${stationeryClassFor(stationery)} rounded-2xl p-4`}>
+          <div className={`${stationeryClassFor(stationery)} stationery-paper rounded-2xl p-4`}>
             <label className="flex flex-col gap-1 text-sm font-semibold">
               Your letter
               <textarea

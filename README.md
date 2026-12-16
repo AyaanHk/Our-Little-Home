@@ -2,7 +2,7 @@
 
 A tiny private website for two. React + Vite + Tailwind on the front, Supabase for the database, sign-in and storage, GitHub Pages for hosting. Everything here runs on free plans.
 
-> **Build status:** Phase 5 of 8 done (version 0.5.6): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, Daily Notes, Show Up (daily selfie check-in), central stars & unlocks engine, Our Little World (pet, room, season & weather), **Reach Out** (Send a Feeling, Little Promises, Mailbox, Voice Note Drawer), **Notifications** (in-app bell + preferences + optional Web Push), and **Supabase Realtime**. See "What works today" at the bottom.
+> **Build status:** Phase 5 of 8 done (version 0.5.7): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, Daily Notes, Show Up (daily selfie check-in), central stars & unlocks engine, Our Little World (pet, room, season & weather), **Reach Out** (Send a Feeling, Little Promises, Mailbox, Voice Note Drawer), **Notifications** (in-app bell + preferences + optional Web Push), and **Supabase Realtime**. See "What works today" at the bottom.
 
 ## Selfies: how they work
 

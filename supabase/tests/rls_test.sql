@@ -912,5 +912,38 @@ begin
   assert t.fails('select public.voice_notes_guard()'), 'anon called voice_notes_guard';
   perform t.logout();
 
+  -- 23. Migration 0011: deleting or resetting source rows cleans up events_feed automatically
+  perform t.login('A');
+  insert into public.promises(to_id, title) values (b, 'Cleanup test promise') returning id into p_id;
+  perform t.logout();
+  assert (select count(*) from public.events_feed where type = 'promise_given' and payload->>'promise_id' = p_id::text) = 1,
+    'promise_given must record promise_id';
+  perform t.login('A');
+  delete from public.promises where id = p_id;
+  perform t.logout();
+  assert (select count(*) from public.events_feed where type = 'promise_given' and payload->>'promise_id' = p_id::text) = 0,
+    'deleting a promise must remove its events_feed row';
+
+  perform t.login('A');
+  insert into public.voice_notes(to_id, storage_path, duration_s) values (b, a || '/cleanup.webm', 8) returning id into v_id;
+  perform t.logout();
+  assert (select count(*) from public.events_feed where type = 'voice_note' and payload->>'voice_note_id' = v_id::text) = 1,
+    'voice_note must record voice_note_id';
+  perform t.login('A');
+  delete from public.voice_notes where id = v_id;
+  perform t.logout();
+  assert (select count(*) from public.events_feed where type = 'voice_note' and payload->>'voice_note_id' = v_id::text) = 0,
+    'deleting a voice note must remove its events_feed row';
+
+  update public.pet_state set last_fed_at = now() where id is not null;
+  insert into public.events_feed(type, actor_id, payload) values ('pet_fed', a, '{"source":"snack"}'::jsonb);
+  update public.pet_state set last_fed_at = null where id is not null;
+  assert (select count(*) from public.events_feed where type = 'pet_fed') = 0,
+    'resetting pet_state.last_fed_at to null must remove pet_fed events';
+
+  delete from public.room_unlocks where item_key = 'cozy_rug';
+  assert (select count(*) from public.events_feed where type = 'room_unlock' and payload->>'item_key' = 'cozy_rug') = 0,
+    'deleting a room_unlock must remove its events_feed row';
+
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

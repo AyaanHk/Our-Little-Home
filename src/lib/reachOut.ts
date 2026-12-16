@@ -109,16 +109,17 @@ export type StationeryTheme = 'cream' | 'blush' | 'lavender' | 'butter' | 'sky'
 
 export interface StationeryMeta {
   id: StationeryTheme
+  emoji: string
   label: string
   className: string
 }
 
 export const STATIONERY_THEMES: readonly StationeryMeta[] = [
-  { id: 'cream', label: 'Warm cream', className: 'stationery-cream' },
-  { id: 'blush', label: 'Soft blush', className: 'stationery-blush' },
-  { id: 'lavender', label: 'Lavender mist', className: 'stationery-lavender' },
-  { id: 'butter', label: 'Butter note', className: 'stationery-butter' },
-  { id: 'sky', label: 'Calm sky', className: 'stationery-sky' },
+  { id: 'cream', emoji: '🫖', label: 'Warm cream', className: 'stationery-cream' },
+  { id: 'blush', emoji: '💗', label: 'Soft blush', className: 'stationery-blush' },
+  { id: 'lavender', emoji: '🌙', label: 'Lavender mist', className: 'stationery-lavender' },
+  { id: 'butter', emoji: '☀️', label: 'Butter note', className: 'stationery-butter' },
+  { id: 'sky', emoji: '☁️', label: 'Calm sky', className: 'stationery-sky' },
 ]
 
 export function stationeryClassFor(theme: string | null | undefined): string {
@@ -194,8 +195,14 @@ export interface DeliveryPreset {
   hint: string
 }
 
+export interface LocalDateTime {
+  date: string // YYYY-MM-DD
+  hour: number // 0..23
+  minute: number // 0..59
+}
+
 /** Converts a local calendar date + wall-clock time in `timeZone` into a UTC Date. */
-function zonedWallClockToDate(dateStr: string, hour: number, minute: number, timeZone: string): Date {
+export function zonedWallClockToDate(dateStr: string, hour: number, minute: number, timeZone: string): Date {
   const [y, m, d] = dateStr.split('-').map(Number)
   const guessUtc = Date.UTC(y, m - 1, d, hour, minute, 0, 0)
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -217,6 +224,61 @@ function zonedWallClockToDate(dateStr: string, hour: number, minute: number, tim
 function addCalendarDays(dateStr: string, days: number): string {
   const ms = Date.parse(`${dateStr}T00:00:00Z`) + days * 86_400_000
   return new Date(ms).toISOString().slice(0, 10)
+}
+
+/** Returns local calendar date and wall-clock hour/minute in `timeZone`. */
+export function localClockParts(
+  timeZone: string,
+  now: Date = new Date(),
+): LocalDateTime & { year: number; month: number; day: number } {
+  const tz = timeZone || 'UTC'
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now)
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0)
+  const year = get('year')
+  const month = get('month')
+  const day = get('day')
+  const hour = get('hour') % 24
+  const minute = get('minute')
+  const date = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  return { date, year, month, day, hour, minute }
+}
+
+/** Earliest selectable 5-minute delivery slot strictly after `now` in `timeZone`. */
+export function earliestCustomDelivery(timeZone: string, now: Date = new Date()): LocalDateTime {
+  const cur = localClockParts(timeZone, now)
+  const totalMin = cur.hour * 60 + cur.minute
+  const nextSlot = Math.floor(totalMin / 5) * 5 + 5
+  if (nextSlot >= 24 * 60) {
+    return { date: addCalendarDays(cur.date, 1), hour: 0, minute: 0 }
+  }
+  return {
+    date: cur.date,
+    hour: Math.floor(nextSlot / 60),
+    minute: nextSlot % 60,
+  }
+}
+
+/** Returns true if `candidate` in `timeZone` is at or before `now`. */
+export function isPastDateTime(candidate: LocalDateTime, timeZone: string, now: Date = new Date()): boolean {
+  const dt = zonedWallClockToDate(candidate.date, candidate.hour, candidate.minute, timeZone || 'UTC')
+  return dt.getTime() <= now.getTime()
+}
+
+/** Ensures a selected date/time is strictly in the future by bumping to `earliestCustomDelivery` if past. */
+export function clampToFutureDateTime(
+  candidate: LocalDateTime,
+  timeZone: string,
+  now: Date = new Date(),
+): LocalDateTime {
+  return isPastDateTime(candidate, timeZone, now) ? earliestCustomDelivery(timeZone, now) : candidate
 }
 
 export function letterDeliveryPresets(timeZone: string, now: Date = new Date()): DeliveryPreset[] {
