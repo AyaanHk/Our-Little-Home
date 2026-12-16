@@ -120,4 +120,18 @@ describe('Sheet focus trap', () => {
     expect(input.value).toBe('Sunny')
     expect(document.activeElement).toBe(input)
   })
+
+  it('focuses the dialog container instead of a form field when autoFocusField is false', async () => {
+    await act(async () => {
+      root.render(
+        <Sheet open onClose={() => undefined} title="Compose" autoFocusField={false}>
+          <textarea aria-label="Message" />
+        </Sheet>,
+      )
+    })
+    const dialog = document.body.querySelector('[role="dialog"]')
+    const textarea = document.body.querySelector('textarea[aria-label="Message"]')
+    expect(document.activeElement).toBe(dialog)
+    expect(document.activeElement).not.toBe(textarea)
+  })
 })

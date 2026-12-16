@@ -192,7 +192,7 @@ export function NotificationsTab() {
         return
       }
       const swUrl = `${import.meta.env.BASE_URL}sw.js`
-      const reg = await navigator.serviceWorker.register(swUrl)
+      const reg = await navigator.serviceWorker.register(swUrl, { updateViaCache: 'none' })
       await navigator.serviceWorker.ready
       const existing = await reg.pushManager.getSubscription()
       const sub =

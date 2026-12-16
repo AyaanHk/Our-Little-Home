@@ -11,6 +11,7 @@ import {
   letterDeliveryPresets,
   pickVoiceMimeType,
   stationeryClassFor,
+  stationeryLabelFor,
   voiceExtensionFor,
 } from './reachOut'
 
@@ -28,9 +29,16 @@ describe('reachOut pure helpers', () => {
     expect(feelingMetaFor('kiss')?.emoji).toBe('💋')
     expect(feelingMetaFor('unknown')).toBeNull()
     expect(PROMISE_PRESETS).toHaveLength(6)
-    expect(STATIONERY_THEMES).toHaveLength(5)
+    expect(PROMISE_PRESETS.map((p) => p.title)).not.toContain('Breakfast surprise')
+    expect(PROMISE_PRESETS.map((p) => p.title)).not.toContain('Back rub on demand')
+    expect(STATIONERY_THEMES).toHaveLength(7)
     expect(stationeryClassFor('lavender')).toBe('stationery-lavender')
+    expect(stationeryClassFor('mint')).toBe('stationery-mint')
+    expect(stationeryClassFor('pet')).toBe('stationery-pet')
     expect(stationeryClassFor('invalid')).toBe('stationery-cream')
+    const petTheme = STATIONERY_THEMES.find((t) => t.id === 'pet')!
+    expect(stationeryLabelFor(petTheme, 'Joonie')).toBe("Joonie's paper")
+    expect(stationeryLabelFor(petTheme, null)).toBe('Puppy paper')
   })
 
   it('evaluates promise expiry correctly', () => {

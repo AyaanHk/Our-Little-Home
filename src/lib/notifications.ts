@@ -620,7 +620,16 @@ export async function sendPushNotice(payload: {
 }): Promise<void> {
   try {
     if (!supabase.functions || typeof supabase.functions.invoke !== 'function') return
-    await supabase.functions.invoke('send-push', { body: payload })
+    const safeTitle = payload.title.trim().slice(0, 100)
+    const safeBody = payload.body.trim().slice(0, 200)
+    if (!safeTitle || !safeBody) return
+    await supabase.functions.invoke('send-push', {
+      body: {
+        ...payload,
+        title: safeTitle,
+        body: safeBody,
+      },
+    })
   } catch {
     // Push is optional; in-app bell and Realtime remain active.
   }

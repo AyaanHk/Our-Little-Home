@@ -310,3 +310,150 @@ export function CozyDateTimePicker({ value, timeZone, now, onChange }: CozyDateT
     </div>
   )
 }
+
+interface CozyDatePickerProps {
+  value: string // YYYY-MM-DD or ''
+  minDate: string // YYYY-MM-DD
+  disabled?: boolean
+  onChange: (next: string) => void
+}
+
+function formatYmdShort(dateStr: string): string {
+  const { year, month, day } = parseYmd(dateStr)
+  return `${MONTH_NAMES[month - 1]?.slice(0, 3) ?? ''} ${day}, ${year}`
+}
+
+/** Optional date-only cozy calendar picker matching the Mailbox calendar theme (blocks all past dates). */
+export function CozyDatePicker({ value, minDate, disabled = false, onChange }: CozyDatePickerProps) {
+  const [open, setOpen] = useState(false)
+  const minParts = useMemo(() => parseYmd(minDate), [minDate])
+  const initialParts = value ? parseYmd(value) : minParts
+  const [viewYear, setViewYear] = useState(initialParts.year)
+  const [viewMonth, setViewMonth] = useState(initialParts.month)
+
+  const canGoPrev = viewYear > minParts.year || (viewYear === minParts.year && viewMonth > minParts.month)
+
+  function prevMonth() {
+    if (!canGoPrev) return
+    if (viewMonth === 1) {
+      setViewYear((y) => y - 1)
+      setViewMonth(12)
+    } else {
+      setViewMonth((m) => m - 1)
+    }
+  }
+
+  function nextMonth() {
+    if (viewMonth === 12) {
+      setViewYear((y) => y + 1)
+      setViewMonth(1)
+    } else {
+      setViewMonth((m) => m + 1)
+    }
+  }
+
+  const firstWeekday = new Date(Date.UTC(viewYear, viewMonth - 1, 1)).getUTCDay()
+  const totalDays = daysInMonth(viewYear, viewMonth)
+  const cells: Array<number | null> = [
+    ...Array.from({ length: firstWeekday }, () => null),
+    ...Array.from({ length: totalDays }, (_, i) => i + 1),
+  ]
+
+  return (
+    <div className="flex flex-col gap-2" data-testid="cozy-date-picker">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={disabled}
+          aria-expanded={open}
+          onClick={() => {
+            if (!open) {
+              const target = value ? parseYmd(value) : minParts
+              setViewYear(target.year)
+              setViewMonth(target.month)
+            }
+            setOpen((v) => !v)
+          }}
+          className="btn-soft !min-h-[44px] !px-4 text-sm"
+        >
+          {value ? `📅 Expires ${formatYmdShort(value)}` : '📅 Pick an expiry date (optional)'}
+        </button>
+        {value && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              onChange('')
+              setOpen(false)
+            }}
+            className="btn-soft !min-h-[44px] !px-3 text-xs"
+          >
+            Clear
+          </button>
+        )}
+      </div>
+
+      {open && (
+        <div className="cozy-cal-card flex max-w-sm flex-col gap-3 rounded-2xl p-4">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              aria-label="Previous month"
+              disabled={!canGoPrev}
+              onClick={prevMonth}
+              className="btn-soft !min-h-[40px] !px-3 text-sm disabled:opacity-35"
+            >
+              ◀
+            </button>
+            <p className="font-heading text-base font-semibold text-ink">
+              {MONTH_NAMES[viewMonth - 1]} {viewYear}
+            </p>
+            <button
+              type="button"
+              aria-label="Next month"
+              onClick={nextMonth}
+              className="btn-soft !min-h-[40px] !px-3 text-sm"
+            >
+              ▶
+            </button>
+          </div>
+
+          <div className="grid grid-cols-7 gap-1 text-center">
+            {WEEKDAYS.map((wd) => (
+              <span key={wd} className="pb-1 text-xs font-semibold text-ink-soft">
+                {wd}
+              </span>
+            ))}
+            {cells.map((day, idx) => {
+              if (day === null) {
+                return <span key={`empty-${idx}`} aria-hidden="true" />
+              }
+              const dateStr = toYmd(viewYear, viewMonth, day)
+              const isPastDay = dateStr < minDate
+              const isSelected = dateStr === value
+              const isToday = dateStr === minDate
+              return (
+                <button
+                  key={dateStr}
+                  type="button"
+                  disabled={disabled || isPastDay}
+                  aria-label={`${MONTH_NAMES[viewMonth - 1]} ${day}, ${viewYear}`}
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    onChange(dateStr)
+                    setOpen(false)
+                  }}
+                  className={`cozy-cal-day ${isToday ? 'cozy-cal-day-today' : ''} ${
+                    isSelected ? 'cozy-cal-day-selected' : ''
+                  }`}
+                >
+                  {day}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

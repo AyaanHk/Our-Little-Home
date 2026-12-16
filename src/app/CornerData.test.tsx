@@ -3,9 +3,10 @@ import { createRoot } from 'react-dom/client'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { loadMock, dismissLocalMock, channelState, removeChannelMock } = vi.hoisted(() => ({
+const { loadMock, dismissLocalMock, refreshAuthMock, channelState, removeChannelMock } = vi.hoisted(() => ({
   loadMock: vi.fn(),
   dismissLocalMock: vi.fn(async () => undefined),
+  refreshAuthMock: vi.fn(async () => undefined),
   removeChannelMock: vi.fn(),
   channelState: {
     handlers: [] as Array<{ table: string; cb: (payload?: unknown) => void }>,
@@ -16,6 +17,7 @@ const { loadMock, dismissLocalMock, channelState, removeChannelMock } = vi.hoist
 vi.mock('./AuthProvider', () => ({
   useAuth: () => ({
     profile: { id: 'me', display_name: 'Sunny', nickname: null, timezone: 'UTC', avatar: null, role: 'a', first_login_at: null, names_chosen: true, notification_prefs: {} },
+    refresh: refreshAuthMock,
   }),
 }))
 
@@ -60,6 +62,7 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     vi.useFakeTimers()
     loadMock.mockReset()
     dismissLocalMock.mockClear()
+    refreshAuthMock.mockClear()
     loadMock.mockResolvedValue({
       day: '2026-12-16',
       moods: [],
@@ -113,7 +116,7 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     expect(loadMock).toHaveBeenCalledTimes(1)
     expect(channelState.handlers.length).toBe(16)
 
-    // Subscribe succeeds -> connected = true, safety poll is 25s
+    // Subscribe succeeds -> connected = true, safety poll is 60s
     await act(async () => {
       channelState.statusCb?.('SUBSCRIBED')
     })
@@ -155,5 +158,64 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
       vi.advanceTimersByTime(10_000)
     })
     expect(loadMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('debounces profiles realtime events into auth refresh without re-fetching all corner data', async () => {
+    function Probe() {
+      const { realtimeTick } = useCornerData()
+      return <div data-testid="probe">{realtimeTick}</div>
+    }
+
+    await act(async () => {
+      root.render(
+        <CornerDataProvider>
+          <Probe />
+        </CornerDataProvider>,
+      )
+    })
+
+    expect(loadMock).toHaveBeenCalledTimes(1)
+    expect(refreshAuthMock).toHaveBeenCalledTimes(0)
+
+    const profilesHandler = channelState.handlers.find((h) => h.table === 'profiles')!
+    await act(async () => {
+      profilesHandler.cb({ eventType: 'UPDATE', new: { id: 'me' } })
+      profilesHandler.cb({ eventType: 'UPDATE', new: { id: 'me' } })
+      profilesHandler.cb({ eventType: 'UPDATE', new: { id: 'other' } })
+      vi.advanceTimersByTime(300)
+    })
+
+    expect(refreshAuthMock).toHaveBeenCalledTimes(1)
+    expect(loadMock).toHaveBeenCalledTimes(1)
+    expect(container.textContent).toBe('0')
+  })
+
+  it('coalesces simultaneous visibilitychange and focus wake events into a single refresh', async () => {
+    function Probe() {
+      const { realtimeTick } = useCornerData()
+      return <div data-testid="probe">{realtimeTick}</div>
+    }
+
+    await act(async () => {
+      root.render(
+        <CornerDataProvider>
+          <Probe />
+        </CornerDataProvider>,
+      )
+    })
+
+    expect(loadMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+      document.dispatchEvent(new Event('visibilitychange'))
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('focus'))
+      vi.advanceTimersByTime(300)
+    })
+
+    expect(loadMock).toHaveBeenCalledTimes(2)
+    expect(container.textContent).toBe('1')
   })
 })

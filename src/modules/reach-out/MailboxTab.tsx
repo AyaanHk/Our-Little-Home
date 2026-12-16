@@ -17,6 +17,7 @@ import {
   earliestCustomDelivery,
   letterDeliveryPresets,
   stationeryClassFor,
+  stationeryLabelFor,
   zonedWallClockToDate,
   type LetterRow,
   type LocalDateTime,
@@ -35,7 +36,7 @@ interface MailboxData {
 
 export function MailboxTab() {
   const { profile, other } = useAuth()
-  const { refresh, realtimeTick } = useCornerData()
+  const { data: corner, refresh, realtimeTick } = useCornerData()
   const { show } = useToast()
 
   const meId = profile?.id ?? ''
@@ -46,6 +47,7 @@ export function MailboxTab() {
   const [deliveryMode, setDeliveryMode] = useState<string>('later-today')
   const [customDelivery, setCustomDelivery] = useState<LocalDateTime>(() => earliestCustomDelivery(timeZone))
   const [body, setBody] = useState('')
+  const [letterFocused, setLetterFocused] = useState(false)
   const [photoFile, setPhotoFile] = useState<File | null>(null)
   const [formError, setFormError] = useState('')
   const [justOpenedId, setJustOpenedId] = useState<string | null>(null)
@@ -348,7 +350,12 @@ export function MailboxTab() {
         </section>
       )}
 
-      <Sheet open={composeOpen} onClose={() => setComposeOpen(false)} title="Write a letter">
+      <Sheet
+        open={composeOpen}
+        onClose={() => setComposeOpen(false)}
+        title="Write a letter"
+        autoFocusField={false}
+      >
         <form onSubmit={sendLetter} className="flex flex-col gap-4">
           <fieldset className="flex flex-col gap-2">
             <legend className="text-sm font-semibold">Letter paper</legend>
@@ -363,7 +370,7 @@ export function MailboxTab() {
                     t.className
                   } ${stationery === t.id ? 'ring-2 ring-primary' : ''}`}
                 >
-                  <span aria-hidden="true">{t.emoji}</span> {t.label}
+                  {stationeryLabelFor(t, corner?.pet?.name)}
                 </button>
               ))}
             </div>
@@ -411,14 +418,28 @@ export function MailboxTab() {
           <div className={`${stationeryClassFor(stationery)} stationery-paper rounded-2xl p-4`}>
             <label className="flex flex-col gap-1 text-sm font-semibold">
               Your letter
-              <textarea
-                className="field font-hand mt-1 min-h-[160px] bg-transparent text-2xl leading-relaxed"
-                maxLength={4000}
-                required
-                placeholder={`Dear ${otherName}, …`}
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-              />
+              <div className="relative mt-1">
+                {!body && !letterFocused && (
+                  <span
+                    aria-hidden="true"
+                    data-testid="letter-caret-cue"
+                    className="font-hand pointer-events-none absolute left-4 top-2.5 text-2xl leading-relaxed text-ink-soft"
+                  >
+                    <span className="fake-caret" />
+                    Dear {otherName}, …
+                  </span>
+                )}
+                <textarea
+                  className="field font-hand min-h-[160px] bg-transparent text-2xl leading-relaxed"
+                  maxLength={4000}
+                  required
+                  placeholder={letterFocused ? `Dear ${otherName}, …` : ''}
+                  value={body}
+                  onFocus={() => setLetterFocused(true)}
+                  onBlur={() => setLetterFocused(false)}
+                  onChange={(e) => setBody(e.target.value)}
+                />
+              </div>
             </label>
             <p className="mt-1 text-right text-xs text-ink-soft">{body.length} / 4000</p>
           </div>

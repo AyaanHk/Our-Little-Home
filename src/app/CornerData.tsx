@@ -23,7 +23,7 @@ const Ctx = createContext<Value>({
 })
 
 const FALLBACK_POLL_MS = 10_000
-const SAFETY_POLL_MS = 25_000
+const SAFETY_POLL_MS = 60_000
 const REALTIME_DEBOUNCE_MS = 250
 
 const REALTIME_TABLES = [
@@ -130,6 +130,7 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
 
     let timer: number | null = null
     let debounceTimer: number | null = null
+    let authDebounceTimer: number | null = null
 
     const stopTimer = () => {
       if (timer !== null) {
@@ -159,6 +160,18 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
       }, REALTIME_DEBOUNCE_MS)
     }
 
+    const scheduleAuthRefresh = () => {
+      if (typeof refreshAuthRef.current !== 'function') return
+      if (authDebounceTimer !== null) window.clearTimeout(authDebounceTimer)
+      authDebounceTimer = window.setTimeout(() => {
+        authDebounceTimer = null
+        if (!aliveRef.current) return
+        if (typeof refreshAuthRef.current === 'function') {
+          void refreshAuthRef.current()
+        }
+      }, REALTIME_DEBOUNCE_MS)
+    }
+
     setLoading(true)
     void refresh()
     startTimer()
@@ -169,8 +182,9 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
         let ch = supabase.channel('corner-live')
         for (const table of REALTIME_TABLES) {
           ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, (payload?: RealtimeChangePayload) => {
-            if (table === 'profiles' && typeof refreshAuthRef.current === 'function') {
-              void refreshAuthRef.current()
+            if (table === 'profiles') {
+              scheduleAuthRefresh()
+              return
             }
             const tag = dismissTagForChange(table, payload)
             if (tag && !parseNotificationPrefs(prefsRef.current).keepDeletedNotifications) {
@@ -198,8 +212,7 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState === 'hidden') {
         stopTimer()
       } else if (document.visibilityState === 'visible') {
-        setRealtimeTick((n) => n + 1)
-        void refresh()
+        scheduleRealtimeRefresh()
         startTimer()
       }
     }
@@ -224,6 +237,7 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
       aliveRef.current = false
       stopTimer()
       if (debounceTimer !== null) window.clearTimeout(debounceTimer)
+      if (authDebounceTimer !== null) window.clearTimeout(authDebounceTimer)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', onWake)
       window.removeEventListener('online', onWake)

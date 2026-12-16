@@ -133,9 +133,13 @@ describe('PromisesTab', () => {
     })
     expect(updateMock).toHaveBeenCalledTimes(1)
 
+    // Uses cozy calendar picker instead of native date input
+    expect(container.querySelector('input[type="date"]')).toBeNull()
+    expect(container.querySelector('[data-testid="cozy-date-picker"]')).not.toBeNull()
+
     // Preset chip fills form and submits
     const presetBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Breakfast surprise'),
+      b.textContent?.includes('Sweet treat on me'),
     ) as HTMLButtonElement
     await act(async () => {
       presetBtn.click()
@@ -145,7 +149,7 @@ describe('PromisesTab', () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     })
     expect(insertMock).toHaveBeenCalledWith(
-      expect.objectContaining({ to_id: 'other', title: 'Breakfast surprise' }),
+      expect.objectContaining({ to_id: 'other', title: 'Sweet treat on me' }),
     )
     expect(sendPushMock).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'promises', tag: 'promise-p-new' }),

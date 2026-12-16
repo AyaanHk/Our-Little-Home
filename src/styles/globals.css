@@ -448,6 +448,16 @@
   border: 1.5px solid #92c5f0;
   color: var(--ink);
 }
+.stationery-mint {
+  background: linear-gradient(160deg, #dff7ec 0%, #c9eedf 100%);
+  border: 1.5px solid #8ed0b5;
+  color: var(--ink);
+}
+.stationery-pet {
+  background: linear-gradient(160deg, #ffead9 0%, #ffdcc2 100%);
+  border: 1.5px solid #ebb088;
+  color: var(--ink);
+}
 
 /* Subtle cutesy hand-drawn sketch watermarks layered gently over letter paper surfaces */
 .stationery-paper {
@@ -479,6 +489,16 @@
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none'%3E%3Cg stroke='%23407DB8' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='0.16'%3E%3Cpath d='M22 44h24a6 6 0 0 0 1-11.9A8.5 8.5 0 0 0 31 30a6.5 6.5 0 0 0-9 14z'/%3E%3Cpath d='M86 104h22a5.5 5.5 0 0 0 .8-10.9 7.5 7.5 0 0 0-14.2-2 5.8 5.8 0 0 0-8.6 12.9z'/%3E%3Cpath d='M92 34c5-4 11-4 16 0s10 4 14 0'/%3E%3Ccircle cx='36' cy='102' r='1.8'/%3E%3Ccircle cx='72' cy='68' r='1.5'/%3E%3C/g%3E%3C/svg%3E"),
     linear-gradient(160deg, #ddf2ff 0%, #c8e7ff 100%);
 }
+.stationery-mint.stationery-paper {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none'%3E%3Cg stroke='%232D7D63' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='0.15'%3E%3Ccircle cx='34' cy='28' r='5'/%3E%3Ccircle cx='28' cy='35' r='5'/%3E%3Ccircle cx='40' cy='35' r='5'/%3E%3Cpath d='M34 38v11'/%3E%3Ccircle cx='104' cy='92' r='4.5'/%3E%3Ccircle cx='98.5' cy='98' r='4.5'/%3E%3Ccircle cx='109.5' cy='98' r='4.5'/%3E%3Cpath d='M104 101v9'/%3E%3Cpath d='M98 30c6-5 12-5 16 0-5 5-11 5-16 0z'/%3E%3Ccircle cx='34' cy='104' r='1.8'/%3E%3Ccircle cx='70' cy='64' r='1.5'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(160deg, #dff7ec 0%, #c9eedf 100%);
+}
+.stationery-pet.stationery-paper {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none'%3E%3Cg stroke='%23A8643A' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='0.16'%3E%3Ccircle cx='38' cy='38' r='10'/%3E%3Cellipse cx='27' cy='38' rx='3.4' ry='6.5' transform='rotate(14 27 38)'/%3E%3Cellipse cx='49' cy='38' rx='3.4' ry='6.5' transform='rotate(-14 49 38)'/%3E%3Ccircle cx='34.5' cy='36.5' r='1' fill='%23A8643A'/%3E%3Ccircle cx='41.5' cy='36.5' r='1' fill='%23A8643A'/%3E%3Cpath d='M36.5 40.5h3M38 40.5v2.2M35.5 42.5q2.5 2 5 0'/%3E%3Cellipse cx='104' cy='99' rx='5' ry='4'/%3E%3Ccircle cx='98' cy='92' r='2'/%3E%3Ccircle cx='102' cy='89.5' r='2'/%3E%3Ccircle cx='106.5' cy='89.5' r='2'/%3E%3Ccircle cx='110' cy='92' r='2'/%3E%3Cellipse cx='104' cy='34' rx='4' ry='3.2'/%3E%3Ccircle cx='99.5' cy='28.5' r='1.6'/%3E%3Ccircle cx='104' cy='27' r='1.6'/%3E%3Ccircle cx='108.5' cy='28.5' r='1.6'/%3E%3Ccircle cx='36' cy='102' r='1.8'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(160deg, #ffead9 0%, #ffdcc2 100%);
+}
 
 :root[data-theme='night'] .stationery-cream {
   background: linear-gradient(160deg, #473c35 0%, #3c322c 100%);
@@ -499,6 +519,14 @@
 :root[data-theme='night'] .stationery-sky {
   background: linear-gradient(160deg, #233e54 0%, #1c3346 100%);
   border-color: #5a8cb3;
+}
+:root[data-theme='night'] .stationery-mint {
+  background: linear-gradient(160deg, #23453b 0%, #1c3930 100%);
+  border-color: #5a9e87;
+}
+:root[data-theme='night'] .stationery-pet {
+  background: linear-gradient(160deg, #52362b 0%, #442b22 100%);
+  border-color: #a67560;
 }
 
 :root[data-theme='night'] .stationery-cream.stationery-paper {
@@ -525,6 +553,31 @@
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none'%3E%3Cg stroke='%23B5DCFF' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='0.15'%3E%3Cpath d='M22 44h24a6 6 0 0 0 1-11.9A8.5 8.5 0 0 0 31 30a6.5 6.5 0 0 0-9 14z'/%3E%3Cpath d='M86 104h22a5.5 5.5 0 0 0 .8-10.9 7.5 7.5 0 0 0-14.2-2 5.8 5.8 0 0 0-8.6 12.9z'/%3E%3Cpath d='M92 34c5-4 11-4 16 0s10 4 14 0'/%3E%3Ccircle cx='36' cy='102' r='1.8'/%3E%3Ccircle cx='72' cy='68' r='1.5'/%3E%3C/g%3E%3C/svg%3E"),
     linear-gradient(160deg, #233e54 0%, #1c3346 100%);
+}
+:root[data-theme='night'] .stationery-mint.stationery-paper {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none'%3E%3Cg stroke='%23A8E6CF' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='0.14'%3E%3Ccircle cx='34' cy='28' r='5'/%3E%3Ccircle cx='28' cy='35' r='5'/%3E%3Ccircle cx='40' cy='35' r='5'/%3E%3Cpath d='M34 38v11'/%3E%3Ccircle cx='104' cy='92' r='4.5'/%3E%3Ccircle cx='98.5' cy='98' r='4.5'/%3E%3Ccircle cx='109.5' cy='98' r='4.5'/%3E%3Cpath d='M104 101v9'/%3E%3Cpath d='M98 30c6-5 12-5 16 0-5 5-11 5-16 0z'/%3E%3Ccircle cx='34' cy='104' r='1.8'/%3E%3Ccircle cx='70' cy='64' r='1.5'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(160deg, #23453b 0%, #1c3930 100%);
+}
+:root[data-theme='night'] .stationery-pet.stationery-paper {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140' fill='none'%3E%3Cg stroke='%23F4C7A8' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='0.15'%3E%3Ccircle cx='38' cy='38' r='10'/%3E%3Cellipse cx='27' cy='38' rx='3.4' ry='6.5' transform='rotate(14 27 38)'/%3E%3Cellipse cx='49' cy='38' rx='3.4' ry='6.5' transform='rotate(-14 49 38)'/%3E%3Ccircle cx='34.5' cy='36.5' r='1' fill='%23F4C7A8'/%3E%3Ccircle cx='41.5' cy='36.5' r='1' fill='%23F4C7A8'/%3E%3Cpath d='M36.5 40.5h3M38 40.5v2.2M35.5 42.5q2.5 2 5 0'/%3E%3Cellipse cx='104' cy='99' rx='5' ry='4'/%3E%3Ccircle cx='98' cy='92' r='2'/%3E%3Ccircle cx='102' cy='89.5' r='2'/%3E%3Ccircle cx='106.5' cy='89.5' r='2'/%3E%3Ccircle cx='110' cy='92' r='2'/%3E%3Cellipse cx='104' cy='34' rx='4' ry='3.2'/%3E%3Ccircle cx='99.5' cy='28.5' r='1.6'/%3E%3Ccircle cx='104' cy='27' r='1.6'/%3E%3Ccircle cx='108.5' cy='28.5' r='1.6'/%3E%3Ccircle cx='36' cy='102' r='1.8'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(160deg, #52362b 0%, #442b22 100%);
+}
+
+@keyframes caret-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.fake-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.15em;
+  vertical-align: -0.15em;
+  margin-right: 3px;
+  border-radius: 1px;
+  background: var(--primary);
+  animation: caret-blink 1.05s step-end infinite;
 }
 
 /* Cozy calendar + time picker (Mailbox custom delivery) */

@@ -45,7 +45,14 @@ vi.mock('../../app/AuthProvider', () => ({
 }))
 
 vi.mock('../../app/CornerData', () => ({
-  useCornerData: () => ({ data: null, loading: false, failed: false, realtimeConnected: true, realtimeTick: 0, refresh: refreshMock }),
+  useCornerData: () => ({
+    data: { pet: { name: 'Joonie' } },
+    loading: false,
+    failed: false,
+    realtimeConnected: true,
+    realtimeTick: 0,
+    refresh: refreshMock,
+  }),
 }))
 
 vi.mock('../../app/Toast', () => ({
@@ -134,7 +141,14 @@ describe('MailboxTab', () => {
     expect(dialog).not.toBeNull()
     expect(dialog.textContent).toContain('Letter paper')
     expect(dialog.textContent).not.toContain('Stationery')
+    expect(dialog.textContent).toContain('Mint garden')
+    expect(dialog.textContent).toContain("Joonie's paper")
     expect(dialog.querySelector('.stationery-cream.stationery-paper')).not.toBeNull()
+
+    // Opening composer does NOT auto-focus the textarea (prevents mobile keyboard pop-up), while showing cursor cue
+    const textarea = dialog.querySelector('textarea')!
+    expect(document.activeElement).not.toBe(textarea)
+    expect(dialog.querySelector('[data-testid="letter-caret-cue"]')).not.toBeNull()
 
     const customBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Pick date'),

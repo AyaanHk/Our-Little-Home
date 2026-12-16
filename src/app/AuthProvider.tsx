@@ -25,11 +25,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const sessionRef = useRef<Session | null>(null)
   const loadSeqRef = useRef(0)
+  const claimedUserIdRef = useRef<string | null>(null)
+  const claimInFlightRef = useRef<{
+    userId: string
+    promise: Promise<{ error: { code?: string | null; message?: string | null } | null }>
+  } | null>(null)
 
   const load = useCallback(async (session: Session | null) => {
     const seq = ++loadSeqRef.current
     sessionRef.current = session
     if (!session) {
+      claimedUserIdRef.current = null
+      claimInFlightRef.current = null
       setProfile(null)
       setOther(null)
       setSettings(null)
@@ -38,8 +45,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-      const claimed = await supabase.rpc('claim_first_login', { tz })
+      let claimedError: { code?: string | null; message?: string | null } | null = null
+      if (claimedUserIdRef.current !== session.user.id) {
+        let inFlight = claimInFlightRef.current
+        if (!inFlight || inFlight.userId !== session.user.id) {
+          const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+          const promise = Promise.resolve(supabase.rpc('claim_first_login', { tz })).then((res) => ({
+            error: res.error ?? null,
+          }))
+          inFlight = { userId: session.user.id, promise }
+          claimInFlightRef.current = inFlight
+        }
+        try {
+          const claimed = await inFlight.promise
+          claimedError = claimed.error
+          if (!claimedError) {
+            claimedUserIdRef.current = session.user.id
+          }
+        } finally {
+          if (claimInFlightRef.current === inFlight) {
+            claimInFlightRef.current = null
+          }
+        }
+      }
+
       const [p, s] = await Promise.all([
         supabase.from('profiles').select('*'),
         supabase.from('app_settings').select('*').limit(1).maybeSingle(),
@@ -49,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const people = (p.data ?? []) as Profile[]
       const me = people.find((row) => row.id === session.user.id)
       const outcome = classifyAuthLoad({
-        claimedError: claimed.error,
+        claimedError,
         profilesError: p.error,
         hasProfile: Boolean(me),
       })

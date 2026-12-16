@@ -100,27 +100,36 @@ export const PROMISE_PRESETS: readonly PromisePreset[] = [
   { title: 'One free hug', description: 'Redeemable anytime, no questions asked.' },
   { title: 'You pick the movie', description: 'Your choice for our next cosy watch.' },
   { title: 'A long cosy call', description: 'Phone on do-not-disturb, just us talking.' },
-  { title: 'Breakfast surprise', description: 'Your favourite morning treat on me.' },
-  { title: 'Back rub on demand', description: 'Ten peaceful minutes whenever you need it.' },
+  { title: 'A playlist made for you', description: 'Songs that remind me of you, tucked into one cosy list.' },
+  { title: 'Sweet treat on me', description: 'Your favourite dessert or warm drink, whenever you say the word.' },
   { title: 'A sweet walk together', description: 'Slow pace, warm drinks, nowhere to rush.' },
 ]
 
-export type StationeryTheme = 'cream' | 'blush' | 'lavender' | 'butter' | 'sky'
+export type StationeryTheme = 'cream' | 'blush' | 'lavender' | 'butter' | 'sky' | 'mint' | 'pet'
 
 export interface StationeryMeta {
   id: StationeryTheme
-  emoji: string
   label: string
   className: string
 }
 
 export const STATIONERY_THEMES: readonly StationeryMeta[] = [
-  { id: 'cream', emoji: '🫖', label: 'Warm cream', className: 'stationery-cream' },
-  { id: 'blush', emoji: '💗', label: 'Soft blush', className: 'stationery-blush' },
-  { id: 'lavender', emoji: '🌙', label: 'Lavender mist', className: 'stationery-lavender' },
-  { id: 'butter', emoji: '☀️', label: 'Butter note', className: 'stationery-butter' },
-  { id: 'sky', emoji: '☁️', label: 'Calm sky', className: 'stationery-sky' },
+  { id: 'cream', label: 'Warm cream', className: 'stationery-cream' },
+  { id: 'blush', label: 'Soft blush', className: 'stationery-blush' },
+  { id: 'lavender', label: 'Lavender mist', className: 'stationery-lavender' },
+  { id: 'butter', label: 'Butter note', className: 'stationery-butter' },
+  { id: 'sky', label: 'Calm sky', className: 'stationery-sky' },
+  { id: 'mint', label: 'Mint garden', className: 'stationery-mint' },
+  { id: 'pet', label: 'Puppy paper', className: 'stationery-pet' },
 ]
+
+export function stationeryLabelFor(theme: StationeryMeta, petName?: string | null): string {
+  if (theme.id === 'pet') {
+    const cleaned = petName?.trim()
+    if (cleaned) return `${cleaned}'s paper`
+  }
+  return theme.label
+}
 
 export function stationeryClassFor(theme: string | null | undefined): string {
   const found = STATIONERY_THEMES.find((t) => t.id === theme)

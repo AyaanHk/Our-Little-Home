@@ -1,7 +1,7 @@
 import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { earliestCustomDelivery, type LocalDateTime } from '../lib/reachOut'
-import { CozyDateTimePicker } from './CozyDateTimePicker'
+import { CozyDatePicker, CozyDateTimePicker } from './CozyDateTimePicker'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -96,5 +96,49 @@ describe('CozyDateTimePicker', () => {
       dec16.click()
     })
     expect(latest).toEqual({ date: '2026-12-16', hour: 22, minute: 5 })
+  })
+
+  it('CozyDatePicker (date-only optional mode) disables past dates, selects a future date, and clears cleanly', async () => {
+    let picked = ''
+    function DateOnlyHarness() {
+      const [val, setVal] = useState('')
+      return (
+        <CozyDatePicker
+          value={val}
+          minDate="2026-12-16"
+          onChange={(next) => {
+            picked = next
+            setVal(next)
+          }}
+        />
+      )
+    }
+
+    await act(async () => {
+      root.render(<DateOnlyHarness />)
+    })
+
+    const openBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Pick an expiry date'),
+    )!
+    await act(async () => {
+      openBtn.click()
+    })
+
+    const dec15 = container.querySelector<HTMLButtonElement>('button[aria-label="December 15, 2026"]')!
+    const dec20 = container.querySelector<HTMLButtonElement>('button[aria-label="December 20, 2026"]')!
+    expect(dec15.disabled).toBe(true)
+    expect(dec20.disabled).toBe(false)
+
+    await act(async () => {
+      dec20.click()
+    })
+    expect(picked).toBe('2026-12-20')
+
+    const clearBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Clear')!
+    await act(async () => {
+      clearBtn.click()
+    })
+    expect(picked).toBe('')
   })
 })

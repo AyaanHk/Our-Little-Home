@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { lockBodyScroll } from '../lib/scrollLock'
 
@@ -14,6 +14,7 @@ interface SheetProps {
   children: ReactNode
   size?: 'default' | 'media'
   mediaDimensions?: SheetMediaDimensions | null
+  autoFocusField?: boolean
 }
 
 const FOCUSABLE_SELECTOR =
@@ -28,15 +29,16 @@ function getFocusableElements(root: HTMLElement | null): HTMLElement[] {
   )
 }
 
-function getInitialFocusTarget(root: HTMLElement | null): HTMLElement | null {
+function getInitialFocusTarget(root: HTMLElement | null, autoFocusField: boolean): HTMLElement | null {
   if (!root) return null
+  if (!autoFocusField) return root
   const field = Array.from(root.querySelectorAll<HTMLElement>(FORM_FIELD_SELECTOR)).find(
     (el) => !el.hasAttribute('disabled') && !el.closest('[aria-hidden="true"]'),
   )
   return field ?? getFocusableElements(root)[0] ?? root
 }
 
-/** Accessible dialog with keyboard focus trapping (Tab / Shift+Tab), Escape close, and focus restoration. */
+/** Accessible dialog with keyboard focus trapping (Tab / Shift+Tab), Escape close, visualViewport keyboard support, and focus restoration. */
 export function Sheet({
   open,
   onClose,
@@ -44,17 +46,33 @@ export function Sheet({
   children,
   size = 'default',
   mediaDimensions = null,
+  autoFocusField = true,
 }: SheetProps) {
   const ref = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+  const [viewport, setViewport] = useState<{ height: number; offsetTop: number } | null>(null)
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setViewport(null)
+      return
+    }
     const previous = document.activeElement as HTMLElement | null
     const unlockScroll = lockBodyScroll()
-    const initial = getInitialFocusTarget(ref.current)
+    const initial = getInitialFocusTarget(ref.current, autoFocusField)
     initial?.focus()
+
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null
+    const syncViewport = () => {
+      if (!vv) return
+      setViewport({ height: Math.round(vv.height), offsetTop: Math.round(vv.offsetTop) })
+    }
+    if (vv) {
+      syncViewport()
+      vv.addEventListener('resize', syncViewport)
+      vv.addEventListener('scroll', syncViewport)
+    }
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -86,12 +104,23 @@ export function Sheet({
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
+      if (vv) {
+        vv.removeEventListener('resize', syncViewport)
+        vv.removeEventListener('scroll', syncViewport)
+      }
       unlockScroll()
       previous?.focus()
     }
-  }, [open])
+  }, [open, autoFocusField])
 
   if (!open) return null
+
+  const overlayStyle: CSSProperties | undefined = viewport
+    ? { top: `${viewport.offsetTop}px`, height: `${viewport.height}px`, bottom: 'auto' }
+    : undefined
+  const dynamicMaxHeight: CSSProperties | undefined = viewport
+    ? { maxHeight: `${Math.max(240, Math.floor(viewport.height * 0.92))}px` }
+    : undefined
 
   if (size === 'media') {
     const mediaStyle: CSSProperties | undefined =
@@ -100,11 +129,16 @@ export function Sheet({
             '--sheet-media-width': `clamp(min(28rem, 90vw), calc(min(${mediaDimensions.width}px, 68dvh * ${(
               mediaDimensions.width / mediaDimensions.height
             ).toFixed(4)}) + 5.5rem), 90vw)`,
+            ...dynamicMaxHeight,
           } as CSSProperties)
-        : undefined
+        : dynamicMaxHeight
 
     return createPortal(
-      <div className="fixed inset-0 z-50 flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6" onMouseDown={onClose}>
+      <div
+        style={overlayStyle}
+        className="fixed inset-0 z-50 flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6"
+        onMouseDown={onClose}
+      >
         <div
           ref={ref}
           role="dialog"
@@ -113,7 +147,7 @@ export function Sheet({
           tabIndex={-1}
           data-sheet-size="media"
           style={mediaStyle}
-          className="sheet-media pop-in safe-bottom flex max-h-[90dvh] flex-col overflow-hidden rounded-t-bubble bg-bg shadow-lift md:rounded-bubble"
+          className="sheet-media pop-in safe-bottom flex max-h-[90dvh] flex-col overflow-hidden overscroll-contain rounded-t-bubble bg-bg shadow-lift md:rounded-bubble"
           onMouseDown={(e) => e.stopPropagation()}
         >
           <div className="flex shrink-0 items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
@@ -132,7 +166,11 @@ export function Sheet({
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6" onMouseDown={onClose}>
+    <div
+      style={overlayStyle}
+      className="fixed inset-0 z-50 flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6"
+      onMouseDown={onClose}
+    >
       <div
         ref={ref}
         role="dialog"
@@ -140,16 +178,19 @@ export function Sheet({
         aria-label={title}
         tabIndex={-1}
         data-sheet-size="default"
-        className="pop-in safe-bottom max-h-[85dvh] w-full max-w-lg overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-bubble bg-bg p-5 shadow-lift md:rounded-bubble"
+        style={dynamicMaxHeight}
+        className="pop-in safe-bottom flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden overscroll-contain rounded-t-bubble bg-bg shadow-lift md:rounded-bubble"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="mb-3 flex items-center justify-between">
+        <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-5 pb-3">
           <h2 className="text-xl font-semibold">{title}</h2>
-          <button type="button" className="btn-soft !px-4" onClick={onClose} aria-label="Close">
+          <button type="button" className="btn-soft shrink-0 !px-4" onClick={onClose} aria-label="Close">
             <span aria-hidden="true">✕</span>
           </button>
         </div>
-        {children}
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-5">
+          {children}
+        </div>
       </div>
     </div>,
     document.body,

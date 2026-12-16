@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
+import { CozyDatePicker } from '../../components/CozyDateTimePicker'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { SAVE_PROBLEM } from '../../lib/errors'
@@ -202,17 +203,18 @@ export function PromisesTab() {
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-sm font-semibold sm:max-w-xs">
-          Expires on (optional)
-          <input
-            type="date"
-            className="field"
-            min={minDate}
+        <div className="flex flex-col gap-1">
+          <span className="text-sm font-semibold">Expires on (optional)</span>
+          <CozyDatePicker
             value={expiryDate}
-            onChange={(e) => setExpiryDate(e.target.value)}
+            minDate={minDate}
             disabled={!other || busy}
+            onChange={(next) => {
+              setExpiryDate(next)
+              setFormError('')
+            }}
           />
-        </label>
+        </div>
 
         {formError && (
           <p role="alert" className="text-sm font-semibold text-primary">
