@@ -3,18 +3,19 @@ import { createRoot } from 'react-dom/client'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { loadMock, channelState, removeChannelMock } = vi.hoisted(() => ({
+const { loadMock, dismissLocalMock, channelState, removeChannelMock } = vi.hoisted(() => ({
   loadMock: vi.fn(),
+  dismissLocalMock: vi.fn(async () => undefined),
   removeChannelMock: vi.fn(),
   channelState: {
-    handlers: [] as Array<() => void>,
+    handlers: [] as Array<{ table: string; cb: (payload?: unknown) => void }>,
     statusCb: null as ((status: string) => void) | null,
   },
 }))
 
 vi.mock('./AuthProvider', () => ({
   useAuth: () => ({
-    profile: { id: 'me', display_name: 'Sunny', nickname: null, timezone: 'UTC', avatar: null, role: 'a', first_login_at: null, names_chosen: true },
+    profile: { id: 'me', display_name: 'Sunny', nickname: null, timezone: 'UTC', avatar: null, role: 'a', first_login_at: null, names_chosen: true, notification_prefs: {} },
   }),
 }))
 
@@ -22,12 +23,20 @@ vi.mock('../lib/cornerData', () => ({
   loadCornerData: loadMock,
 }))
 
+vi.mock('../lib/notifications', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/notifications')>()
+  return {
+    ...actual,
+    dismissLocalNotification: dismissLocalMock,
+  }
+})
+
 vi.mock('../lib/supabase', () => ({
   supabase: {
     channel: () => {
       const ch = {
-        on: (_event: string, _filter: unknown, cb: () => void) => {
-          channelState.handlers.push(cb)
+        on: (_event: string, filter: { table?: string }, cb: (payload?: unknown) => void) => {
+          channelState.handlers.push({ table: filter?.table ?? '', cb })
           return ch
         },
         subscribe: (cb: (status: string) => void) => {
@@ -50,6 +59,7 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     loadMock.mockReset()
+    dismissLocalMock.mockClear()
     loadMock.mockResolvedValue({
       day: '2026-12-16',
       moods: [],
@@ -86,7 +96,7 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     vi.useRealTimers()
   })
 
-  it('debounces burst Realtime events into a single refresh and falls back to 30s polling if disconnected', async () => {
+  it('subscribes to all 16 tables, debounces burst events, dismisses local notifications on delete, and polls when disconnected', async () => {
     function Probe() {
       const { realtimeConnected, realtimeTick } = useCornerData()
       return <div data-testid="probe">{`${realtimeConnected}|${realtimeTick}`}</div>
@@ -101,38 +111,49 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     })
 
     expect(loadMock).toHaveBeenCalledTimes(1)
-    expect(channelState.handlers.length).toBe(9)
+    expect(channelState.handlers.length).toBe(16)
 
-    // Subscribe succeeds -> connected = true, 30s poll paused in favour of 5m safety sync
+    // Subscribe succeeds -> connected = true, safety poll is 25s
     await act(async () => {
       channelState.statusCb?.('SUBSCRIBED')
     })
     expect(container.textContent).toBe('true|0')
 
     await act(async () => {
-      vi.advanceTimersByTime(35_000)
+      vi.advanceTimersByTime(15_000)
     })
     expect(loadMock).toHaveBeenCalledTimes(1)
 
-    // Burst of 3 realtime events within 400ms -> debounced to 1 refresh + tick = 1
+    // Burst of 3 realtime events within 250ms -> debounced to 1 refresh + tick = 1
+    // Deleting a note also dismisses its local notification immediately when keepDeletedNotifications is false
+    const notesHandler = channelState.handlers.find((h) => h.table === 'notes')!
     await act(async () => {
-      channelState.handlers[0]()
-      channelState.handlers[1]()
-      channelState.handlers[2]()
-      vi.advanceTimersByTime(450)
+      channelState.handlers[0].cb()
+      notesHandler.cb({ eventType: 'DELETE', old: { id: 'n-42' } })
+      channelState.handlers[2].cb()
+      vi.advanceTimersByTime(300)
     })
+    expect(dismissLocalMock).toHaveBeenCalledWith('note-n-42')
     expect(loadMock).toHaveBeenCalledTimes(2)
     expect(container.textContent).toBe('true|1')
 
-    // Realtime disconnects -> falls back to 30s polling automatically
+    // Window focus triggers a live refresh
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+      vi.advanceTimersByTime(300)
+    })
+    expect(loadMock).toHaveBeenCalledTimes(3)
+    expect(container.textContent).toBe('true|2')
+
+    // Realtime disconnects -> falls back to 10s polling automatically
     await act(async () => {
       channelState.statusCb?.('CHANNEL_ERROR')
     })
-    expect(container.textContent).toBe('false|1')
+    expect(container.textContent).toBe('false|2')
 
     await act(async () => {
-      vi.advanceTimersByTime(30_000)
+      vi.advanceTimersByTime(10_000)
     })
-    expect(loadMock).toHaveBeenCalledTimes(3)
+    expect(loadMock).toHaveBeenCalledTimes(4)
   })
 })

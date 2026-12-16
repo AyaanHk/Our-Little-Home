@@ -114,6 +114,23 @@ describe('NotificationsTab', () => {
     })
     expect(container.textContent).not.toContain('Sweet Things & Little Wishes')
 
+    // Accessibility toggle: Keep notifications for deleted items starts OFF and persists when toggled ON
+    const keepDeletedSwitch = container.querySelector(
+      'button[role="switch"][aria-label="Keep notifications for deleted items"]',
+    ) as HTMLButtonElement
+    expect(keepDeletedSwitch).not.toBeNull()
+    expect(keepDeletedSwitch.getAttribute('aria-checked')).toBe('false')
+    await act(async () => {
+      keepDeletedSwitch.click()
+    })
+    expect(updateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        notification_prefs: expect.objectContaining({
+          keepDeletedNotifications: true,
+        }),
+      }),
+    )
+
     // Toggle master Enable notifications OFF -> hides menu with NO "Notifications are paused" box
     const masterSwitch = container.querySelector('button[role="switch"][aria-label="Enable notifications"]') as HTMLButtonElement
     await act(async () => {

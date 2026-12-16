@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
@@ -28,7 +28,7 @@ function daysAgo(day: string, count: number): string {
 
 export function WeatherTab() {
   const { profile, other } = useAuth()
-  const { data, refresh } = useCornerData()
+  const { data, refresh, realtimeTick } = useCornerData()
   const { show } = useToast()
   const [busy, setBusy] = useState(false)
 
@@ -51,6 +51,11 @@ export function WeatherTab() {
     `weather|${today}|${myWeather ?? ''}|${otherWeather ?? ''}`,
     30_000,
   )
+
+  useEffect(() => {
+    if ((realtimeTick ?? 0) > 0) void history.reload()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [realtimeTick])
 
   if (!profile) return null
 

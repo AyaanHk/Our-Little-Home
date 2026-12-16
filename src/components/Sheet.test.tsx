@@ -51,9 +51,9 @@ describe('Sheet focus trap', () => {
       trigger.click()
     })
 
-    const closeBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!
-    const firstBtn = container.querySelector<HTMLButtonElement>('#first-action')!
-    const lastBtn = container.querySelector<HTMLButtonElement>('#last-action')!
+    const closeBtn = document.body.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!
+    const firstBtn = document.body.querySelector<HTMLButtonElement>('#first-action')!
+    const lastBtn = document.body.querySelector<HTMLButtonElement>('#last-action')!
 
     // Focus moves into the sheet on open (first focusable = Close button)
     expect(document.activeElement).toBe(closeBtn)
@@ -84,7 +84,7 @@ describe('Sheet focus trap', () => {
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     })
-    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
     expect(document.activeElement).toBe(trigger)
   })
 
@@ -108,7 +108,7 @@ describe('Sheet focus trap', () => {
       root.render(<FormHarness />)
     })
 
-    const input = container.querySelector<HTMLInputElement>('input[aria-label="Your name"]')!
+    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Your name"]')!
     expect(document.activeElement).toBe(input)
 
     // Typing causes parent re-render with a fresh inline onClose; focus must remain on the input

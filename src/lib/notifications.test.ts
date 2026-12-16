@@ -59,13 +59,16 @@ describe('notification preferences and quiet hours', () => {
   it('parses defaults safely and stays backward-compatible with older flat prefs', () => {
     expect(parseNotificationPrefs(null)).toEqual(DEFAULT_NOTIFICATION_PREFS)
     expect(parseNotificationPrefs([])).toEqual(DEFAULT_NOTIFICATION_PREFS)
+    expect(DEFAULT_NOTIFICATION_PREFS.keepDeletedNotifications).toBe(false)
     const parsed = parseNotificationPrefs({
       feelings: false,
       mood: false,
+      keepDeletedNotifications: true,
       items: { capsules: true },
       push: { pet: true, mood: false },
       quietHours: { enabled: true, start: '23:00', end: 'bad-time' },
     })
+    expect(parsed.keepDeletedNotifications).toBe(true)
     expect(parsed.items.feelings).toBe(false)
     expect(parsed.items.moodOrb).toBe(false)
     expect(parsed.items.weather).toBe(false)

@@ -67,6 +67,7 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
       if (editing.kind === 'wish' && editing.is_draft && !isDraft) {
         void sendPushNotice({
           type: 'notes',
+          tag: `note-${editing.id}`,
           title: `${preferredName(profile, 'Someone')} shared a little wish 🌱`,
           body: 'Open Daily Notes to read it together.',
           url: PATHS.addNote,
@@ -101,13 +102,20 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
       }
     }
 
-    const { error } = await supabase.from('notes').insert({
+    const insertQuery = supabase.from('notes').insert({
       kind,
       body: trimmed,
       tag: isWish ? tag : null,
       is_draft: isWish ? isDraft : false,
       photo_path: uploadedPath,
     })
+    const insertRes = (
+      typeof (insertQuery as { select?: unknown })?.select === 'function'
+        ? await insertQuery.select('id').single()
+        : await insertQuery
+    ) as { data?: { id?: string } | null; error: { message?: string } | null }
+    const { error } = insertRes
+    const createdId = insertRes.data?.id
 
     if (error) {
       if (uploadedPath) {
@@ -125,10 +133,12 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
     setTag('tiny')
     if (fileInputRef.current) fileInputRef.current.value = ''
 
+    const noteTag = createdId ? `note-${createdId}` : undefined
     if (!isWish) {
       show({ message: 'Added something sweet 💗' })
       void sendPushNotice({
         type: 'notes',
+        tag: noteTag,
         title: `${preferredName(profile, 'Someone')} added a sweet note 💗`,
         body: 'Open Daily Notes to read it.',
         url: PATHS.addNote,
@@ -139,6 +149,7 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
       show({ message: 'Little wish added 🌱' })
       void sendPushNotice({
         type: 'notes',
+        tag: noteTag,
         title: `${preferredName(profile, 'Someone')} shared a little wish 🌱`,
         body: 'Open Daily Notes to read it together.',
         url: PATHS.addNote,

@@ -3,10 +3,11 @@ import { createRoot } from 'react-dom/client'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { updateMock, deleteMock, signedUrlMock, removeStorageMock, rowsState, refreshMock, showMock } = vi.hoisted(
+const { updateMock, deleteMock, dismissPushMock, signedUrlMock, removeStorageMock, rowsState, refreshMock, showMock } = vi.hoisted(
   () => ({
     updateMock: vi.fn(),
     deleteMock: vi.fn(),
+    dismissPushMock: vi.fn(async () => undefined),
     signedUrlMock: vi.fn(async () => ({ data: { signedUrl: 'https://signed.example/clip.webm' }, error: null })),
     removeStorageMock: vi.fn(async () => ({ error: null })),
     rowsState: {
@@ -55,6 +56,7 @@ vi.mock('../../app/Toast', () => ({
 
 vi.mock('../../lib/notifications', () => ({
   sendPushNotice: vi.fn(async () => undefined),
+  sendPushDismiss: dismissPushMock,
 }))
 
 vi.mock('../../lib/supabase', () => ({
@@ -94,6 +96,7 @@ describe('VoiceDrawerTab', () => {
   beforeEach(() => {
     updateMock.mockReset()
     deleteMock.mockReset()
+    dismissPushMock.mockClear()
     signedUrlMock.mockClear()
     removeStorageMock.mockClear()
     container = document.createElement('div')
@@ -148,5 +151,6 @@ describe('VoiceDrawerTab', () => {
     })
     expect(deleteMock).toHaveBeenCalledWith('v2')
     expect(removeStorageMock).toHaveBeenCalledWith(['me/clip2.webm'])
+    expect(dismissPushMock).toHaveBeenCalledWith('voice-v2')
   })
 })

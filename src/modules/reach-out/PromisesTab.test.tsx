@@ -3,10 +3,16 @@ import { createRoot } from 'react-dom/client'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { insertMock, updateMock, deleteMock, rowsState, refreshMock, showMock } = vi.hoisted(() => ({
-  insertMock: vi.fn(async () => ({ error: null })),
+const { insertMock, updateMock, deleteMock, sendPushMock, dismissPushMock, rowsState, refreshMock, showMock } = vi.hoisted(() => ({
+  insertMock: vi.fn(() => ({
+    select: () => ({
+      single: async () => ({ data: { id: 'p-new' }, error: null }),
+    }),
+  })),
   updateMock: vi.fn(),
   deleteMock: vi.fn(),
+  sendPushMock: vi.fn(async () => undefined),
+  dismissPushMock: vi.fn(async () => undefined),
   rowsState: {
     rows: [
       {
@@ -61,7 +67,8 @@ vi.mock('../../app/Toast', () => ({
 }))
 
 vi.mock('../../lib/notifications', () => ({
-  sendPushNotice: vi.fn(async () => undefined),
+  sendPushNotice: sendPushMock,
+  sendPushDismiss: dismissPushMock,
 }))
 
 vi.mock('../../lib/supabase', () => ({
@@ -97,6 +104,8 @@ describe('PromisesTab', () => {
     insertMock.mockClear()
     updateMock.mockReset()
     deleteMock.mockReset()
+    sendPushMock.mockClear()
+    dismissPushMock.mockClear()
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -138,6 +147,9 @@ describe('PromisesTab', () => {
     expect(insertMock).toHaveBeenCalledWith(
       expect.objectContaining({ to_id: 'other', title: 'Breakfast surprise' }),
     )
+    expect(sendPushMock).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'promises', tag: 'promise-p-new' }),
+    )
 
     // Inline-confirmed remove for own unredeemed promise p3
     const removeBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Remove') as HTMLButtonElement
@@ -151,5 +163,6 @@ describe('PromisesTab', () => {
       confirmBtn.click()
     })
     expect(deleteMock).toHaveBeenCalledWith('p3')
+    expect(dismissPushMock).toHaveBeenCalledWith('promise-p3')
   })
 })

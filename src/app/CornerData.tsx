@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAuth } from './AuthProvider'
 import { loadCornerData, type CachedQuestion, type CornerData } from '../lib/cornerData'
+import { dismissLocalNotification, parseNotificationPrefs } from '../lib/notifications'
 import { supabase } from '../lib/supabase'
 
 interface Value {
@@ -21,9 +22,9 @@ const Ctx = createContext<Value>({
   refresh: async () => undefined,
 })
 
-const FALLBACK_POLL_MS = 30_000
-const SAFETY_POLL_MS = 300_000
-const REALTIME_DEBOUNCE_MS = 400
+const FALLBACK_POLL_MS = 10_000
+const SAFETY_POLL_MS = 25_000
+const REALTIME_DEBOUNCE_MS = 250
 
 const REALTIME_TABLES = [
   'feelings',
@@ -35,11 +36,49 @@ const REALTIME_TABLES = [
   'letters',
   'voice_notes',
   'events_feed',
+  'notes',
+  'gratitude_items',
+  'question_answers',
+  'weekly_reviews',
+  'comfort_items',
+  'profiles',
+  'star_ledger',
 ] as const
 
-/** Loads shared app state once, subscribes to Supabase Realtime with debounced refresh, and falls back to 30s polling. */
+interface RealtimeChangePayload {
+  eventType?: string
+  old?: Record<string, unknown> | null
+  new?: Record<string, unknown> | null
+}
+
+function dismissTagForChange(table: string, payload?: RealtimeChangePayload): string | null {
+  if (!payload) return null
+  const id =
+    (typeof payload.old?.id === 'string' && payload.old.id) ||
+    (typeof payload.new?.id === 'string' && payload.new.id) ||
+    ''
+  if (!id) return null
+  if (table === 'notes' && (payload.eventType === 'DELETE' || (payload.eventType === 'UPDATE' && payload.new?.deleted_at != null))) {
+    return `note-${id}`
+  }
+  if (table === 'promises' && payload.eventType === 'DELETE') {
+    return `promise-${id}`
+  }
+  if (table === 'voice_notes' && payload.eventType === 'DELETE') {
+    return `voice-${id}`
+  }
+  return null
+}
+
+/** Loads shared app state once, subscribes to Supabase Realtime with debounced refresh, and falls back to short polling. */
 export function CornerDataProvider({ children }: { children: ReactNode }) {
-  const { profile } = useAuth()
+  const auth = useAuth()
+  const profile = auth.profile
+  const refreshAuthRef = useRef(auth.refresh)
+  refreshAuthRef.current = auth.refresh
+  const prefsRef = useRef(profile?.notification_prefs)
+  prefsRef.current = profile?.notification_prefs
+
   const [data, setData] = useState<CornerData | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -102,7 +141,11 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
       stopTimer()
       if (document.visibilityState === 'visible') {
         const ms = connectedRef.current ? SAFETY_POLL_MS : FALLBACK_POLL_MS
-        timer = window.setInterval(() => void refresh(), ms)
+        timer = window.setInterval(() => {
+          if (!aliveRef.current) return
+          setRealtimeTick((n) => n + 1)
+          void refresh()
+        }, ms)
       }
     }
 
@@ -125,7 +168,16 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
       try {
         let ch = supabase.channel('corner-live')
         for (const table of REALTIME_TABLES) {
-          ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, scheduleRealtimeRefresh)
+          ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, (payload?: RealtimeChangePayload) => {
+            if (table === 'profiles' && typeof refreshAuthRef.current === 'function') {
+              void refreshAuthRef.current()
+            }
+            const tag = dismissTagForChange(table, payload)
+            if (tag && !parseNotificationPrefs(prefsRef.current).keepDeletedNotifications) {
+              void dismissLocalNotification(tag)
+            }
+            scheduleRealtimeRefresh()
+          })
         }
         channel = ch.subscribe((status) => {
           if (!aliveRef.current) return
@@ -146,16 +198,36 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState === 'hidden') {
         stopTimer()
       } else if (document.visibilityState === 'visible') {
+        setRealtimeTick((n) => n + 1)
         void refresh()
         startTimer()
       }
     }
+    const onWake = () => {
+      if (document.visibilityState === 'visible') {
+        scheduleRealtimeRefresh()
+      }
+    }
+    const onSwMessage = (ev: MessageEvent) => {
+      if (ev.data && (ev.data as { type?: unknown }).type === 'olc-push-received') {
+        scheduleRealtimeRefresh()
+      }
+    }
+
     document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onWake)
+    window.addEventListener('online', onWake)
+    const sw = typeof navigator !== 'undefined' && 'serviceWorker' in navigator ? navigator.serviceWorker : null
+    sw?.addEventListener?.('message', onSwMessage)
+
     return () => {
       aliveRef.current = false
       stopTimer()
       if (debounceTimer !== null) window.clearTimeout(debounceTimer)
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onWake)
+      window.removeEventListener('online', onWake)
+      sw?.removeEventListener?.('message', onSwMessage)
       if (channel) {
         if (typeof supabase.removeChannel === 'function') {
           void supabase.removeChannel(channel)

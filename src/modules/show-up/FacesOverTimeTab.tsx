@@ -44,7 +44,7 @@ interface FacesPayload {
 
 export function FacesOverTimeTab() {
   const { profile, other } = useAuth()
-  const { data: corner } = useCornerData()
+  const { data: corner, realtimeTick } = useCornerData()
 
   const today = corner?.day ?? (profile ? todayIn(profile.timezone) : todayIn('UTC'))
   const [todayYear, todayMonth] = today.split('-').map(Number)
@@ -86,6 +86,11 @@ export function FacesOverTimeTab() {
     fetcher,
     `faces:${viewYear}-${viewMonth0}:${profile?.id ?? ''}`,
   )
+
+  useEffect(() => {
+    if ((realtimeTick ?? 0) > 0) void reload()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [realtimeTick])
 
   // Refresh the current month view when CornerData receives updated today selfies.
   const todaySig = useMemo(

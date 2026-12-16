@@ -181,6 +181,7 @@ export interface QuietHoursPref {
 export interface NotificationPrefs {
   enabled: boolean
   pushEnabled: boolean
+  keepDeletedNotifications: boolean
   items: Record<NotificationType, boolean>
   push: Record<NotificationType, boolean>
   quietHours: QuietHoursPref
@@ -189,6 +190,7 @@ export interface NotificationPrefs {
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   enabled: true,
   pushEnabled: true,
+  keepDeletedNotifications: false,
   items: { ...DEFAULT_ITEM_PREFS },
   push: { ...DEFAULT_PUSH_PREFS },
   quietHours: {
@@ -262,6 +264,10 @@ export function parseNotificationPrefs(raw: unknown): NotificationPrefs {
   return {
     enabled: boolOr(obj.enabled, DEFAULT_NOTIFICATION_PREFS.enabled),
     pushEnabled: boolOr(obj.pushEnabled, DEFAULT_NOTIFICATION_PREFS.pushEnabled),
+    keepDeletedNotifications: boolOr(
+      obj.keepDeletedNotifications,
+      DEFAULT_NOTIFICATION_PREFS.keepDeletedNotifications,
+    ),
     items,
     push,
     quietHours: {
@@ -599,18 +605,58 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuf
   return out
 }
 
+/** Returns true for bell notification keys backed by deletable items (notes, promises, voice notes). */
+export function isDeletableNotificationKey(key: string): boolean {
+  return key.startsWith('notif-promise-') || key.startsWith('notif-voice-') || key.startsWith('notif-notes-')
+}
+
 /** Best-effort Web Push trigger via send-push Edge Function. Never throws if push is unconfigured. */
 export async function sendPushNotice(payload: {
   type: NotificationType
   title: string
   body: string
   url?: string
+  tag?: string
 }): Promise<void> {
   try {
     if (!supabase.functions || typeof supabase.functions.invoke !== 'function') return
     await supabase.functions.invoke('send-push', { body: payload })
   } catch {
     // Push is optional; in-app bell and Realtime remain active.
+  }
+}
+
+/** Best-effort Web Push dismiss for a deleted item (respects the other person's keepDeletedNotifications pref). */
+export async function sendPushDismiss(tag: string): Promise<void> {
+  try {
+    if (!tag || !supabase.functions || typeof supabase.functions.invoke !== 'function') return
+    await supabase.functions.invoke('send-push', { body: { action: 'dismiss', tag } })
+  } catch {
+    // Best-effort; ignore when offline or unconfigured.
+  }
+}
+
+/** Closes any active local OS/browser notification matching `tag` directly via the active Service Worker registration. */
+export async function dismissLocalNotification(tag: string): Promise<void> {
+  if (!tag || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
+  try {
+    const swUrl = `${import.meta.env.BASE_URL}sw.js`
+    const reg =
+      (await navigator.serviceWorker.getRegistration(swUrl)) ??
+      (await navigator.serviceWorker.getRegistration())
+    if (reg && typeof reg.getNotifications === 'function') {
+      const list = await reg.getNotifications()
+      for (const n of list) {
+        const dataTag = n.data && typeof (n.data as { tag?: unknown }).tag === 'string' ? (n.data as { tag: string }).tag : ''
+        if (n.tag === tag || dataTag === tag) {
+          n.close()
+        }
+      }
+    }
+    const target = reg?.active ?? navigator.serviceWorker.controller
+    target?.postMessage({ action: 'dismiss', tag })
+  } catch {
+    // Ignore when service worker is unavailable or unsupported.
   }
 }
 

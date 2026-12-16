@@ -462,6 +462,35 @@ describe('send-push', () => {
       const selfRes = await send({ selfTest: true })
       expect(selfRes.status).toBe(200)
       expect(await selfRes.json()).toEqual({ ok: true, sent: 1, pruned: 0 })
+
+      // dismiss action validates tag, skips when receiver has keepDeletedNotifications: true, and sends otherwise
+      expect((await send({ action: 'dismiss', tag: 'bad tag!' })).status).toBe(400)
+
+      h.state.profileRows = [
+        { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
+        {
+          id: 'B',
+          timezone: 'UTC',
+          notification_prefs: { keepDeletedNotifications: true },
+          push_subscriptions: [goodSub],
+        },
+      ]
+      const keepRes = await send({ action: 'dismiss', tag: 'note-123' })
+      expect(keepRes.status).toBe(200)
+      expect(await keepRes.json()).toEqual({ ok: true, skipped: 'keep_deleted' })
+
+      h.state.profileRows = [
+        { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
+        {
+          id: 'B',
+          timezone: 'UTC',
+          notification_prefs: { keepDeletedNotifications: false },
+          push_subscriptions: [goodSub],
+        },
+      ]
+      const dismissRes = await send({ action: 'dismiss', tag: 'note-123' })
+      expect(dismissRes.status).toBe(200)
+      expect(await dismissRes.json()).toEqual({ ok: true, sent: 1, pruned: 0 })
     } finally {
       fetchSpy.mockRestore()
     }

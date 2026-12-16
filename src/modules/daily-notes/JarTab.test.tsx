@@ -230,7 +230,7 @@ describe('JarTab jar shapes and memory slip overflow handling', () => {
     await act(async () => {
       readBtn!.click()
     })
-    const dialog = container.querySelector('[role="dialog"]')
+    const dialog = document.body.querySelector('[role="dialog"]')
     expect(dialog).not.toBeNull()
     expect(dialog?.textContent).toContain(longHs)
     expect(dialog?.querySelector('p')?.className).toContain('[overflow-wrap:anywhere]')
@@ -239,12 +239,12 @@ describe('JarTab jar shapes and memory slip overflow handling', () => {
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     })
-    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
 
     // Clicking the slip card itself also opens the full note Sheet
     await act(async () => {
       slipCard!.click()
     })
-    expect(container.querySelector('[role="dialog"]')?.textContent).toContain(longHs)
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(longHs)
   })
 })

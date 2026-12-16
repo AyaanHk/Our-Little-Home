@@ -6,6 +6,8 @@ import { Avatar } from '../../components/Avatar'
 import { SignedImage, type ImageDimensions } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
+import { hardDeleteNoteRow } from '../../lib/noteCleanup'
+import { sendPushDismiss, sendPushNotice } from '../../lib/notifications'
 import {
   NOTE_DELETE_WINDOW_MS,
   NOTE_EDIT_WINDOW_MS,
@@ -14,9 +16,12 @@ import {
   TAG_LABEL,
   canDeleteNote,
   canEditNote,
+  cancelNoteHardDelete,
+  scheduleNoteHardDelete,
   type Note,
   type WishStatus,
 } from '../../lib/notes'
+import { PATHS } from '../../lib/paths'
 import { selfieFilename } from '../../lib/saveToPhone'
 import { lockBodyScroll } from '../../lib/scrollLock'
 import { supabase } from '../../lib/supabase'
@@ -188,6 +193,13 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
       return
     }
     show({ message: 'Shared 🌱' })
+    void sendPushNotice({
+      type: 'notes',
+      tag: `note-${note.id}`,
+      title: `${myName} shared a little wish 🌱`,
+      body: 'Open Daily Notes to read it together.',
+      url: PATHS.addNote,
+    })
     onChanged()
   }
 
@@ -206,6 +218,18 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
       show({ message: msg })
       return
     }
+    if (!note.is_draft) {
+      void sendPushDismiss(`note-${note.id}`)
+    }
+    const photoPath = note.photo_path
+    scheduleNoteHardDelete(
+      note.id,
+      async () => {
+        await hardDeleteNoteRow(note.id, photoPath)
+      },
+      10_500,
+      photoPath,
+    )
     onDeleted?.()
     onChanged()
     show({
@@ -213,6 +237,7 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
       actionLabel: 'Undo',
       durationMs: 10_000,
       onAction: () => {
+        cancelNoteHardDelete(note.id)
         void (async () => {
           const { error: undoErr } = await supabase.from('notes').update({ deleted_at: null }).eq('id', note.id)
           if (undoErr) show({ message: SAVE_PROBLEM })

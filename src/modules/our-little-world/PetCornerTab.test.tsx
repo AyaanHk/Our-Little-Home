@@ -214,7 +214,7 @@ describe('PetCornerTab', () => {
     await act(async () => {
       findBtn('Play a mini-game').click()
     })
-    const finishBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+    const finishBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Finish'),
     ) as HTMLButtonElement
     expect(finishBtn).toBeTruthy()
@@ -236,11 +236,11 @@ describe('PetCornerTab', () => {
     await act(async () => {
       playBtn.click()
     })
-    expect(container.textContent).toContain('10s left')
+    expect(document.body.textContent).toContain('10s left')
 
     // Tap the treat every 200ms across the full 10 seconds (50 rapid taps)
     for (let step = 0; step < 50; step++) {
-      const treatBtn = container.querySelector('button[aria-label="Catch treat"]') as HTMLButtonElement | null
+      const treatBtn = document.body.querySelector('button[aria-label="Catch treat"]') as HTMLButtonElement | null
       await act(async () => {
         treatBtn?.click()
         vi.advanceTimersByTime(200)
@@ -253,7 +253,7 @@ describe('PetCornerTab', () => {
     })
 
     expect(rpcMock).toHaveBeenCalledWith('interact_pet', { p_action: 'play' })
-    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
   })
 
   it('toggles an unlocked accessory via toggle_pet_accessory RPC and shows it on Biscuit', async () => {

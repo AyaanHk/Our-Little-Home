@@ -6,7 +6,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
-import { sendPushNotice } from '../../lib/notifications'
+import { sendPushDismiss, sendPushNotice } from '../../lib/notifications'
 import { PATHS } from '../../lib/paths'
 import {
   MAX_VOICE_BYTES,
@@ -222,12 +222,19 @@ export function VoiceDrawerTab() {
       return
     }
 
-    const { error: insertErr } = await supabase.from('voice_notes').insert({
+    const insertQuery = supabase.from('voice_notes').insert({
       to_id: other.id,
       storage_path: path,
       duration_s: draftDuration,
       caption: caption.trim() || null,
     })
+    const insertRes = (
+      typeof (insertQuery as { select?: unknown })?.select === 'function'
+        ? await insertQuery.select('id').single()
+        : await insertQuery
+    ) as { data?: { id?: string } | null; error: { message?: string } | null }
+    const insertErr = insertRes.error
+    const createdId = insertRes.data?.id
     setBusy(false)
 
     if (insertErr) {
@@ -241,6 +248,7 @@ export function VoiceDrawerTab() {
     show({ message: `Voice note placed on ${otherName}'s shelf 🎙️` })
     void sendPushNotice({
       type: 'voiceNotes',
+      tag: createdId ? `voice-${createdId}` : undefined,
       title: `${myName} left you a voice note 🎙️`,
       body: caption.trim() || `${formatDuration(draftDuration)} waiting in your drawer.`,
       url: PATHS.voiceNotes,
@@ -289,6 +297,7 @@ export function VoiceDrawerTab() {
     setBusy(false)
     setConfirmDeleteId(null)
     show({ message: 'Voice note removed ☁️' })
+    void sendPushDismiss(`voice-${note.id}`)
     await Promise.all([loaded.reload(), refresh()])
   }
 

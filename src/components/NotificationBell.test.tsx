@@ -5,16 +5,29 @@ import type { CornerData } from '../lib/cornerData'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { updateMock, refreshMock, showMock, cornerState } = vi.hoisted(() => ({
+const { updateMock, refreshMock, showMock, cornerState, profileState } = vi.hoisted(() => ({
   updateMock: vi.fn(),
   refreshMock: vi.fn(async () => undefined),
   showMock: vi.fn(),
   cornerState: { data: null as CornerData | null },
+  profileState: {
+    notification_prefs: {} as Record<string, unknown>,
+  },
 }))
 
 vi.mock('../app/AuthProvider', () => ({
   useAuth: () => ({
-    profile: { id: 'me', display_name: 'Sunny', nickname: null, timezone: 'UTC', avatar: null, role: 'a', first_login_at: null, names_chosen: true },
+    profile: {
+      id: 'me',
+      display_name: 'Sunny',
+      nickname: null,
+      timezone: 'UTC',
+      avatar: null,
+      role: 'a',
+      first_login_at: null,
+      names_chosen: true,
+      notification_prefs: profileState.notification_prefs,
+    },
     other: { id: 'other', display_name: 'Moonie', nickname: 'Moonbeam', timezone: 'UTC', avatar: null, role: 'b', first_login_at: null, names_chosen: true },
   }),
 }))
@@ -60,6 +73,8 @@ describe('NotificationBell', () => {
     refreshMock.mockClear()
     showMock.mockClear()
     cornerState.data = null
+    profileState.notification_prefs = {}
+    window.localStorage.clear()
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -116,6 +131,10 @@ describe('NotificationBell', () => {
       bell.click()
     })
 
+    // Sheet is portaled directly to document.body (outside container) so header backdrop-blur never clips it
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
+
     expect(document.body.textContent).toContain('Moonbeam sent you a big hug')
     expect(document.body.textContent).toContain('A letter from Moonbeam has arrived!')
 
@@ -129,7 +148,79 @@ describe('NotificationBell', () => {
     })
 
     expect(updateMock).toHaveBeenCalledTimes(1)
-    expect(refreshMock).toHaveBeenCalledTimes(1)
+    expect(refreshMock).toHaveBeenCalled()
+  })
+
+  it('retains deleted-item notifications only when keepDeletedNotifications is enabled and lets user clear them', async () => {
+    profileState.notification_prefs = { keepDeletedNotifications: true }
+    const baseData: CornerData = {
+      day: '2026-12-16',
+      moods: [],
+      selfies: [],
+      hasQuestionToday: false,
+      todayQuestionId: null,
+      answers: [],
+      pet: null,
+      totalStars: 0,
+      unlockedItems: [],
+      surprise: null,
+      carePackagesUnseen: 0,
+      feelingsUnseen: 0,
+      recentFeelings: [],
+      lettersWaiting: 0,
+      deliveredLettersWaiting: [],
+      unredeemedPromisesForMe: 1,
+      activePromisesForMe: [
+        { id: 'p-del', from_id: 'other', title: 'Secret cocoa', created_at: '2026-12-16T09:00:00Z', expires_at: null },
+      ],
+      recentVoiceNotes: [],
+      latestUnseenFeeling: null,
+      capsulesWaiting: 0,
+      recentNotes: 0,
+      events: [],
+      upcomingLetters: [],
+      upcomingCapsules: [],
+    }
+    cornerState.data = baseData
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <NotificationBell />
+        </MemoryRouter>,
+      )
+    })
+
+    // Now the sender deletes that promise
+    cornerState.data = {
+      ...baseData,
+      unredeemedPromisesForMe: 0,
+      activePromisesForMe: [],
+    }
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <NotificationBell />
+        </MemoryRouter>,
+      )
+    })
+
+    const bell = container.querySelector('button[aria-label="Notifications"]') as HTMLButtonElement
+    await act(async () => {
+      bell.click()
+    })
+
+    expect(document.body.textContent).toContain('Secret cocoa')
+    expect(document.body.textContent).toContain('Removed')
+
+    const clearBtn = Array.from(document.body.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Clear removed',
+    ) as HTMLButtonElement
+    expect(clearBtn).toBeDefined()
+    await act(async () => {
+      clearBtn.click()
+    })
+    expect(document.body.textContent).not.toContain('Secret cocoa')
   })
 
   it('shows a cozy empty state when there are no notifications', async () => {

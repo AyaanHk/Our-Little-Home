@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
@@ -56,7 +56,7 @@ function extractQuestionText(embed: unknown): string {
 
 export function QuestionTab() {
   const { profile, other } = useAuth()
-  const { data: corner, refresh } = useCornerData()
+  const { data: corner, refresh, realtimeTick } = useCornerData()
   const { show } = useToast()
 
   const [answerText, setAnswerText] = useState('')
@@ -126,6 +126,14 @@ export function QuestionTab() {
     },
     `q-archive|${day}|${profile?.id ?? ''}`,
   )
+
+  useEffect(() => {
+    if ((realtimeTick ?? 0) > 0) {
+      void todayLoad.reload()
+      void archiveLoad.reload()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [realtimeTick])
 
   if (!profile) return null
 

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
@@ -35,7 +35,7 @@ interface ComfortData {
 
 export function ComfortTab() {
   const { profile, other } = useAuth()
-  const { refresh } = useCornerData()
+  const { refresh, realtimeTick } = useCornerData()
   const { show } = useToast()
 
   const [newItem, setNewItem] = useState('')
@@ -67,6 +67,11 @@ export function ComfortTab() {
     `comfort|${meId}`,
     30_000,
   )
+
+  useEffect(() => {
+    if ((realtimeTick ?? 0) > 0) void loaded.reload()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [realtimeTick])
 
   if (!profile) return null
   if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />

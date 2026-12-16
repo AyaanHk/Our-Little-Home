@@ -6,7 +6,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
-import { sendPushNotice } from '../../lib/notifications'
+import { sendPushDismiss, sendPushNotice } from '../../lib/notifications'
 import { PATHS } from '../../lib/paths'
 import { PROMISE_PRESETS, isPromiseExpired, type PromiseRow } from '../../lib/reachOut'
 import { supabase } from '../../lib/supabase'
@@ -76,12 +76,19 @@ export function PromisesTab() {
 
     setFormError('')
     setBusy(true)
-    const { error } = await supabase.from('promises').insert({
+    const insertQuery = supabase.from('promises').insert({
       to_id: other.id,
       title: cleanedTitle,
       description: description.trim() || null,
       expires_at: expiresAt,
     })
+    const insertRes = (
+      typeof (insertQuery as { select?: unknown })?.select === 'function'
+        ? await insertQuery.select('id').single()
+        : await insertQuery
+    ) as { data?: { id?: string } | null; error: { message?: string } | null }
+    const { error } = insertRes
+    const createdId = insertRes.data?.id
     setBusy(false)
     if (error) {
       show({ message: SAVE_PROBLEM })
@@ -94,6 +101,7 @@ export function PromisesTab() {
     show({ message: `Promise tucked into ${otherName}'s shelf 🎟️` })
     void sendPushNotice({
       type: 'promises',
+      tag: createdId ? `promise-${createdId}` : undefined,
       title: `${myName} gave you a little promise 🎟️`,
       body: cleanedTitle,
       url: PATHS.promises,
@@ -135,6 +143,7 @@ export function PromisesTab() {
       return
     }
     show({ message: 'Promise removed ☁️' })
+    void sendPushDismiss(`promise-${id}`)
     await Promise.all([loaded.reload(), refresh()])
   }
 

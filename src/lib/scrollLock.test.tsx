@@ -61,7 +61,7 @@ describe('lockBodyScroll', () => {
 
       expect(document.documentElement.style.overflow).toBe('hidden')
       expect(document.body.style.position).toBe('fixed')
-      const dialog = container.querySelector('[role="dialog"]')
+      const dialog = document.body.querySelector('[role="dialog"]')
       expect(dialog?.className).toContain('overscroll-contain')
       expect(dialog?.parentElement?.className).toContain('overscroll-none')
 

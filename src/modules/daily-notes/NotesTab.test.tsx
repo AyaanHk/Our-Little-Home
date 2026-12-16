@@ -1,17 +1,35 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ToastProvider } from '../../app/Toast'
-import { canDeleteNote, canEditNote, notePreview, type Note, type WishStatus } from '../../lib/notes'
+import {
+  canDeleteNote,
+  canEditNote,
+  clearAllPendingNoteHardDeletes,
+  flushPendingNoteHardDeletes,
+  notePreview,
+  type Note,
+  type WishStatus,
+} from '../../lib/notes'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const ME_ID = 'user-me'
 const OTHER_ID = 'user-other'
 
-const { store, refreshCornerMock, rpcMock, fetchImageFileMock, saveFileToPhoneMock } = vi.hoisted(() => ({
+const {
+  store,
+  refreshCornerMock,
+  rpcMock,
+  deleteNoteMock,
+  removeStorageMock,
+  fetchImageFileMock,
+  saveFileToPhoneMock,
+} = vi.hoisted(() => ({
   store: { notes: [] as Note[] },
   refreshCornerMock: vi.fn(async () => undefined),
   rpcMock: vi.fn(),
+  deleteNoteMock: vi.fn(),
+  removeStorageMock: vi.fn(async () => ({ error: null })),
   fetchImageFileMock: vi.fn(),
   saveFileToPhoneMock: vi.fn(),
 }))
@@ -69,6 +87,7 @@ vi.mock('../../lib/supabase', () => ({
       from: () => ({
         createSignedUrl: (path: string) =>
           Promise.resolve({ data: { signedUrl: `https://example.test/${path}` }, error: null }),
+        remove: removeStorageMock,
       }),
     },
     from: (table: string) => {
@@ -103,6 +122,13 @@ vi.mock('../../lib/supabase', () => ({
         update: (patch: Partial<Note>) => ({
           eq: (_col: string, id: string) => {
             store.notes = store.notes.map((n) => (n.id === id ? { ...n, ...patch } : n))
+            return Promise.resolve({ error: null })
+          },
+        }),
+        delete: () => ({
+          eq: (_col: string, id: string) => {
+            deleteNoteMock(id)
+            store.notes = store.notes.filter((n) => n.id !== id)
             return Promise.resolve({ error: null })
           },
         }),
@@ -184,6 +210,8 @@ describe('NotesTab table preview and detail modal', () => {
     root = createRoot(container)
     refreshCornerMock.mockClear()
     rpcMock.mockReset()
+    deleteNoteMock.mockReset()
+    removeStorageMock.mockClear()
     fetchImageFileMock.mockReset()
     saveFileToPhoneMock.mockReset()
     fetchImageFileMock.mockImplementation(async (_url: string, filename: string) =>
@@ -249,6 +277,7 @@ describe('NotesTab table preview and detail modal', () => {
   })
 
   afterEach(() => {
+    clearAllPendingNoteHardDeletes()
     act(() => root.unmount())
     container.remove()
     vi.useRealTimers()
@@ -297,7 +326,7 @@ describe('NotesTab table preview and detail modal', () => {
       rows[0].click()
     })
 
-    const dialog = container.querySelector('[role="dialog"]')
+    const dialog = document.body.querySelector('[role="dialog"]')
     expect(dialog).not.toBeNull()
     expect(dialog?.textContent).toContain(longDots)
     const bodyP = dialog?.querySelector('article p')
@@ -312,18 +341,18 @@ describe('NotesTab table preview and detail modal', () => {
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     })
-    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
 
     // Re-open and close via Close button
     await act(async () => {
       rows[0].click()
     })
-    const closeBtn = container.querySelector('[role="dialog"] button[aria-label="Close"]') as HTMLButtonElement | null
+    const closeBtn = document.body.querySelector('[role="dialog"] button[aria-label="Close"]') as HTMLButtonElement | null
     expect(closeBtn).not.toBeNull()
     await act(async () => {
       closeBtn!.click()
     })
-    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
   })
 
   it('opens via keyboard Enter and Space, updates wish status in sync across modal and table', async () => {
@@ -333,18 +362,18 @@ describe('NotesTab table preview and detail modal', () => {
     await act(async () => {
       wishRow.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
-    expect(container.querySelector('[role="dialog"]')?.textContent).toContain('More evening walks')
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('More evening walks')
 
     // Close and re-open with Space
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     })
-    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
 
     await act(async () => {
       wishRow.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
     })
-    const dialog = container.querySelector('[role="dialog"]')
+    const dialog = document.body.querySelector('[role="dialog"]')
     expect(dialog).not.toBeNull()
 
     const resolvedBtn = Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent === 'resolved')
@@ -367,7 +396,7 @@ describe('NotesTab table preview and detail modal', () => {
 
     expect(rpcMock).toHaveBeenCalledWith('set_wish_status', { p_note: 'n-wish', p_status: 'resolved' })
     // Both opened NoteCard and underlying table row update to resolved, and open/talked about are now locked
-    const updatedDialog = container.querySelector('[role="dialog"]')
+    const updatedDialog = document.body.querySelector('[role="dialog"]')
     expect(updatedDialog?.textContent).toContain('resolved ✓')
     const openBtn = Array.from(updatedDialog!.querySelectorAll('button')).find((b) => b.textContent === 'open')
     const talkedBtn = Array.from(updatedDialog!.querySelectorAll('button')).find((b) => b.textContent === 'talked about')
@@ -376,7 +405,8 @@ describe('NotesTab table preview and detail modal', () => {
     expect(container.querySelectorAll('tbody tr')[1].textContent).toContain('resolved')
   })
 
-  it('closes the Sheet on delete and keeps Undo toast restoring the note into the table', async () => {
+  it('closes the Sheet on delete, keeps Undo restoring without hard-delete, and permanently deletes from DB + storage after Undo expires', async () => {
+    vi.useFakeTimers()
     await renderInTableView()
 
     const rows = Array.from(container.querySelectorAll<HTMLTableRowElement>('tbody tr'))
@@ -384,7 +414,7 @@ describe('NotesTab table preview and detail modal', () => {
       rows[0].click()
     })
 
-    const dialog = container.querySelector('[role="dialog"]')
+    const dialog = document.body.querySelector('[role="dialog"]')
     const deleteBtn = Array.from(dialog!.querySelectorAll('button')).find((b) => b.textContent === 'Delete')
     expect(deleteBtn).toBeDefined()
 
@@ -393,17 +423,51 @@ describe('NotesTab table preview and detail modal', () => {
     })
 
     // Sheet closes cleanly and table now shows only the remaining wish
-    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
     expect(container.querySelectorAll('tbody tr')).toHaveLength(1)
 
-    // Undo toast is present and restores the deleted note
+    // Undo toast is present and restores the deleted note, cancelling the scheduled hard delete
     const undoBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Undo')
     expect(undoBtn).toBeDefined()
     await act(async () => {
       undoBtn!.click()
     })
-
     expect(container.querySelectorAll('tbody tr')).toHaveLength(2)
+
+    await act(async () => {
+      vi.advanceTimersByTime(12_000)
+    })
+    expect(deleteNoteMock).not.toHaveBeenCalled()
+    expect(removeStorageMock).not.toHaveBeenCalled()
+
+    // Deleting again without clicking Undo permanently deletes the DB row and photo after 10.5s
+    const rowsAgain = Array.from(container.querySelectorAll<HTMLTableRowElement>('tbody tr'))
+    await act(async () => {
+      rowsAgain[0].click()
+    })
+    const deleteBtnAgain = Array.from(document.body.querySelector('[role="dialog"]')!.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Delete',
+    )
+    await act(async () => {
+      deleteBtnAgain!.click()
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(11_000)
+    })
+    expect(deleteNoteMock).toHaveBeenCalledWith('n-long')
+    expect(removeStorageMock).toHaveBeenCalledWith([`notes/${ME_ID}/pic.webp`])
+
+    // Persisted expired deletes in localStorage are flushed immediately after a simulated reload
+    window.localStorage.setItem(
+      'olc:pending-note-deletes',
+      JSON.stringify([{ id: 'n-reloaded', photoPath: `notes/${ME_ID}/old.webp`, purgeAt: Date.now() - 1000 }]),
+    )
+    const flushed: Array<[string, string | null]> = []
+    await flushPendingNoteHardDeletes(async (id, photoPath) => {
+      flushed.push([id, photoPath])
+    })
+    expect(flushed).toEqual([['n-reloaded', `notes/${ME_ID}/old.webp`]])
+    expect(window.localStorage.getItem('olc:pending-note-deletes')).toBeNull()
   })
 
   it('uses default fixed Sheet sizing for text-only notes and image-aware sizing for notes with photos', async () => {
@@ -415,7 +479,7 @@ describe('NotesTab table preview and detail modal', () => {
     await act(async () => {
       rows[1].click()
     })
-    const textDialog = container.querySelector<HTMLDivElement>('[role="dialog"]')
+    const textDialog = document.body.querySelector<HTMLDivElement>('[role="dialog"]')
     expect(textDialog).not.toBeNull()
     expect(textDialog?.getAttribute('data-sheet-size')).toBe('default')
     expect(textDialog?.className).toContain('max-w-lg')
@@ -427,13 +491,13 @@ describe('NotesTab table preview and detail modal', () => {
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     })
-    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
 
     // Row 0: note WITH a photo -> image-aware media Sheet sizing + natural image fit
     await act(async () => {
       rows[0].click()
     })
-    const mediaDialog = container.querySelector<HTMLDivElement>('[role="dialog"]')
+    const mediaDialog = document.body.querySelector<HTMLDivElement>('[role="dialog"]')
     expect(mediaDialog).not.toBeNull()
     expect(mediaDialog?.getAttribute('data-sheet-size')).toBe('media')
     expect(mediaDialog?.className).toContain('sheet-media')
@@ -472,7 +536,7 @@ describe('NotesTab table preview and detail modal', () => {
     await act(async () => {
       rows[1].click()
     })
-    const reopenedTextDialog = container.querySelector<HTMLDivElement>('[role="dialog"]')
+    const reopenedTextDialog = document.body.querySelector<HTMLDivElement>('[role="dialog"]')
     expect(reopenedTextDialog?.getAttribute('data-sheet-size')).toBe('default')
     expect(reopenedTextDialog?.className).toContain('max-w-lg')
     expect(reopenedTextDialog?.style.getPropertyValue('--sheet-media-width')).toBe('')
@@ -541,9 +605,9 @@ describe('NotesTab table preview and detail modal', () => {
     await act(async () => {
       rows[0].click()
     })
-    expect(container.querySelector('[data-sheet-size="media"]')).not.toBeNull()
+    expect(document.body.querySelector('[data-sheet-size="media"]')).not.toBeNull()
 
-    const sheetImgBtn = container.querySelector<HTMLButtonElement>('[data-sheet-size="media"] img[data-fit="natural"]')?.closest('button')
+    const sheetImgBtn = document.body.querySelector<HTMLButtonElement>('[data-sheet-size="media"] img[data-fit="natural"]')?.closest('button')
     expect(sheetImgBtn).not.toBeNull()
     await act(async () => {
       sheetImgBtn!.click()
@@ -556,7 +620,7 @@ describe('NotesTab table preview and detail modal', () => {
       vi.advanceTimersByTime(220)
     })
     expect(document.body.querySelector('[data-lightbox="true"]')).toBeNull()
-    expect(container.querySelector('[data-sheet-size="media"]')).not.toBeNull()
+    expect(document.body.querySelector('[data-sheet-size="media"]')).not.toBeNull()
   })
 
   it('hides Edit after 15 minutes and hides Delete after 48 hours while keeping wish status and draft actions available', async () => {

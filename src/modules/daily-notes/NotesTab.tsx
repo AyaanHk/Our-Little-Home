@@ -21,6 +21,7 @@ import {
   type SortKey,
 } from '../../lib/notes'
 import { preferredName } from '../../lib/names'
+import { sweepExpiredSoftDeletedNotes } from '../../lib/noteCleanup'
 import { supabase } from '../../lib/supabase'
 import { whenLabel } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
@@ -42,7 +43,7 @@ const TABLE_COLUMNS: [SortKey, string, string][] = [
 
 export function NotesTab() {
   const { profile, other } = useAuth()
-  const { refresh } = useCornerData()
+  const { refresh, realtimeTick } = useCornerData()
   const { show } = useToast()
 
   const [composing, setComposing] = useState(false)
@@ -85,6 +86,41 @@ export function NotesTab() {
     `notes|${meId}`,
     30_000,
   )
+
+  useEffect(() => {
+    if (!meId) return
+    void sweepExpiredSoftDeletedNotes(meId)
+    const onSweep = () => {
+      if (document.visibilityState === 'visible') {
+        void sweepExpiredSoftDeletedNotes(meId)
+      }
+    }
+    document.addEventListener('visibilitychange', onSweep)
+    window.addEventListener('focus', onSweep)
+    return () => {
+      document.removeEventListener('visibilitychange', onSweep)
+      window.removeEventListener('focus', onSweep)
+    }
+  }, [meId])
+
+  useEffect(() => {
+    if ((realtimeTick ?? 0) > 0) {
+      void loaded.reload()
+      if (olderIdsRef.current.length > 0) {
+        void (async () => {
+          const { data, error } = await supabase
+            .from('notes')
+            .select('*')
+            .in('id', olderIdsRef.current)
+            .is('deleted_at', null)
+          if (!error && data) {
+            setOlderNotes(data as Note[])
+          }
+        })()
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [realtimeTick])
 
   const allNotes = mergePaginatedById(loaded.data?.items ?? [], olderNotes)
   const activeNote = activeNoteId ? (allNotes.find((n) => n.id === activeNoteId) ?? null) : null

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
@@ -50,7 +50,7 @@ function ReviewCard({ title, review, className = '' }: { title: string; review: 
 
 export function ReviewTab() {
   const { profile, other } = useAuth()
-  const { data: corner } = useCornerData()
+  const { data: corner, realtimeTick } = useCornerData()
   const { show } = useToast()
 
   const [high, setHigh] = useState('')
@@ -72,6 +72,11 @@ export function ReviewTab() {
     `reviews|${profile?.id ?? ''}`,
     20_000,
   )
+
+  useEffect(() => {
+    if ((realtimeTick ?? 0) > 0) void loaded.reload()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [realtimeTick])
 
   if (!profile) return null
   if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />

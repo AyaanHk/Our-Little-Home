@@ -1,4 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { lockBodyScroll } from '../lib/scrollLock'
 
 export interface SheetMediaDimensions {
@@ -102,7 +103,7 @@ export function Sheet({
           } as CSSProperties)
         : undefined
 
-    return (
+    return createPortal(
       <div className="fixed inset-0 z-50 flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6" onMouseDown={onClose}>
         <div
           ref={ref}
@@ -125,11 +126,12 @@ export function Sheet({
             {children}
           </div>
         </div>
-      </div>
+      </div>,
+      document.body,
     )
   }
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6" onMouseDown={onClose}>
       <div
         ref={ref}
@@ -149,6 +151,7 @@ export function Sheet({
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

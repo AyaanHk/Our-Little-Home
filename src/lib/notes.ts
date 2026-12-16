@@ -214,3 +214,126 @@ export function pickMemory(
   const idx = Math.min(candidates.length - 1, Math.floor(rng() * candidates.length))
   return candidates[idx] ?? null
 }
+
+const pendingHardDeletes = new Map<string, ReturnType<typeof setTimeout>>()
+const PENDING_DELETES_KEY = 'olc:pending-note-deletes'
+
+export interface PendingNoteDelete {
+  id: string
+  photoPath: string | null
+  purgeAt: number
+}
+
+function readPendingDeletes(): PendingNoteDelete[] {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return []
+    const raw = window.localStorage.getItem(PENDING_DELETES_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (item): item is PendingNoteDelete =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as PendingNoteDelete).id === 'string' &&
+        typeof (item as PendingNoteDelete).purgeAt === 'number',
+    )
+  } catch {
+    return []
+  }
+}
+
+function writePendingDeletes(entries: PendingNoteDelete[]): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return
+    if (entries.length === 0) {
+      window.localStorage.removeItem(PENDING_DELETES_KEY)
+    } else {
+      window.localStorage.setItem(PENDING_DELETES_KEY, JSON.stringify(entries))
+    }
+  } catch {
+    // Ignore storage quota / private-mode errors.
+  }
+}
+
+function upsertPendingDelete(entry: PendingNoteDelete): void {
+  const rest = readPendingDeletes().filter((e) => e.id !== entry.id)
+  writePendingDeletes([...rest, entry])
+}
+
+function removePendingDelete(noteId: string): void {
+  const current = readPendingDeletes()
+  const next = current.filter((e) => e.id !== noteId)
+  if (next.length !== current.length) writePendingDeletes(next)
+}
+
+/** Schedules permanent DB/storage removal after the 10-second Undo window closes (persisted to localStorage so reloads don't lose it). */
+export function scheduleNoteHardDelete(
+  noteId: string,
+  executor: () => Promise<void>,
+  delayMs = 10_500,
+  photoPath: string | null = null,
+): void {
+  const existing = pendingHardDeletes.get(noteId)
+  if (existing) clearTimeout(existing)
+  upsertPendingDelete({ id: noteId, photoPath, purgeAt: Date.now() + delayMs })
+  const timer = setTimeout(() => {
+    pendingHardDeletes.delete(noteId)
+    removePendingDelete(noteId)
+    void executor().catch(() => undefined)
+  }, delayMs)
+  pendingHardDeletes.set(noteId, timer)
+}
+
+/** Cancels a scheduled permanent note deletion (called immediately when Undo is tapped). */
+export function cancelNoteHardDelete(noteId: string): boolean {
+  const existing = pendingHardDeletes.get(noteId)
+  removePendingDelete(noteId)
+  if (!existing) return false
+  clearTimeout(existing)
+  pendingHardDeletes.delete(noteId)
+  return true
+}
+
+/** Flushes any persisted pending note hard-deletes whose Undo window has expired, and re-arms timers for active ones. */
+export async function flushPendingNoteHardDeletes(
+  deleteFn: (id: string, photoPath: string | null) => Promise<void>,
+): Promise<void> {
+  const entries = readPendingDeletes()
+  if (entries.length === 0) return
+  const now = Date.now()
+  const due: PendingNoteDelete[] = []
+  const upcoming: PendingNoteDelete[] = []
+  for (const entry of entries) {
+    if (entry.purgeAt <= now) due.push(entry)
+    else upcoming.push(entry)
+  }
+  writePendingDeletes(upcoming)
+  for (const entry of upcoming) {
+    if (!pendingHardDeletes.has(entry.id)) {
+      const remaining = Math.max(50, entry.purgeAt - now)
+      scheduleNoteHardDelete(entry.id, () => deleteFn(entry.id, entry.photoPath), remaining, entry.photoPath)
+    }
+  }
+  for (const entry of due) {
+    const existing = pendingHardDeletes.get(entry.id)
+    if (existing) {
+      clearTimeout(existing)
+      pendingHardDeletes.delete(entry.id)
+    }
+    try {
+      await deleteFn(entry.id, entry.photoPath)
+    } catch {
+      // Ignore transient network errors; server cleanup or next sweep will retry.
+    }
+  }
+}
+
+/** Clears all pending hard-delete timers and persisted queue (used by tests for clean teardown). */
+export function clearAllPendingNoteHardDeletes(): void {
+  for (const timer of pendingHardDeletes.values()) {
+    clearTimeout(timer)
+  }
+  pendingHardDeletes.clear()
+  writePendingDeletes([])
+}

@@ -442,6 +442,21 @@ export function NotificationsTab() {
               </ul>
             </div>
 
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-bg px-4 py-3">
+              <div>
+                <p className="font-heading text-base font-semibold text-ink">Keep notifications for deleted items</p>
+                <p className="text-xs text-ink-soft">
+                  Accessibility: keep bell &amp; phone alerts even if the other person deletes a note, promise, or voice note
+                </p>
+              </div>
+              <CuteSwitch
+                checked={prefs.keepDeletedNotifications}
+                disabled={busy}
+                label="Keep notifications for deleted items"
+                onChange={(next) => void savePrefs({ ...prefs, keepDeletedNotifications: next })}
+              />
+            </div>
+
             {prefs.pushEnabled && (
               <div className="flex flex-col gap-3 border-t border-line pt-4">
                 <div className="flex items-center justify-between gap-3">

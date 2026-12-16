@@ -75,6 +75,7 @@ const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {
 }
 const ALLOWED_TYPES = new Set(Object.keys(DEFAULT_ITEM_BY_TYPE))
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/
+const TAG_RE = /^(note|promise|voice)-[a-zA-Z0-9-]{1,64}$/
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -253,7 +254,10 @@ Deno.serve(async (req) => {
   if (userError || !userData?.user) return json({ error: 'Please sign in again.' }, 401)
 
   const body = await req.json().catch(() => null)
-  const selfTest = body?.selfTest === true
+  const isDismiss = body?.action === 'dismiss'
+  const selfTest = !isDismiss && body?.selfTest === true
+  const rawTag = typeof body?.tag === 'string' ? body.tag.trim() : ''
+  const tag = TAG_RE.test(rawTag) ? rawTag : ''
   const type = typeof body?.type === 'string' ? body.type : ''
   const title = selfTest ? 'Our Little Home' : typeof body?.title === 'string' ? body.title.trim() : ''
   const text = selfTest
@@ -263,7 +267,12 @@ Deno.serve(async (req) => {
       : ''
   const rawUrl = selfTest ? '/settings/notifications' : typeof body?.url === 'string' ? body.url.trim() : '/'
 
-  if (!selfTest && (!ALLOWED_TYPES.has(type) || title.length < 1 || title.length > 100 || text.length < 1 || text.length > 200)) {
+  if (isDismiss) {
+    if (!tag) return json({ error: 'Invalid dismiss tag.' }, 400)
+  } else if (
+    !selfTest &&
+    (!ALLOWED_TYPES.has(type) || title.length < 1 || title.length > 100 || text.length < 1 || text.length > 200)
+  ) {
     return json({ error: 'Invalid notification payload.' }, 400)
   }
   const url = rawUrl.startsWith('/') && !rawUrl.startsWith('//') ? rawUrl : '/'
@@ -285,13 +294,19 @@ Deno.serve(async (req) => {
   const target = selfTest ? caller : other
   if (!caller || !target) return json({ error: 'Only the two people in this corner can do this.' }, 403)
 
-  if (!selfTest) {
-    const prefs =
-      target.notification_prefs &&
-      typeof target.notification_prefs === 'object' &&
-      !Array.isArray(target.notification_prefs)
-        ? target.notification_prefs
-        : {}
+  const prefs =
+    target.notification_prefs &&
+    typeof target.notification_prefs === 'object' &&
+    !Array.isArray(target.notification_prefs)
+      ? target.notification_prefs
+      : {}
+
+  if (isDismiss) {
+    if (prefs.keepDeletedNotifications === true) {
+      console.log(`[send-push] skipped=keep_deleted tag=${tag}`)
+      return json({ ok: true, skipped: 'keep_deleted' })
+    }
+  } else if (!selfTest) {
     const itemsMap =
       prefs.items && typeof prefs.items === 'object' && !Array.isArray(prefs.items)
         ? (prefs.items as Record<string, unknown>)
@@ -331,11 +346,14 @@ Deno.serve(async (req) => {
     ? target.push_subscriptions.filter((s) => s && typeof s.endpoint === 'string' && s.endpoint.startsWith('https://'))
     : []
   if (subs.length === 0) {
-    console.log(`[send-push] no_subscriptions selfTest=${selfTest} type=${type}`)
+    console.log(`[send-push] no_subscriptions selfTest=${selfTest} dismiss=${isDismiss} type=${type}`)
     return json({ ok: true, sent: 0, pruned: 0 })
   }
 
-  const payloadBytes = te.encode(JSON.stringify({ title, body: text, url, type: selfTest ? 'test' : type }))
+  const payloadObj = isDismiss
+    ? { action: 'dismiss', tag }
+    : { title, body: text, url, type: selfTest ? 'test' : type, ...(tag ? { tag } : {}) }
+  const payloadBytes = te.encode(JSON.stringify(payloadObj))
   const expiredEndpoints = new Set<string>()
   let sent = 0
   let failedStatus: number | undefined
@@ -345,7 +363,7 @@ Deno.serve(async (req) => {
     try {
       const jwt = await signVapidJwt(sub.endpoint, vapidPublic, vapidPrivate, vapidSubject)
       const headers: Record<string, string> = {
-        TTL: '86400',
+        TTL: isDismiss ? '3600' : '86400',
         Urgency: 'high',
         Authorization: `vapid t=${jwt}, k=${vapidPublic}`,
       }
@@ -379,7 +397,9 @@ Deno.serve(async (req) => {
     await admin.from('profiles').update({ push_subscriptions: remaining }).eq('id', target.id)
   }
 
-  console.log(`[send-push] done selfTest=${selfTest} type=${type} subs=${subs.length} sent=${sent} pruned=${expiredEndpoints.size}`)
+  console.log(
+    `[send-push] done selfTest=${selfTest} dismiss=${isDismiss} tag=${tag} type=${type} subs=${subs.length} sent=${sent} pruned=${expiredEndpoints.size}`,
+  )
   return json({
     ok: true,
     sent,

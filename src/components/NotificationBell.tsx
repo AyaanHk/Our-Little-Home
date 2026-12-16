@@ -1,14 +1,60 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../app/AuthProvider'
 import { useCornerData } from '../app/CornerData'
 import { useToast } from '../app/Toast'
 import { SAVE_PROBLEM } from '../lib/errors'
 import { preferredName } from '../lib/names'
-import { buildNotifications, parseNotificationPrefs } from '../lib/notifications'
+import {
+  buildNotifications,
+  isDeletableNotificationKey,
+  parseNotificationPrefs,
+  type AppNotification,
+} from '../lib/notifications'
 import { PATHS } from '../lib/paths'
 import { supabase } from '../lib/supabase'
 import { Sheet } from './Sheet'
+
+const MAX_KEPT_NOTIFS = 20
+
+function keptStorageKey(profileId: string): string {
+  return `olc:kept-notifs:${profileId}`
+}
+
+function readKeptCache(profileId: string): AppNotification[] {
+  try {
+    const raw = window.localStorage.getItem(keptStorageKey(profileId))
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (item): item is AppNotification =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as AppNotification).key === 'string' &&
+        typeof (item as AppNotification).title === 'string' &&
+        typeof (item as AppNotification).to === 'string',
+    )
+  } catch {
+    return []
+  }
+}
+
+function writeKeptCache(profileId: string, list: AppNotification[]): void {
+  try {
+    window.localStorage.setItem(keptStorageKey(profileId), JSON.stringify(list.slice(0, MAX_KEPT_NOTIFS)))
+  } catch {
+    // Ignore storage quota / private-mode errors.
+  }
+}
+
+function clearKeptCache(profileId: string): void {
+  try {
+    window.localStorage.removeItem(keptStorageKey(profileId))
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 export function NotificationBell() {
   const { profile, other } = useAuth()
@@ -16,6 +62,9 @@ export function NotificationBell() {
   const { show } = useToast()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [keptCache, setKeptCache] = useState<AppNotification[]>(() =>
+    profile ? readKeptCache(profile.id) : [],
+  )
 
   const names = useMemo(() => {
     const map: Record<string, string> = {}
@@ -24,14 +73,73 @@ export function NotificationBell() {
     return map
   }, [profile, other])
 
-  const prefs = useMemo(() => parseNotificationPrefs(profile?.notification_prefs), [profile?.notification_prefs])
+  const profileId = profile?.id ?? ''
+  const prefsJson = JSON.stringify(profile?.notification_prefs ?? null)
+  const prefs = useMemo(
+    () => parseNotificationPrefs(profile?.notification_prefs),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [prefsJson],
+  )
 
-  const items = useMemo(() => {
+  const liveItems = useMemo(() => {
     if (!profile) return []
     return buildNotifications(data, names, profile.id, profile.timezone, new Date(), prefs)
   }, [data, names, profile, prefs])
 
-  const unreadCount = items.filter((i) => i.unread).length
+  const deletableLive = useMemo(
+    () =>
+      liveItems
+        .filter((item) => isDeletableNotificationKey(item.key))
+        .map((item) => ({
+          ...item,
+          key: item.key.startsWith('notif-notes-') ? `notif-notes-${data?.day ?? 'today'}` : item.key,
+        })),
+    [liveItems, data?.day],
+  )
+  const deletableLiveJson = JSON.stringify(deletableLive)
+
+  useEffect(() => {
+    if (!profileId) return
+    if (!prefs.keepDeletedNotifications) {
+      clearKeptCache(profileId)
+      setKeptCache((prev) => (prev.length === 0 ? prev : []))
+      return
+    }
+    setKeptCache((prev) => {
+      const base = prev.length > 0 ? prev : readKeptCache(profileId)
+      const byKey = new Map<string, AppNotification>()
+      for (const item of deletableLive) {
+        byKey.set(item.key, item)
+      }
+      for (const item of base) {
+        if (!byKey.has(item.key)) byKey.set(item.key, item)
+      }
+      const next = Array.from(byKey.values()).slice(0, MAX_KEPT_NOTIFS)
+      if (JSON.stringify(prev) === JSON.stringify(next)) return prev
+      writeKeptCache(profileId, next)
+      return next
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileId, prefs.keepDeletedNotifications, deletableLiveJson])
+
+  const removedKeptItems = useMemo(() => {
+    if (!prefs.enabled || !prefs.keepDeletedNotifications) return []
+    const liveKeys = new Set(
+      liveItems.map((i) => (i.key.startsWith('notif-notes-') ? `notif-notes-${data?.day ?? 'today'}` : i.key)),
+    )
+    return keptCache
+      .filter((item) => {
+        if (liveKeys.has(item.key)) return false
+        if (item.key.startsWith('notif-notes-') && (data?.recentNotes ?? 0) > 0) return false
+        return true
+      })
+      .map((item) => ({ ...item, unread: false }))
+  }, [prefs.enabled, prefs.keepDeletedNotifications, liveItems, keptCache, data?.day, data?.recentNotes])
+
+  const items = useMemo(() => [...liveItems, ...removedKeptItems], [liveItems, removedKeptItems])
+  const removedKeySet = useMemo(() => new Set(removedKeptItems.map((i) => i.key)), [removedKeptItems])
+
+  const unreadCount = liveItems.filter((i) => i.unread).length
   const unseenFeelingsCount = (data?.feelingsUnseen ?? 0) + (data?.carePackagesUnseen ?? 0)
 
   if (!profile) return null
@@ -53,11 +161,26 @@ export function NotificationBell() {
     await refresh()
   }
 
+  function clearRemovedKept() {
+    if (!profile) return
+    const liveDeletable = liveItems
+      .filter((item) => isDeletableNotificationKey(item.key))
+      .map((item) => ({
+        ...item,
+        key: item.key.startsWith('notif-notes-') ? `notif-notes-${data?.day ?? 'today'}` : item.key,
+      }))
+    writeKeptCache(profile.id, liveDeletable)
+    setKeptCache(liveDeletable)
+  }
+
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setOpen(true)
+          void refresh()
+        }}
         className="btn-soft relative !px-3"
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
       >
@@ -90,6 +213,21 @@ export function NotificationBell() {
             </div>
           )}
 
+          {removedKeptItems.length > 0 && (
+            <div className="flex items-center justify-between gap-2 rounded-2xl bg-card2 px-3 py-2">
+              <span className="text-xs font-semibold text-ink-soft">
+                Keeping {removedKeptItems.length} {removedKeptItems.length === 1 ? 'alert' : 'alerts'} from deleted items
+              </span>
+              <button
+                type="button"
+                onClick={clearRemovedKept}
+                className="btn-soft !min-h-[36px] !px-3 text-xs"
+              >
+                Clear removed
+              </button>
+            </div>
+          )}
+
           {!prefs.enabled ? (
             <div className="rounded-2xl bg-bg px-4 py-8 text-center">
               <p className="font-heading text-lg font-semibold">Notifications are paused 🌙</p>
@@ -106,32 +244,40 @@ export function NotificationBell() {
             </div>
           ) : (
             <ul className="flex flex-col gap-2">
-              {items.map((item) => (
-                <li key={item.key}>
-                  <Link
-                    to={item.to}
-                    onClick={() => setOpen(false)}
-                    className={`flex min-h-[56px] items-start gap-3 rounded-2xl px-3 py-3 transition-transform active:scale-[0.99] ${
-                      item.unread ? 'bg-card2' : 'bg-bg'
-                    }`}
-                  >
-                    <span aria-hidden="true" className="mt-0.5 text-xl leading-none">
-                      {item.emoji}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2">
-                        <span className="font-semibold text-ink">{item.title}</span>
-                        {item.unread && (
-                          <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-on-primary">
-                            New
-                          </span>
-                        )}
+              {items.map((item) => {
+                const isRemoved = removedKeySet.has(item.key)
+                return (
+                  <li key={item.key}>
+                    <Link
+                      to={item.to}
+                      onClick={() => setOpen(false)}
+                      className={`flex min-h-[56px] items-start gap-3 rounded-2xl px-3 py-3 transition-transform active:scale-[0.99] ${
+                        item.unread ? 'bg-card2' : 'bg-bg'
+                      }`}
+                    >
+                      <span aria-hidden="true" className="mt-0.5 text-xl leading-none">
+                        {item.emoji}
                       </span>
-                      <span className="block text-sm text-ink-soft">{item.subtitle}</span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-2">
+                          <span className="font-semibold text-ink">{item.title}</span>
+                          {item.unread && (
+                            <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-on-primary">
+                              New
+                            </span>
+                          )}
+                          {isRemoved && (
+                            <span className="rounded-full bg-card2 px-2 py-0.5 text-xs font-semibold text-ink-soft">
+                              Removed
+                            </span>
+                          )}
+                        </span>
+                        <span className="block text-sm text-ink-soft">{item.subtitle}</span>
+                      </span>
+                    </Link>
+                  </li>
+                )
+              })}
             </ul>
           )}
 
