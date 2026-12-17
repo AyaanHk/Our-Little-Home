@@ -665,6 +665,7 @@ export async function sendPushNotice(payload: {
   url?: string
   tag?: string
   renotify?: boolean
+  replace?: boolean
   keepDeletedSkip?: boolean
 }): Promise<void> {
   try {
@@ -702,6 +703,7 @@ export async function sendPushTakenBack(payload: {
     body: payload.body,
     url: payload.url,
     renotify: false,
+    replace: true,
     keepDeletedSkip: true,
   })
 }
@@ -717,8 +719,10 @@ export async function dismissLocalNotification(tag: string): Promise<void> {
     if (reg && typeof reg.getNotifications === 'function') {
       const list = await reg.getNotifications()
       for (const n of list) {
-        const dataTag = n.data && typeof (n.data as { tag?: unknown }).tag === 'string' ? (n.data as { tag: string }).tag : ''
+        const dataObj = n.data as { tag?: unknown; takenBack?: unknown } | null
+        const dataTag = dataObj && typeof dataObj.tag === 'string' ? dataObj.tag : ''
         if (n.tag === tag || dataTag === tag) {
+          if (dataObj?.takenBack === true) continue
           n.close()
         }
       }

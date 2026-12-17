@@ -357,6 +357,7 @@ Deno.serve(async (req) => {
   const selfTest = body?.selfTest === true
   const keepDeletedSkip = body?.keepDeletedSkip === true
   const renotify = body?.renotify !== false
+  const replace = body?.replace === true
   const rawTag = typeof body?.tag === 'string' ? body.tag.trim() : ''
   const tag = TAG_RE.test(rawTag) ? rawTag : ''
   const type = typeof body?.type === 'string' ? body.type : ''
@@ -447,6 +448,7 @@ Deno.serve(async (req) => {
     url,
     type: selfTest ? 'test' : type,
     renotify,
+    ...(replace ? { replace: true } : {}),
     ...(tag ? { tag } : {}),
   }
   const result = await deliverWebPush(subs, payloadObj, {

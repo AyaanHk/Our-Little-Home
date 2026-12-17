@@ -58,6 +58,12 @@ export function VoiceDrawerTab() {
     return scrollPanelIntoView(draftFormRef.current)
   }, [recorder.clip])
 
+  useEffect(() => {
+    if (recorder.recording) {
+      softHaptic()
+    }
+  }, [recorder.recording])
+
   const meId = profile?.id ?? ''
   const loaded = useLoad<{ rows: VoiceNoteRow[]; hasMore: boolean }>(
     async () => {
@@ -282,14 +288,13 @@ export function VoiceDrawerTab() {
             {!recorder.recording ? (
               <button
                 type="button"
-                disabled={!other || busy}
+                disabled={!other || busy || recorder.requesting}
                 onClick={() => {
-                  softHaptic()
                   void recorder.startRecording()
                 }}
                 className="btn-primary"
               >
-                🎙️ Record voice note
+                {recorder.requesting ? 'Opening mic…' : '🎙️ Record voice note'}
               </button>
             ) : (
               <>

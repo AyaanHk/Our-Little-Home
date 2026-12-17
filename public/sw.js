@@ -1,4 +1,4 @@
-/* global self, URL */
+/* global self, URL, setTimeout */
 // sw-version: 0.5.10
 // Our Little Home — minimal Web Push service worker (Phase 5)
 // Intentionally does NOT cache app assets yet (deferred to Phase 8 PWA polish)
@@ -12,14 +12,18 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim())
 })
 
-function closeNotificationsByTag(dismissTag) {
+function closeNotificationsByTag(dismissTag, onlyOriginal) {
   return self.registration.getNotifications().then((list) => {
+    let closed = 0
     for (const n of list) {
       const dataTag = n.data && typeof n.data.tag === 'string' ? n.data.tag : ''
       if (n.tag === dismissTag || dataTag === dismissTag) {
+        if (onlyOriginal && n.data && n.data.takenBack === true) continue
         n.close()
+        closed += 1
       }
     }
+    return closed
   })
 }
 
@@ -42,7 +46,7 @@ function notifyOpenClients(message) {
 self.addEventListener('message', (event) => {
   const msg = event.data
   if (msg && msg.action === 'dismiss' && typeof msg.tag === 'string' && msg.tag.trim()) {
-    event.waitUntil(closeNotificationsByTag(msg.tag.trim()))
+    event.waitUntil(closeNotificationsByTag(msg.tag.trim(), true))
   }
 })
 
@@ -55,6 +59,7 @@ self.addEventListener('push', (event) => {
     type: 'olc-note',
     tag: '',
     renotify: true,
+    replace: false,
   }
 
   if (event.data) {
@@ -67,6 +72,7 @@ self.addEventListener('push', (event) => {
         type: typeof parsed.type === 'string' && parsed.type.trim() ? parsed.type : 'olc-note',
         tag: typeof parsed.tag === 'string' && parsed.tag.trim() ? parsed.tag.trim() : '',
         renotify: parsed.renotify !== false,
+        replace: parsed.replace === true,
       }
     } catch {
       const text = event.data.text()
@@ -77,16 +83,27 @@ self.addEventListener('push', (event) => {
   const iconUrl = new URL('./icons/icon-192.png', self.registration.scope).href
   const badgeUrl = new URL('./icons/badge-96.png', self.registration.scope).href
   const notifTag = data.tag || data.type
+  const isTakenBack = data.replace === true || (Boolean(data.tag) && data.renotify === false)
+  const showOptions = {
+    body: data.body,
+    icon: iconUrl,
+    badge: badgeUrl,
+    tag: notifTag,
+    // Force repaint when replacing a specific tagged notification so Android OEMs
+    // (OneUI/MIUI/Chrome PWA) and iOS WebKit don't leave the previous notification text cached.
+    renotify: isTakenBack ? true : data.renotify,
+    data: { url: data.url, tag: notifTag, type: data.type, takenBack: isTakenBack },
+  }
+
+  const showPromise = isTakenBack
+    ? closeNotificationsByTag(notifTag, false)
+        .then((closed) => (closed > 0 ? new Promise((resolve) => setTimeout(resolve, 100)) : undefined))
+        .then(() => self.registration.showNotification(data.title, showOptions))
+    : self.registration.showNotification(data.title, showOptions)
+
   event.waitUntil(
     Promise.all([
-      self.registration.showNotification(data.title, {
-        body: data.body,
-        icon: iconUrl,
-        badge: badgeUrl,
-        tag: notifTag,
-        renotify: data.renotify,
-        data: { url: data.url, tag: notifTag, type: data.type },
-      }),
+      showPromise,
       notifyOpenClients({ type: 'olc-push-received', action: 'notify', notifType: data.type, tag: notifTag }),
     ]),
   )

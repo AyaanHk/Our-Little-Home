@@ -184,4 +184,96 @@ describe('buildNotifications', () => {
     expect(sw).toContain("type: 'olc-navigate'")
     expect(sw).toContain('self.registration.showNotification')
   })
+
+  it('closes only the matching notification before re-showing taken-back overrides and protects them from local dismiss races', async () => {
+    const swSource = readFileSync('public/sw.js', 'utf8')
+    const listeners = new Map<string, (ev: unknown) => void>()
+
+    const makeNotif = (tag: string, takenBack = false) => ({
+      tag,
+      data: { tag, takenBack },
+      close: vi.fn(),
+    })
+
+    let activeNotifications = [
+      makeNotif('promise-p1', false),
+      makeNotif('promise-p2', false),
+      makeNotif('voice-v1', false),
+    ]
+    const showNotification = vi.fn(async () => undefined)
+    const mockSelf = {
+      addEventListener: (type: string, fn: (ev: unknown) => void) => {
+        listeners.set(type, fn)
+      },
+      skipWaiting: vi.fn(),
+      clients: {
+        claim: vi.fn(),
+        matchAll: vi.fn(async () => []),
+      },
+      registration: {
+        scope: 'https://example.test/our-little-home/',
+        getNotifications: vi.fn(async () => activeNotifications),
+        showNotification,
+      },
+    }
+
+    const runner = new Function('self', 'URL', 'setTimeout', swSource)
+    runner(mockSelf, URL, (fn: () => void) => {
+      fn()
+      return 0
+    })
+
+    const pushHandler = listeners.get('push')
+    expect(pushHandler).toBeTypeOf('function')
+
+    let pending: Promise<unknown> | undefined
+    pushHandler!({
+      data: {
+        json: () => ({
+          title: 'Our Little Home',
+          body: 'A little promise was taken back.',
+          url: '/reach-out/little-promises',
+          type: 'promises',
+          tag: 'promise-p1',
+          renotify: false,
+          replace: true,
+        }),
+      },
+      waitUntil: (p: Promise<unknown>) => {
+        pending = p
+      },
+    })
+    await pending
+
+    // Only promise-p1 was closed; promise-p2 and voice-v1 were untouched
+    expect(activeNotifications[0].close).toHaveBeenCalledTimes(1)
+    expect(activeNotifications[1].close).not.toHaveBeenCalled()
+    expect(activeNotifications[2].close).not.toHaveBeenCalled()
+    expect(showNotification).toHaveBeenCalledWith(
+      'Our Little Home',
+      expect.objectContaining({
+        body: 'A little promise was taken back.',
+        tag: 'promise-p1',
+        renotify: true,
+        data: expect.objectContaining({ tag: 'promise-p1', takenBack: true }),
+      }),
+    )
+
+    // Local dismiss message closes original notifications, but preserves an already-arrived taken-back override
+    const orig = makeNotif('promise-p1', false)
+    const takenBack = makeNotif('promise-p1', true)
+    activeNotifications = [orig, takenBack]
+    const messageHandler = listeners.get('message')
+    expect(messageHandler).toBeTypeOf('function')
+    let msgPending: Promise<unknown> | undefined
+    messageHandler!({
+      data: { action: 'dismiss', tag: 'promise-p1' },
+      waitUntil: (p: Promise<unknown>) => {
+        msgPending = p
+      },
+    })
+    await msgPending
+    expect(orig.close).toHaveBeenCalledTimes(1)
+    expect(takenBack.close).not.toHaveBeenCalled()
+  })
 })

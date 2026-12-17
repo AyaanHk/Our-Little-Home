@@ -58,6 +58,7 @@ export interface RecordedClip {
 
 export interface UseVoiceRecorderResult {
   recording: boolean
+  requesting: boolean
   elapsedSec: number
   clip: RecordedClip | null
   error: string
@@ -71,10 +72,11 @@ export interface UseVoiceRecorderResult {
 
 /**
  * Reusable in-browser voice recorder with safe unmount cleanup, single-stop guard,
- * 3-second metadata probe timeout, and UI busy tracking (defers FeelingOverlay while recording).
+ * in-flight mic permission lock, 3-second metadata probe timeout, and UI busy tracking.
  */
 export function useVoiceRecorder(): UseVoiceRecorderResult {
   const [recording, setRecording] = useState(false)
+  const [requesting, setRequesting] = useState(false)
   const [elapsedSec, setElapsedSec] = useState(0)
   const [clip, setClip] = useState<RecordedClip | null>(null)
   const [error, setError] = useState('')
@@ -87,6 +89,7 @@ export function useVoiceRecorder(): UseVoiceRecorderResult {
   const elapsedRef = useRef(0)
   const clipUrlRef = useRef<string | null>(null)
   const releaseBusyRef = useRef<(() => void) | null>(null)
+  const requestingRef = useRef(false)
   const mountedRef = useRef(true)
 
   const supported =
@@ -174,19 +177,40 @@ export function useVoiceRecorder(): UseVoiceRecorderResult {
   }, [releaseBusy, revokeClipUrl, stopStreamTracks, stopTimer])
 
   const startRecording = useCallback(async () => {
-    if (!supported || recording) return
-    setError('')
-    clearClip()
+    if (!supported || recording || requestingRef.current) return
+    requestingRef.current = true
+    stopStreamTracks()
+
+    const startedAt = Date.now()
+    let stage: 'mic' | 'recorder' = 'mic'
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      // Invoke getUserMedia synchronously on the first line of the click gesture before any
+      // React state updates or layout reflows so mobile permission prompts stay intact.
+      const mediaPromise = navigator.mediaDevices.getUserMedia({ audio: true })
+      setRequesting(true)
+      const stream = await mediaPromise
       if (!mountedRef.current) {
         stream.getTracks().forEach((t) => t.stop())
         return
       }
+      revokeClipUrl()
+      setClip(null)
+      setError('')
       streamRef.current = stream
-      const picked = pickVoiceMimeType((m) => MediaRecorder.isTypeSupported(m))
+
+      stage = 'recorder'
+      const isTypeSupported =
+        typeof MediaRecorder.isTypeSupported === 'function'
+          ? (m: string) => MediaRecorder.isTypeSupported(m)
+          : undefined
+      const picked = pickVoiceMimeType(isTypeSupported)
       const mimeType = picked.mimeType
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
+      let recorder: MediaRecorder
+      try {
+        recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
+      } catch {
+        recorder = new MediaRecorder(stream)
+      }
       recorderRef.current = recorder
       chunksRef.current = []
       elapsedRef.current = 0
@@ -227,13 +251,49 @@ export function useVoiceRecorder(): UseVoiceRecorderResult {
           stopRecording()
         }
       }, 1000)
-    } catch {
+    } catch (err) {
       stopStreamTracks()
       releaseBusy()
+      if (!mountedRef.current) return
       setRecording(false)
-      setError('Could not access your microphone. You can still upload an audio file below.')
+      if (stage === 'recorder') {
+        setError('Your browser could not start recording audio. You can record with your phone and upload the clip below.')
+        return
+      }
+      const errName = err instanceof Error ? err.name : ''
+      const elapsedMs = Date.now() - startedAt
+      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError' || errName === 'AbortError') {
+        let permState: PermissionState | '' = ''
+        try {
+          if (typeof navigator !== 'undefined' && typeof navigator.permissions?.query === 'function') {
+            const status = await navigator.permissions.query({ name: 'microphone' as PermissionName })
+            permState = status.state
+          }
+        } catch {
+          // Safari and some mobile browsers do not support querying microphone permissions.
+        }
+        if (!mountedRef.current) return
+        if (permState === 'denied' || (errName !== 'AbortError' && elapsedMs < 400)) {
+          setError(
+            'Microphone access is blocked on this phone (the browser closed the prompt automatically). Open Site Settings → Microphone → Allow (and check your phone app permissions or turn off floating screen overlays), then try again — or upload an audio clip below.',
+          )
+        } else {
+          setError('Microphone permission was denied. Allow Microphone for this site to record, or upload an audio clip below.')
+        }
+      } else if (errName === 'NotReadableError' || errName === 'TrackStartError') {
+        setError('Your microphone is busy in another app or call. Close it and try again, or upload an audio clip below.')
+      } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+        setError('No microphone was found on this device. You can still upload an audio clip below.')
+      } else if (errName === 'SecurityError') {
+        setError('Microphone recording requires a secure (HTTPS) connection. You can still upload an audio clip below.')
+      } else {
+        setError('Could not access your microphone. You can still upload an audio file below.')
+      }
+    } finally {
+      requestingRef.current = false
+      if (mountedRef.current) setRequesting(false)
     }
-  }, [clearClip, recording, releaseBusy, revokeClipUrl, stopRecording, stopStreamTracks, stopTimer, supported])
+  }, [recording, releaseBusy, revokeClipUrl, stopRecording, stopStreamTracks, stopTimer, supported])
 
   const setClipFromFile = useCallback(
     async (file: File) => {
@@ -255,6 +315,7 @@ export function useVoiceRecorder(): UseVoiceRecorderResult {
 
   return {
     recording,
+    requesting,
     elapsedSec,
     clip,
     error,
