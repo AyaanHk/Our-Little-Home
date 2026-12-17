@@ -1,5 +1,6 @@
 import {
   FEELING_BUTTONS,
+  FLOWER_OPTIONS,
   PROMISE_PRESETS,
   STATIONERY_THEMES,
   biscuitEmptyCopy,
@@ -7,6 +8,7 @@ import {
   earliestCustomDelivery,
   endOfLocalDayToIso,
   feelingMetaFor,
+  flowerOptionFor,
   formatDuration,
   isBigHug,
   isPastDateTime,
@@ -22,7 +24,7 @@ import {
 } from './reachOut'
 
 describe('reachOut pure helpers', () => {
-  it('defines all 7 feeling buttons and resolves metadata cleanly', () => {
+  it('defines all 8 feeling buttons and 7 flower options and resolves metadata cleanly', () => {
     expect(FEELING_BUTTONS.map((f) => f.type)).toEqual([
       'hug',
       'miss-you',
@@ -31,8 +33,13 @@ describe('reachOut pure helpers', () => {
       'good-luck',
       'kiss',
       'call-me',
+      'flower',
     ])
-    expect(feelingMetaFor('kiss')?.emoji).toBe('💋')
+    expect(FLOWER_OPTIONS.map((f) => f.emoji)).toEqual(['💐', '🌸', '💮', '🪷', '🌹', '🌻', '🌼'])
+    expect(flowerOptionFor('rose')?.emoji).toBe('🌹')
+    expect(flowerOptionFor('🌻')?.id).toBe('sunflower')
+    expect(flowerOptionFor('unknown')).toBeNull()
+    expect(feelingMetaFor('kiss')?.emoji).toBe('😘')
     expect(feelingMetaFor('unknown')).toBeNull()
     expect(PROMISE_PRESETS).toHaveLength(6)
     expect(PROMISE_PRESETS.map((p) => p.title)).not.toContain('Breakfast surprise')

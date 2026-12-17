@@ -4,17 +4,21 @@ import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
+import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { formatPushTitle, sendPushNotice } from '../../lib/notifications'
 import { PATHS } from '../../lib/paths'
 import {
   FEELING_BUTTONS,
+  FLOWER_OPTIONS,
   biscuitEmptyCopy,
   feelingMetaFor,
+  flowerOptionFor,
   isBigHug,
   type FeelingButtonMeta,
   type FeelingRow,
+  type FlowerOption,
 } from '../../lib/reachOut'
 import { playSoftSound } from '../../lib/sound'
 import { supabase } from '../../lib/supabase'
@@ -32,6 +36,7 @@ export function SendFeelingTab() {
   const { show } = useToast()
   const [busy, setBusy] = useState(false)
   const [holdingHug, setHoldingHug] = useState(false)
+  const [flowerPickerOpen, setFlowerPickerOpen] = useState(false)
   const [olderRows, setOlderRows] = useState<FeelingRow[]>([])
   const [hasMoreOlder, setHasMoreOlder] = useState<boolean | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -73,13 +78,17 @@ export function SendFeelingTab() {
   const history = [...latestRows, ...olderRows.filter((r) => !seenIds.has(r.id))]
   const hasMore = hasMoreOlder ?? Boolean(loaded.data?.hasMore)
 
-  async function sendFeeling(item: FeelingButtonMeta, bigHug = false) {
+  const flowerMeta = feelingMetaFor('flower')
+
+  async function sendFeeling(item: FeelingButtonMeta, opts?: { bigHug?: boolean; flower?: FlowerOption }) {
     if (!other || busy) return
+    const bigHug = Boolean(opts?.bigHug)
+    const flower = opts?.flower ?? null
     setBusy(true)
     const { error } = await supabase.from('feelings').insert({
       to_id: other.id,
       type: item.type,
-      ...(bigHug ? { item: 'big-hug' } : {}),
+      ...(flower ? { item: flower.id } : bigHug ? { item: 'big-hug' } : {}),
     })
     setBusy(false)
     if (error) {
@@ -93,13 +102,17 @@ export function SendFeelingTab() {
     }
     playSoftSound('send')
     show({
-      message: bigHug
-        ? `Big warm hug sent to ${otherName} 🤗💗`
-        : `${item.label} sent to ${otherName} ${item.emoji}`,
+      message: flower
+        ? `${flower.label} sent to ${otherName} ${flower.emoji}`
+        : bigHug
+          ? `Big warm hug sent to ${otherName} 🤗💗`
+          : `${item.label} sent to ${otherName} ${item.emoji}`,
     })
     void sendPushNotice({
       type: 'feelings',
-      title: formatPushTitle(bigHug ? 'big-hug' : 'feeling', myName),
+      title: flower
+        ? formatPushTitle('flower', myName, flower.emoji)
+        : formatPushTitle(bigHug ? 'big-hug' : 'feeling', myName),
       body: 'Open Reach Out to feel the warmth.',
       url: PATHS.sendFeeling,
     })
@@ -116,7 +129,7 @@ export function SendFeelingTab() {
       holdTimerRef.current = null
       holdFiredRef.current = true
       setHoldingHug(false)
-      void sendFeeling(hugItem, true)
+      void sendFeeling(hugItem, { bigHug: true })
     }, HOLD_HUG_MS)
   }
 
@@ -182,6 +195,7 @@ export function SendFeelingTab() {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
           {FEELING_BUTTONS.map((item) => {
             const isHug = item.type === 'hug'
+            const isFlower = item.type === 'flower'
             return (
               <button
                 key={item.type}
@@ -192,6 +206,10 @@ export function SendFeelingTab() {
                 onPointerLeave={isHug ? cancelHugHold : undefined}
                 onPointerCancel={isHug ? cancelHugHold : undefined}
                 onClick={() => {
+                  if (isFlower) {
+                    setFlowerPickerOpen(true)
+                    return
+                  }
                   if (isHug && holdFiredRef.current) {
                     holdFiredRef.current = false
                     return
@@ -203,11 +221,14 @@ export function SendFeelingTab() {
                 }`}
               >
                 <span aria-hidden="true" className="text-2xl leading-none">
-                  {isHug && holdingHug ? '🤗💗' : item.emoji}
+                  {isHug && holdingHug ? '💞🫶' : item.emoji}
                 </span>
                 <span>{isHug && holdingHug ? 'Holding…' : item.label}</span>
                 {isHug && !holdingHug && (
                   <span className="text-[10px] font-normal text-ink-soft">hold for big hug</span>
+                )}
+                {isFlower && (
+                  <span className="text-[10px] font-normal text-ink-soft">pick a bloom</span>
                 )}
               </button>
             )
@@ -231,6 +252,7 @@ export function SendFeelingTab() {
                 if (!meta) return null
                 const isMine = row.from_id === profile.id
                 const big = isBigHug(row)
+                const flower = row.type === 'flower' ? flowerOptionFor(row.item) : null
                 return (
                   <li
                     key={row.id}
@@ -238,17 +260,21 @@ export function SendFeelingTab() {
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <span aria-hidden="true" className="text-2xl leading-none">
-                        {big ? '🤗' : meta.emoji}
+                        {flower ? flower.emoji : big ? '🤗' : meta.emoji}
                       </span>
                       <div className="min-w-0">
                         <p className="font-semibold text-ink">
-                          {big
+                          {flower
                             ? isMine
-                              ? 'You sent a big hug 💗'
-                              : `${otherName} wrapped you in a big hug 💗`
-                            : isMine
-                              ? `You sent ${meta.sentPhrase}`
-                              : `${otherName} ${meta.receivedPhrase}`}
+                              ? `You sent ${flower.articleLabel}`
+                              : `${otherName} picked ${flower.articleLabel} for you`
+                            : big
+                              ? isMine
+                                ? 'You sent a big hug 💗'
+                                : `${otherName} wrapped you in a big hug 💗`
+                              : isMine
+                                ? `You sent ${meta.sentPhrase}`
+                                : `${otherName} ${meta.receivedPhrase}`}
                         </p>
                         <p className="text-xs text-ink-soft">
                           {whenLabel(row.created_at, profile.timezone)}
@@ -293,6 +319,45 @@ export function SendFeelingTab() {
           </>
         )}
       </section>
+
+      <Sheet
+        open={flowerPickerOpen}
+        onClose={() => setFlowerPickerOpen(false)}
+        title="Pick a flower 💐"
+        autoFocusField={false}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-ink-soft">
+            Choose a bloom to send to {otherName} — it&apos;ll float right onto their screen.
+          </p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {FLOWER_OPTIONS.map((flower) => (
+              <button
+                key={flower.id}
+                type="button"
+                disabled={busy || !other || !flowerMeta}
+                onClick={() => {
+                  setFlowerPickerOpen(false)
+                  if (flowerMeta) void sendFeeling(flowerMeta, { flower })
+                }}
+                className="flex min-h-[76px] flex-col items-center justify-center gap-1 rounded-2xl bg-card2 px-3 py-3 text-center font-heading text-sm font-semibold text-ink shadow-soft transition-transform active:scale-95 disabled:opacity-60"
+              >
+                <span aria-hidden="true" className="text-3xl leading-none">
+                  {flower.emoji}
+                </span>
+                <span>{flower.label}</span>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setFlowerPickerOpen(false)}
+            className="btn-soft self-start text-sm"
+          >
+            Cancel
+          </button>
+        </div>
+      </Sheet>
     </div>
   )
 }

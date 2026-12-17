@@ -106,4 +106,34 @@ describe('SendFeelingTab', () => {
     })
     expect(updateMock).toHaveBeenCalledTimes(1)
   })
+
+  it('opens the cozy flower picker with all 7 blooms and sends the chosen flower', async () => {
+    await act(async () => {
+      root.render(<SendFeelingTab />)
+    })
+
+    const flowerBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Flower'),
+    ) as HTMLButtonElement
+    expect(flowerBtn).not.toBeUndefined()
+
+    await act(async () => {
+      flowerBtn.click()
+    })
+
+    for (const emoji of ['💐', '🌸', '💮', '🪷', '🌹', '🌻', '🌼']) {
+      expect(document.body.textContent).toContain(emoji)
+    }
+
+    const roseBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Rose'),
+    ) as HTMLButtonElement
+    expect(roseBtn).not.toBeUndefined()
+
+    await act(async () => {
+      roseBtn.click()
+    })
+    expect(insertMock).toHaveBeenCalledWith({ to_id: 'other', type: 'flower', item: 'rose' })
+    expect(showMock).toHaveBeenCalledWith({ message: 'Rose sent to Moonbeam 🌹' })
+  })
 })

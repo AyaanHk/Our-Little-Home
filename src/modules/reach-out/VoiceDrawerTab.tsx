@@ -241,7 +241,7 @@ export function VoiceDrawerTab() {
     void sendPushTakenBack({
       type: 'voiceNotes',
       tag: `voice-${note.id}`,
-      body: 'A voice note was taken back.',
+      body: 'A voice note was removed from the shelf',
       url: PATHS.voiceNotes,
     })
     await Promise.all([loaded.reload(), refresh()])

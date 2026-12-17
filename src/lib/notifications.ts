@@ -1,6 +1,6 @@
 import type { CornerData } from './cornerData'
 import { PATHS } from './paths'
-import { feelingMetaFor, formatDuration } from './reachOut'
+import { feelingMetaFor, flowerOptionFor, formatDuration } from './reachOut'
 import { supabase } from './supabase'
 import { whenPhrase } from './time'
 import { roomItemFor } from './world'
@@ -351,10 +351,11 @@ export function buildNotifications(
     if (!prefs.items.feelings) continue
     const meta = feelingMetaFor(f.type)
     if (!meta) continue
+    const flower = f.type === 'flower' ? flowerOptionFor(f.item) : null
     items.push({
       key: `notif-feeling-${f.id}`,
-      emoji: meta.emoji,
-      title: `${who} ${meta.receivedPhrase}`,
+      emoji: flower?.emoji ?? meta.emoji,
+      title: flower ? `${who} picked ${flower.articleLabel} for you` : `${who} ${meta.receivedPhrase}`,
       subtitle: 'Tap to see in Reach Out',
       to: PATHS.sendFeeling,
       unread: true,
@@ -632,15 +633,18 @@ export function setBellLastOpenedAt(userId: string, iso: string = new Date().toI
 
 /** Lock-screen-friendly, spoiler-free push notification titles with emoji by type (#11). */
 export function formatPushTitle(
-  kind: 'feeling' | 'big-hug' | 'promise' | 'promise-redeemed' | 'letter' | 'voice' | 'note' | 'wish',
+  kind: 'feeling' | 'big-hug' | 'flower' | 'promise' | 'promise-redeemed' | 'letter' | 'voice' | 'note' | 'wish',
   senderName: string,
+  emoji?: string,
 ): string {
   const who = senderName.trim() || 'Someone'
   switch (kind) {
     case 'big-hug':
-      return `🤗 ${who} sent you a big warm hug`
+      return `💞 ${who} sent you a big warm hug`
+    case 'flower':
+      return `${emoji?.trim() || '💐'} ${who} picked a flower for you`
     case 'feeling':
-      return `💗 ${who} sent you a little warmth`
+      return `💗 ${who} shared with you a little feeling`
     case 'promise':
       return `🎟️ ${who} tucked in a little promise`
     case 'promise-redeemed':

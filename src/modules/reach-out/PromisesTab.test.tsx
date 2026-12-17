@@ -179,7 +179,7 @@ describe('PromisesTab', () => {
       expect.objectContaining({
         type: 'promises',
         tag: 'promise-p3',
-        body: 'A little promise was taken back.',
+        body: 'A promise was taken back.',
       }),
     )
   })

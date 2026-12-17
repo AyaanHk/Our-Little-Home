@@ -1039,5 +1039,16 @@ begin
   assert t.fails(format('select public.get_corner_snapshot(%L::date)', d0)), 'anon called get_corner_snapshot';
   perform t.logout();
 
+  -- 28. Migration 0016: flower feeling type & item in events_feed payload
+  perform t.login('A');
+  insert into public.feelings (to_id, type, item) values (b, 'flower', 'rose');
+  perform t.logout();
+  assert exists (
+    select 1 from public.events_feed
+     where type = 'feeling'
+       and payload->>'type' = 'flower'
+       and payload->>'item' = 'rose'
+  ), 'flower feeling did not emit events_feed payload with item';
+
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

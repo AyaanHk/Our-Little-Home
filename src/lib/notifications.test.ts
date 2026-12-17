@@ -174,7 +174,9 @@ describe('buildNotifications', () => {
     setBellLastOpenedAt('user-1', '2026-12-16T11:00:00Z')
     expect(getBellLastOpenedAt('user-1')).toBe('2026-12-16T11:00:00Z')
     expect(formatPushTitle('letter', 'Sunny')).toContain('💌')
-    expect(formatPushTitle('big-hug', 'Sunny')).toContain('🤗')
+    expect(formatPushTitle('big-hug', 'Sunny')).toContain('💞')
+    expect(formatPushTitle('flower', 'Sunny', '🌹')).toContain('🌹')
+    expect(formatPushTitle('flower', 'Sunny', '🌹')).toContain('picked a flower')
   })
 
   it('keeps public/sw.js free of silent remote dismiss pushes, supports renotify override, and uses postMessage navigation', () => {

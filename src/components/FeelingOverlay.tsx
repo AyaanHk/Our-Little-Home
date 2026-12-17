@@ -5,7 +5,7 @@ import { useToast } from '../app/Toast'
 import { SAVE_PROBLEM } from '../lib/errors'
 import { useFocusTrap } from '../lib/focusTrap'
 import { preferredName } from '../lib/names'
-import { feelingMetaFor, isBigHug } from '../lib/reachOut'
+import { feelingMetaFor, flowerOptionFor, isBigHug } from '../lib/reachOut'
 import { playSoftSound } from '../lib/sound'
 import { supabase } from '../lib/supabase'
 import { useIsUiBusy } from '../lib/uiBusy'
@@ -81,9 +81,12 @@ export function FeelingOverlay() {
 
   const senderName = preferredName(other, 'Someone')
   const bigHug = isBigHug(active)
-  const headline = bigHug
-    ? `${senderName} wrapped you in a HUGE hug`
-    : `${senderName} ${meta.receivedPhrase}`
+  const flower = active.type === 'flower' ? flowerOptionFor(active.item) : null
+  const headline = flower
+    ? `${senderName} picked ${flower.articleLabel} for you`
+    : bigHug
+      ? `${senderName} wrapped you in a HUGE hug`
+      : `${senderName} ${meta.receivedPhrase}`
 
   async function markSeen() {
     if (!active || busy) return
@@ -111,7 +114,7 @@ export function FeelingOverlay() {
         data-feeling-deferred="true"
         className="fixed left-1/2 top-4 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-card px-4 py-2 text-sm font-semibold text-ink shadow-lift"
       >
-        <span aria-hidden="true">{bigHug ? '🤗💗' : meta.emoji}</span>
+        <span aria-hidden="true">{flower ? flower.emoji : bigHug ? '🤗💗' : meta.emoji}</span>
         <span>{headline}</span>
         <button
           type="button"
@@ -143,7 +146,19 @@ export function FeelingOverlay() {
               ['--drift' as string]: slot.drift,
             }}
           >
-            {bigHug ? (idx % 2 === 0 ? '🤗' : '💗') : meta.particles[idx % meta.particles.length]}
+            {flower
+              ? idx % 3 === 0
+                ? flower.emoji
+                : idx % 3 === 1
+                  ? '✨'
+                  : flower.emoji === '🌸'
+                    ? '🌷'
+                    : '🌸'
+              : bigHug
+                ? idx % 2 === 0
+                  ? '💞'
+                  : '🫶'
+                : meta.particles[idx % meta.particles.length]}
           </span>
         ))}
       </div>
@@ -156,14 +171,16 @@ export function FeelingOverlay() {
         }`}
       >
         <span aria-hidden="true" className={bigHug ? 'text-7xl leading-none' : 'text-6xl leading-none'}>
-          {bigHug ? '🤗' : meta.emoji}
+          {flower ? flower.emoji : bigHug ? '🤗' : meta.emoji}
         </span>
         <div className="flex flex-col gap-1">
           <p className="font-heading text-2xl font-semibold">{headline}</p>
           <p className="text-sm text-ink-soft">
-            {bigHug
-              ? 'An extra-long squeeze held just for you 💗'
-              : 'A little warmth sent straight to your corner.'}
+            {flower
+              ? 'Freshly picked just for your little corner.'
+              : bigHug
+                ? 'An extra-long squeeze held just for you 💗'
+                : 'A little warmth sent straight to your corner.'}
           </p>
         </div>
         <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center">

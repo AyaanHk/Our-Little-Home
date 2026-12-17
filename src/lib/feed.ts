@@ -1,5 +1,6 @@
 import type { CornerData } from './cornerData'
 import { PATHS } from './paths'
+import { flowerOptionFor } from './reachOut'
 import { whenPhrase } from './time'
 import { roomItemFor } from './world'
 
@@ -25,6 +26,7 @@ const FEELINGS: Record<string, { emoji: string; label: string }> = {
   'good-luck': { emoji: '🍀', label: 'good luck' },
   kiss: { emoji: '💋', label: 'a kiss' },
   'call-me': { emoji: '📞', label: 'a "call me"' },
+  flower: { emoji: '💐', label: 'a flower' },
 }
 
 const DEDUPE_WINDOW_MS = 60_000
@@ -61,7 +63,10 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
       )
       if (overlapsRecent) continue
       const who = e.actor_id === meId ? 'You' : (names[e.actor_id] ?? 'Someone')
-      items.push({ key: `event-${e.id}`, emoji: kind.emoji, text: e.actor_id === meId ? `${who} sent ${kind.label}` : `${who} sent you ${kind.label}` })
+      const flower = feelingType === 'flower' ? flowerOptionFor(typeof e.payload?.item === 'string' ? e.payload.item : null) : null
+      const emoji = flower?.emoji ?? kind.emoji
+      const label = flower?.articleLabel ?? kind.label
+      items.push({ key: `event-${e.id}`, emoji, text: e.actor_id === meId ? `${who} sent ${label}` : `${who} sent you ${label}` })
       continue
     }
 
@@ -168,7 +173,12 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
     }
     const kind = FEELINGS[f.type]
     if (!kind) continue
-    items.push({ key: `feeling-${f.id}`, emoji: kind.emoji, text: `${who} sent you ${kind.label}` })
+    const flower = f.type === 'flower' ? flowerOptionFor(f.item) : null
+    items.push({
+      key: `feeling-${f.id}`,
+      emoji: flower?.emoji ?? kind.emoji,
+      text: `${who} sent you ${flower?.articleLabel ?? kind.label}`,
+    })
   }
 
   for (const l of d.upcomingLetters) {

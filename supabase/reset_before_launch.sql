@@ -2,7 +2,7 @@
 -- DANGER / WARNING: DESTRUCTIVE RESET SCRIPT — NEVER RUN ON A LIVE DATABASE!
 -- =============================================================================
 -- This script PERMANENTLY DELETES ALL tables, data, triggers, functions, and
--- storage policies created by migrations 0001 through 0015.
+-- storage policies created by migrations 0001 through 0016.
 --
 -- Use this ONLY on a brand-new or throwaway database BEFORE launch when you
 -- have NOT saved anything real yet (no notes, no selfies, nothing you'd miss).
@@ -24,6 +24,7 @@
 --  13. supabase/migrations/0013_fix_claim_first_login_realtime_loop.sql
 --  14. supabase/migrations/0014_corner_snapshot_rpc.sql
 --  15. supabase/migrations/0015_phase5_audit_polish.sql
+--  16. supabase/migrations/0016_flower_feeling.sql
 -- Then run:
 --   select public.setup_two_profiles();
 -- =============================================================================

@@ -9,6 +9,31 @@ export type FeelingType =
   | 'good-luck'
   | 'kiss'
   | 'call-me'
+  | 'flower'
+
+export interface FlowerOption {
+  id: string
+  emoji: string
+  label: string
+  articleLabel: string
+}
+
+export const FLOWER_OPTIONS: readonly FlowerOption[] = [
+  { id: 'bouquet', emoji: '💐', label: 'Bouquet', articleLabel: 'a bouquet' },
+  { id: 'blossom', emoji: '🌸', label: 'Blossom', articleLabel: 'a cherry blossom' },
+  { id: 'white-flower', emoji: '💮', label: 'Sweet bloom', articleLabel: 'a sweet bloom' },
+  { id: 'lotus', emoji: '🪷', label: 'Lotus', articleLabel: 'a lotus' },
+  { id: 'rose', emoji: '🌹', label: 'Rose', articleLabel: 'a rose' },
+  { id: 'sunflower', emoji: '🌻', label: 'Sunflower', articleLabel: 'a sunflower' },
+  { id: 'daisy', emoji: '🌼', label: 'Daisy', articleLabel: 'a daisy' },
+]
+
+export function flowerOptionFor(item?: string | null): FlowerOption | null {
+  if (!item) return null
+  const trimmed = item.trim()
+  if (!trimmed) return null
+  return FLOWER_OPTIONS.find((f) => f.id === trimmed || f.emoji === trimmed) ?? null
+}
 
 export interface FeelingButtonMeta {
   type: FeelingType
@@ -23,21 +48,21 @@ export interface FeelingButtonMeta {
 export const FEELING_BUTTONS: readonly FeelingButtonMeta[] = [
   {
     type: 'hug',
-    emoji: '🤗',
+    emoji: '💗',
     label: 'Hug',
     sentPhrase: 'a hug',
     receivedPhrase: 'sent you a big hug',
     overlayTheme: 'blush',
-    particles: ['🤗', '💗', '✨', '☁️'],
+    particles: ['🤗', '💗', '✨', '💞'],
   },
   {
     type: 'miss-you',
-    emoji: '💗',
+    emoji: '🥺',
     label: 'Miss you',
     sentPhrase: 'a "miss you"',
     receivedPhrase: 'is missing you right now',
     overlayTheme: 'blush',
-    particles: ['💗', '🌸', '✨', '💭'],
+    particles: ['💓', '🌸', '🥹', '💭'],
   },
   {
     type: 'proud-of-you',
@@ -55,7 +80,7 @@ export const FEELING_BUTTONS: readonly FeelingButtonMeta[] = [
     sentPhrase: 'a "thinking of you"',
     receivedPhrase: 'is thinking of you',
     overlayTheme: 'lavender',
-    particles: ['💭', '☁️', '✨', '🌷'],
+    particles: ['💭', '💌', '✨', '🌷'],
   },
   {
     type: 'good-luck',
@@ -68,12 +93,12 @@ export const FEELING_BUTTONS: readonly FeelingButtonMeta[] = [
   },
   {
     type: 'kiss',
-    emoji: '💋',
+    emoji: '😘',
     label: 'Kiss',
     sentPhrase: 'a kiss',
     receivedPhrase: 'sent you a little kiss',
     overlayTheme: 'peach',
-    particles: ['💋', '💗', '✨', '🌸'],
+    particles: ['💋', '💗', '💝', '🌸'],
   },
   {
     type: 'call-me',
@@ -82,7 +107,16 @@ export const FEELING_BUTTONS: readonly FeelingButtonMeta[] = [
     sentPhrase: 'a "call me"',
     receivedPhrase: 'would love to hear your voice',
     overlayTheme: 'sky',
-    particles: ['📞', '☁️', '✨', '💬'],
+    particles: ['📞', '☁️', '👋', '💬'],
+  },
+  {
+    type: 'flower',
+    emoji: '💐',
+    label: 'Flower',
+    sentPhrase: 'a flower',
+    receivedPhrase: 'picked a flower for you',
+    overlayTheme: 'blush',
+    particles: ['💐', '🌹', '🪷', '🌻'],
   },
 ]
 

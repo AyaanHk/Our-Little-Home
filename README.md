@@ -166,6 +166,7 @@ Every command should succeed with zero errors (and `npm audit` should report `0 
   13. `supabase/migrations/0013_fix_claim_first_login_realtime_loop.sql` — prevents redundant `profiles` Realtime writes on repeat logins
   14. `supabase/migrations/0014_corner_snapshot_rpc.sql` — single-RPC `get_corner_snapshot()` consolidating home/corner reads
   15. `supabase/migrations/0015_phase5_audit_polish.sql` — owner-only `push_subscriptions` table (migrating existing subscriptions), `letters.notified_at` & `capsules.notified_at`, `letters.open_together`, `voice_notes.listened_at` & `play_count` + `mark_voice_note_played()`, server-clock `get_corner_snapshot()` with Warmth Jar counts, and `todays_question()` duplicate-answer fix
+  16. `supabase/migrations/0016_flower_feeling.sql` — adds `'flower'` feeling type and stores `feelings.item` in `events_feed.payload`
 - `.gitattributes` enforces LF line endings across text/code files and `.gitignore` excludes local dependencies, build output, and scratch folders (`README.md` and `changes.md` are tracked in Git).
 - **Clean delivery zip checklist:** Before zipping this folder to share or back up, exclude:
   - `node_modules/`

@@ -178,7 +178,7 @@ export function PromisesTab() {
     void sendPushTakenBack({
       type: 'promises',
       tag: `promise-${id}`,
-      body: 'A little promise was taken back.',
+      body: 'A promise was taken back.',
       url: PATHS.promises,
     })
     await Promise.all([loaded.reload(), refresh()])

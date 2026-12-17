@@ -222,7 +222,7 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
       void sendPushTakenBack({
         type: 'notes',
         tag: `note-${note.id}`,
-        body: 'A note was taken back.',
+        body: 'A note was deleted',
         url: PATHS.addNote,
       })
     }
