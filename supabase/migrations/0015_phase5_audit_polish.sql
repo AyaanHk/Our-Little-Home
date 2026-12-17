@@ -115,6 +115,7 @@ update public.profiles
 
 revoke update (push_subscriptions) on public.profiles from authenticated;
 
+revoke all on public.push_subscriptions from public, anon;
 grant select, insert, update, delete on public.push_subscriptions to authenticated;
 
 -- ---------------------------------------------------------------------------

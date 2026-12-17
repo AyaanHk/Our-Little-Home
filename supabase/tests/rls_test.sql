@@ -980,9 +980,13 @@ begin
   -- Letters open_together and notified_at are immutable to authenticated users
   update public.letters set deliver_at = now() - interval '1 minute' where id = l_id;
   perform t.login('B');
-  update public.letters set opened_at = now(), open_together = false, notified_at = now() where id = l_id;
+  assert t.fails(format('update public.letters set open_together = false where id = %L', l_id)),
+    'authenticated must not be able to update open_together';
+  assert t.fails(format('update public.letters set notified_at = now() where id = %L', l_id)),
+    'authenticated must not be able to update notified_at';
+  update public.letters set opened_at = now() where id = l_id;
   perform t.logout();
-  assert (select open_together = true and notified_at is null from public.letters where id = l_id),
+  assert (select open_together = true and notified_at is null and opened_at is not null from public.letters where id = l_id),
     'authenticated modified open_together or notified_at';
 
   -- Owner-only push_subscriptions: B cannot see or delete A subscriptions, invalid hosts rejected
@@ -1010,7 +1014,10 @@ begin
   perform t.logout();
 
   perform t.login('B');
-  update public.voice_notes set play_count = 999, listened_at = now() where id = v_id;
+  assert t.fails(format('update public.voice_notes set play_count = 999 where id = %L', v_id)),
+    'authenticated must not be able to update voice_notes.play_count';
+  assert t.fails(format('update public.voice_notes set listened_at = now() where id = %L', v_id)),
+    'authenticated must not be able to update voice_notes.listened_at';
   perform t.logout();
   assert (select play_count = 0 and listened_at is null from public.voice_notes where id = v_id),
     'direct update tampered with play_count or listened_at';
