@@ -3,16 +3,19 @@ import { createRoot } from 'react-dom/client'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { insertMock, updateMock, deleteMock, sendPushMock, dismissPushMock, rowsState, refreshMock, showMock } = vi.hoisted(() => ({
-  insertMock: vi.fn(() => ({
-    select: () => ({
-      single: async () => ({ data: { id: 'p-new' }, error: null }),
-    }),
-  })),
+const { insertMock, updateMock, deleteMock, sendPushMock, sendTakenBackMock, rowsState, refreshMock, showMock } = vi.hoisted(() => ({
+  insertMock: vi.fn((...args: unknown[]) => {
+    void args
+    return {
+      select: () => ({
+        single: async () => ({ data: { id: 'p-new' }, error: null }),
+      }),
+    }
+  }),
   updateMock: vi.fn(),
   deleteMock: vi.fn(),
   sendPushMock: vi.fn(async () => undefined),
-  dismissPushMock: vi.fn(async () => undefined),
+  sendTakenBackMock: vi.fn(async () => undefined),
   rowsState: {
     rows: [
       {
@@ -59,17 +62,22 @@ vi.mock('../../app/AuthProvider', () => ({
 }))
 
 vi.mock('../../app/CornerData', () => ({
-  useCornerData: () => ({ data: null, loading: false, failed: false, realtimeConnected: true, realtimeTick: 0, refresh: refreshMock }),
+  useRealtimeTables: () => undefined,
+  useCornerData: () => ({ data: null, loading: false, failed: false, realtimeConnected: true, realtimeTick: 0, otherOnline: false, refresh: refreshMock }),
 }))
 
 vi.mock('../../app/Toast', () => ({
   useToast: () => ({ show: showMock }),
 }))
 
-vi.mock('../../lib/notifications', () => ({
-  sendPushNotice: sendPushMock,
-  sendPushDismiss: dismissPushMock,
-}))
+vi.mock('../../lib/notifications', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/notifications')>()
+  return {
+    ...actual,
+    sendPushNotice: sendPushMock,
+    sendPushTakenBack: sendTakenBackMock,
+  }
+})
 
 vi.mock('../../lib/supabase', () => ({
   supabase: {
@@ -105,7 +113,7 @@ describe('PromisesTab', () => {
     updateMock.mockReset()
     deleteMock.mockReset()
     sendPushMock.mockClear()
-    dismissPushMock.mockClear()
+    sendTakenBackMock.mockClear()
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -167,6 +175,12 @@ describe('PromisesTab', () => {
       confirmBtn.click()
     })
     expect(deleteMock).toHaveBeenCalledWith('p3')
-    expect(dismissPushMock).toHaveBeenCalledWith('promise-p3')
+    expect(sendTakenBackMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'promises',
+        tag: 'promise-p3',
+        body: 'A little promise was taken back.',
+      }),
+    )
   })
 })

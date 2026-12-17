@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
-import { useCornerData } from '../../app/CornerData'
+import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
@@ -44,7 +44,7 @@ const TABLE_COLUMNS: [SortKey, string, string][] = [
 
 export function NotesTab() {
   const { profile, other } = useAuth()
-  const { refresh, realtimeTick } = useCornerData()
+  const { refresh } = useCornerData()
   const { show } = useToast()
 
   const [composing, setComposing] = useState(false)
@@ -105,24 +105,21 @@ export function NotesTab() {
     }
   }, [meId])
 
-  useEffect(() => {
-    if ((realtimeTick ?? 0) > 0) {
-      void loaded.reload()
-      if (olderIdsRef.current.length > 0) {
-        void (async () => {
-          const { data, error } = await supabase
-            .from('notes')
-            .select('*')
-            .in('id', olderIdsRef.current)
-            .is('deleted_at', null)
-          if (!error && data) {
-            setOlderNotes(data as Note[])
-          }
-        })()
-      }
+  useRealtimeTables(['notes'], () => {
+    void loaded.reload()
+    if (olderIdsRef.current.length > 0) {
+      void (async () => {
+        const { data, error } = await supabase
+          .from('notes')
+          .select('*')
+          .in('id', olderIdsRef.current)
+          .is('deleted_at', null)
+        if (!error && data) {
+          setOlderNotes(data as Note[])
+        }
+      })()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [realtimeTick])
+  })
 
   const allNotes = mergePaginatedById(loaded.data?.items ?? [], olderNotes)
   const activeNote = activeNoteId ? (allNotes.find((n) => n.id === activeNoteId) ?? null) : null

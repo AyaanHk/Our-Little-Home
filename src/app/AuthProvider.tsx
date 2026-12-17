@@ -18,6 +18,17 @@ interface AuthValue {
 
 const AuthContext = createContext<AuthValue | null>(null)
 
+let lastLocalProfileWriteMs = 0
+
+/** Records that this client just wrote to `profiles` so Realtime self-echoes don't trigger redundant refreshes. */
+export function markLocalProfileWrite(): void {
+  lastLocalProfileWriteMs = Date.now()
+}
+
+export function wasRecentLocalProfileWrite(windowMs = 2000): boolean {
+  return Date.now() - lastLocalProfileWriteMs < windowMs
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>(isConfigured ? 'loading' : 'unconfigured')
   const [profile, setProfile] = useState<Profile | null>(null)

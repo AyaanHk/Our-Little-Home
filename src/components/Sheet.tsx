@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { lockBodyScroll } from '../lib/scrollLock'
+import { useFocusTrap } from '../lib/focusTrap'
+import { acquireUiBusy } from '../lib/uiBusy'
 
 export interface SheetMediaDimensions {
   width: number
@@ -17,28 +18,7 @@ interface SheetProps {
   autoFocusField?: boolean
 }
 
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-const FORM_FIELD_SELECTOR =
-  'input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled])'
-
-function getFocusableElements(root: HTMLElement | null): HTMLElement[] {
-  if (!root) return []
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) => !el.hasAttribute('disabled') && !el.closest('[aria-hidden="true"]'),
-  )
-}
-
-function getInitialFocusTarget(root: HTMLElement | null, autoFocusField: boolean): HTMLElement | null {
-  if (!root) return null
-  if (!autoFocusField) return root
-  const field = Array.from(root.querySelectorAll<HTMLElement>(FORM_FIELD_SELECTOR)).find(
-    (el) => !el.hasAttribute('disabled') && !el.closest('[aria-hidden="true"]'),
-  )
-  return field ?? getFocusableElements(root)[0] ?? root
-}
-
-/** Accessible dialog with keyboard focus trapping (Tab / Shift+Tab), Escape close, visualViewport keyboard support, and focus restoration. */
+/** Accessible dialog with shared keyboard focus trapping, Escape close, visualViewport keyboard support, and UI busy tracking. */
 export function Sheet({
   open,
   onClose,
@@ -49,20 +29,21 @@ export function Sheet({
   autoFocusField = true,
 }: SheetProps) {
   const ref = useRef<HTMLDivElement>(null)
-  const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
   const [viewport, setViewport] = useState<{ height: number; offsetTop: number } | null>(null)
+
+  useFocusTrap(ref, open, {
+    onEscape: onClose,
+    autoFocusField,
+    lockScroll: true,
+    yieldSelector: '[data-lightbox="true"]',
+  })
 
   useEffect(() => {
     if (!open) {
       setViewport(null)
       return
     }
-    const previous = document.activeElement as HTMLElement | null
-    const unlockScroll = lockBodyScroll()
-    const initial = getInitialFocusTarget(ref.current, autoFocusField)
-    initial?.focus()
-
+    const releaseBusy = acquireUiBusy('sheet')
     const vv = typeof window !== 'undefined' ? window.visualViewport : null
     const syncViewport = () => {
       if (!vv) return
@@ -74,44 +55,14 @@ export function Sheet({
       vv.addEventListener('scroll', syncViewport)
     }
 
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onCloseRef.current()
-        return
-      }
-      if (e.key === 'Tab') {
-        // Yield Tab trapping to ImageLightbox if a lightbox is layered on top of this sheet.
-        if (document.body.querySelector('[data-lightbox="true"]')) return
-        const focusables = getFocusableElements(ref.current)
-        if (focusables.length === 0) {
-          e.preventDefault()
-          ref.current?.focus()
-          return
-        }
-        const active = document.activeElement as HTMLElement | null
-        const idx = active ? focusables.indexOf(active) : -1
-        e.preventDefault()
-        const nextIdx = e.shiftKey
-          ? idx <= 0
-            ? focusables.length - 1
-            : idx - 1
-          : idx === -1 || idx >= focusables.length - 1
-            ? 0
-            : idx + 1
-        focusables[nextIdx].focus()
-      }
-    }
-    window.addEventListener('keydown', onKey)
     return () => {
-      window.removeEventListener('keydown', onKey)
+      releaseBusy()
       if (vv) {
         vv.removeEventListener('resize', syncViewport)
         vv.removeEventListener('scroll', syncViewport)
       }
-      unlockScroll()
-      previous?.focus()
     }
-  }, [open, autoFocusField])
+  }, [open])
 
   if (!open) return null
 

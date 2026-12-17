@@ -33,8 +33,8 @@ export function ModuleRoute() {
           {content}
         </Suspense>
       ) : (
-        <EmptyState title="Still being put together">
-          Our puppy is arranging this room. It will be ready in a later step of the build.
+        <EmptyState title={`${tab.label} — coming soon 🐾`}>
+          Biscuit is still arranging the shelves in {module.name}. Check back in the next update!
         </EmptyState>
       )}
     </div>

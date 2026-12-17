@@ -1,3 +1,4 @@
+import { rand } from './rand'
 import { todayIn } from './time'
 
 export type FeelingType =
@@ -142,6 +143,8 @@ export interface FeelingRow {
   from_id: string
   to_id: string
   type: string
+  item?: string | null
+  note?: string | null
   seen_at: string | null
 }
 
@@ -166,6 +169,7 @@ export interface LetterRow {
   stationery: StationeryTheme
   deliver_at: string
   opened_at: string | null
+  open_together?: boolean
 }
 
 export interface UpcomingLetterRow {
@@ -183,6 +187,8 @@ export interface VoiceNoteRow {
   duration_s: number
   caption: string | null
   favorited: boolean
+  listened_at?: string | null
+  play_count?: number
 }
 
 export const MAX_VOICE_SECONDS = 60
@@ -210,10 +216,7 @@ export interface LocalDateTime {
   minute: number // 0..59
 }
 
-/** Converts a local calendar date + wall-clock time in `timeZone` into a UTC Date. */
-export function zonedWallClockToDate(dateStr: string, hour: number, minute: number, timeZone: string): Date {
-  const [y, m, d] = dateStr.split('-').map(Number)
-  const guessUtc = Date.UTC(y, m - 1, d, hour, minute, 0, 0)
+function tzOffsetMsAt(utcMs: number, timeZone: string): number {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone,
     year: 'numeric',
@@ -222,12 +225,29 @@ export function zonedWallClockToDate(dateStr: string, hour: number, minute: numb
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
-  }).formatToParts(new Date(guessUtc))
+  }).formatToParts(new Date(utcMs))
   const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0)
   const seenHour = get('hour') % 24
   const seenUtc = Date.UTC(get('year'), get('month') - 1, get('day'), seenHour, get('minute'), 0, 0)
-  const offsetMs = seenUtc - guessUtc
-  return new Date(guessUtc - offsetMs)
+  return seenUtc - utcMs
+}
+
+/**
+ * Converts a local calendar date + wall-clock time in `timeZone` into a UTC Date.
+ * Uses two-pass offset convergence so spring-forward / fall-back DST transitions resolve accurately.
+ */
+export function zonedWallClockToDate(dateStr: string, hour: number, minute: number, timeZone: string): Date {
+  const [y, m, d] = dateStr.split('-').map(Number)
+  const naiveUtc = Date.UTC(y, m - 1, d, hour, minute, 0, 0)
+  const pass1 = naiveUtc - tzOffsetMsAt(naiveUtc, timeZone)
+  const pass2 = naiveUtc - tzOffsetMsAt(pass1, timeZone)
+  return new Date(pass2)
+}
+
+/** Converts a YYYY-MM-DD local calendar date to the end of that local day (23:59:59) in `timeZone`. */
+export function endOfLocalDayToIso(dateStr: string, timeZone: string): string {
+  const dt = zonedWallClockToDate(dateStr, 23, 59, timeZone || 'UTC')
+  return new Date(dt.getTime() + 59_000).toISOString()
 }
 
 function addCalendarDays(dateStr: string, days: number): string {
@@ -290,8 +310,53 @@ export function clampToFutureDateTime(
   return isPastDateTime(candidate, timeZone, now) ? earliestCustomDelivery(timeZone, now) : candidate
 }
 
-export function letterDeliveryPresets(timeZone: string, now: Date = new Date()): DeliveryPreset[] {
-  const laterToday = new Date(now.getTime() + 3 * 3_600_000)
+export interface QuietHoursWindow {
+  enabled: boolean
+  start: string
+  end: string
+}
+
+function parseClockMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number)
+  return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0)
+}
+
+/**
+ * If `candidate` lands inside `quietHours` in `timeZone`, gently snaps it to the end of quiet hours
+ * (the next morning wake time) so delayed letters don't ping during sleepy hours.
+ */
+export function snapOutOfQuietHours(
+  candidate: Date,
+  timeZone: string,
+  quietHours?: QuietHoursWindow | null,
+): { date: Date; snapped: boolean } {
+  if (!quietHours?.enabled) return { date: candidate, snapped: false }
+  const startMin = parseClockMinutes(quietHours.start)
+  const endMin = parseClockMinutes(quietHours.end)
+  if (startMin === endMin) return { date: candidate, snapped: false }
+
+  const local = localClockParts(timeZone, candidate)
+  const curMin = local.hour * 60 + local.minute
+  const inQuiet = startMin < endMin ? curMin >= startMin && curMin < endMin : curMin >= startMin || curMin < endMin
+  if (!inQuiet) return { date: candidate, snapped: false }
+
+  const endHour = Math.floor(endMin / 60)
+  const endMinute = endMin % 60
+  const targetDate = startMin > endMin && curMin >= startMin ? addCalendarDays(local.date, 1) : local.date
+  return {
+    date: zonedWallClockToDate(targetDate, endHour, endMinute, timeZone),
+    snapped: true,
+  }
+}
+
+export function letterDeliveryPresets(
+  timeZone: string,
+  now: Date = new Date(),
+  quietHours?: QuietHoursWindow | null,
+): DeliveryPreset[] {
+  const rawLater = new Date(now.getTime() + 3 * 3_600_000)
+  const laterCheck = snapOutOfQuietHours(rawLater, timeZone, quietHours)
+  const laterToday = laterCheck.date
 
   const todayStr = todayIn(timeZone, now)
   const tomorrowStr = addCalendarDays(todayStr, 1)
@@ -317,9 +382,11 @@ export function letterDeliveryPresets(timeZone: string, now: Date = new Date()):
   return [
     {
       id: 'later-today',
-      label: 'Later today',
+      label: laterCheck.snapped ? 'After sleepy hours' : 'Later today',
       iso: laterToday.toISOString(),
-      hint: `+3 hours (${timeFmt.format(laterToday)})`,
+      hint: laterCheck.snapped
+        ? `shhh, sleepy hours — held until ${timeFmt.format(laterToday)}`
+        : `+3 hours (${timeFmt.format(laterToday)})`,
     },
     {
       id: 'tomorrow-morning',
@@ -334,6 +401,63 @@ export function letterDeliveryPresets(timeZone: string, now: Date = new Date()):
       hint: `Sat 10:00 (${timeFmt.format(weekendDate)})`,
     },
   ]
+}
+
+/** Deterministic pseudo-waveform heights (0.25..1.0) seeded by a voice note ID. */
+export function waveformBarsFor(id: string, count = 24): number[] {
+  let seed = 0
+  for (let i = 0; i < id.length; i += 1) {
+    seed = (seed * 31 + id.charCodeAt(i)) % 100_000
+  }
+  const bars: number[] = []
+  for (let i = 0; i < count; i += 1) {
+    const r = rand(seed + i * 7, i + 3)
+    const envelope = Math.sin(((i + 0.5) / count) * Math.PI)
+    const h = 0.25 + (0.35 + 0.4 * envelope) * r
+    bars.push(Math.round(h * 100) / 100)
+  }
+  return bars
+}
+
+export type BiscuitEmptyKind = 'mailbox' | 'promises' | 'voice' | 'feelings' | 'bell'
+
+const BISCUIT_EMPTY_COPY: Record<BiscuitEmptyKind, readonly string[]> = {
+  mailbox: [
+    'Biscuit sniffed the mailbox… nothing yet 🐾',
+    'The mailbox is quiet — tuck a little letter inside whenever you like 💌',
+    'No envelopes just yet, Biscuit is keeping watch by the postbox 🐾',
+  ],
+  promises: [
+    'Biscuit checked the coupon jar — still empty 🐾',
+    'No little promises yet — write a sweet ticket to redeem anytime 🎟️',
+    'The ticket box is waiting for your first cozy promise 🐾',
+  ],
+  voice: [
+    'Biscuit tilted an ear at the drawer… all quiet so far 🐾',
+    'No voice notes yet — leave a tiny hello in your own voice 🎙️',
+    'The cassette drawer is cozy and waiting for your first clip 🐾',
+  ],
+  feelings: [
+    'Biscuit is waiting to deliver your first little heart 🐾',
+    'Tap any button above to send a tiny burst of warmth 💗',
+    'Quiet for now — send a hug and watch Biscuit trot over 🐾',
+  ],
+  bell: [
+    'All caught up — Biscuit is taking a little nap 🐾',
+    'Nothing waiting right now, just quiet skies ☁️',
+    'Biscuit checked every corner — all quiet for now 🐾',
+  ],
+}
+
+/** Returns a deterministic rotating Biscuit-voiced empty-state line (seeded by calendar day). */
+export function biscuitEmptyCopy(kind: BiscuitEmptyKind, seed = 0): string {
+  const list = BISCUIT_EMPTY_COPY[kind]
+  const idx = Math.floor(rand(seed + kind.length * 13, 5) * list.length)
+  return list[idx] ?? list[0]
+}
+
+export function isBigHug(feeling: { type: string; item?: string | null }): boolean {
+  return feeling.type === 'hug' && feeling.item === 'big-hug'
 }
 
 export function formatDuration(seconds: number): string {

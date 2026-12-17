@@ -1,0 +1,137 @@
+# Changes — Version 0.5.10 (Phase 5 Audit, Polish & Experience Upgrades)
+
+## 1. Critical Fixes (C1–C4)
+- **Removed remote silent dismiss pushes (C1):** Deleted `sendPushDismiss`, the silent `action === 'dismiss'` push branch in `public/sw.js` and `supabase/functions/send-push/index.ts`, and its call sites so every Web Push shows a visible notification (preventing Safari iOS / Chrome silent-push revocation). Local in-app dismissal via Realtime DELETE remains active.
+- **SQL & Test Tooling (C2):** Fixed `supabase/tests/rls_test.sql` Section 22c letter star cap assertion and the 1-in-161 `question_answers` flake (`todays_question()` now skips already-answered questions); added RLS coverage for migrations `0010`–`0015` (including Mode B privilege checks). Updated `_test_tools/stub_base.sql` (`owner_id`), `_test_tools/README.txt` (glob `0*.sql`), and `_test_tools/mockdb.mjs` (`get_corner_snapshot`, `mark_voice_note_played`, `push_subscriptions`).
+- **Release Hygiene & Version Sync (C3):** Untracked `changes.md` from `.gitignore`, synced `supabase/reset_before_launch.sql` through `0015`, documented all manual SQL/Edge Function/cron steps in `README.md`, and synced `0.5.10` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `README.md`, and `public/sw.js`.
+- **Promise Expiry Timezone Fix (C4):** `PromisesTab.tsx` now computes expiry using `endOfLocalDayToIso()` (`zonedWallClockToDate`) in the creator's local timezone instead of UTC.
+
+## 2. Architecture, Security & Efficiency (S1–S8 & Hardening)
+- **Due-Time Delivery & Notifier (S1):** Added one-shot client `setTimeout` on `upcomingLetters` / `upcomingCapsules`, `notified_at` + partial indexes on `letters` & `capsules` (`0015`), and new scheduled `notify-due` Edge Function + `supabase/cron.sql` job.
+- **Orphan Storage Sweep & Rollback (S2):** Refactored `cleanup-selfies` into a table-driven sweeper covering `selfies`, `memories/notes/`, `voice/`, and `memories/letters/`, and extracted shared `uploadWithRollback()` (`src/lib/storage.ts`).
+- **Owner-Only Push Subscriptions (S3):** Created private owner-only `public.push_subscriptions` table with RLS, host/shape CHECK constraints, max 10 devices/user, and zero-data-loss migration from `profiles.push_subscriptions`; added Web Push host allow-list in `supabase/functions/_shared/webpush.ts`.
+- **Bell Read State & Voice Played State (S4):** Added per-device `lastBellOpenedAt` (`localStorage`) in `NotificationBell` and `voice_notes.listened_at` + `play_count` via `mark_voice_note_played()` RPC.
+- **Realtime & DB Efficiency (S5–S7):** Tuned `REALTIME_DEBOUNCE_MS = 400`, `SAFETY_POLL_MS = 300_000`, `FALLBACK_POLL_MS = 25_000`; added targeted `useRealtimeTables()` hook replacing all `eslint-disable react-hooks/exhaustive-deps` on `realtimeTick`; added self-echo guard for `profiles` Realtime writes; server `now()` used inside `get_corner_snapshot()`.
+- **Pagination (S8):** Split inbox/sent queries in `MailboxTab` and added "Load more" pagination across `MailboxTab`, `VoiceDrawerTab`, and `SendFeelingTab`.
+- **Voice, SW, A11y & Timezone Polish:** Extracted `useVoiceRecorder` (clean unmount, single-stop guard, 3s metadata timeout + `Infinity` rejection, `<audio onError>` URL re-sign, `aria-live="off"` timer); SW `notificationclick` now uses `postMessage({ type: 'olc-navigate' })` with React Router; VAPID `applicationServerKey` mismatch check on `enablePush()`; shared `useFocusTrap()` for `Sheet` & `FeelingOverlay`; `FeelingOverlay` defers while a `Sheet` or recording is active; two-pass DST-safe `zonedWallClockToDate()`; quiet-hours snapping for "Later today" letters; 320px header & bottom nav polish; unified branding (`src/lib/brand.ts`); Edge Function TypeScript check (`tsconfig.functions.json` + CI) and SQL RLS CI workflow.
+
+## 3. Experience Upgrades (All 15)
+1. **Biscuit delivers the mail:** Biscuit carries a tiny heart-sealed SVG envelope when unread mail, feelings, or voice notes are waiting.
+2. **Wax-seal letters & postmarks:** Tactile wax-seal medallion on unopened delivered letters and round paw-print postmark on opened letters.
+3. **The warmth jar:** Total warmth jar counter in Reach Out header + Sunday recap heart count (fetched in the same 1-RPC snapshot).
+4. **Hold to hug:** Press-and-hold Hug button with ramping haptics sends a `"big hug"` burst.
+5. **"You're both here" glow:** Realtime Presence indicator and warm glow in Reach Out when both are online together.
+6. **Promise tickets:** Perforated ticket styling, fulfilled date stamp, and gentle "Promise of the week" expiry nudge.
+7. **Voice notes as cassette ribbons:** Seeded pseudo-waveform bars, `🎧 New` unplayed badge, and replay count (`↻ N plays`).
+8. **Biscuit-voiced empty states:** Rotating cozy Biscuit copy across Reach Out & Bell.
+9. **Name-aware greetings & quiet-hours gentleness:** Time-of-day emoji (`🌙`, `☀️`, `☁️`, `✨`) and soft sleepy-hours copy.
+10. **Day-count milestones:** One-time dismissible sparkle banner at days 50, 100, 200, and 365 of us.
+11. **Lock-screen-friendly push copy:** Spoiler-free titles with emoji by type (`formatPushTitle`).
+12. **Optional soft sounds:** Zero-file WebAudio chimes (`src/lib/sound.ts`) with Settings toggle (default off, respects reduced motion).
+13. **Seasonal garnish:** Subtle drifting petals/leaves/snowflakes in day mode and fireflies in night mode on Reach Out.
+14. **"Open together" letters:** Optional compose toggle (`letters.open_together`) that unlocks the seal when both are present online.
+15. **Biscuit artwork icons & splash:** Crisp Biscuit PNG icons including dedicated maskable safe-zone icons, split `manifest.webmanifest` purposes, and `apple-mobile-web-app-status-bar-style`.
+
+---
+
+# Changes — Versions 0.5.1 – 0.5.9 (Phase 5 Refinements & DB Optimization)
+- **0.5.1 – 0.5.7:** Full Realtime table coverage (`0010`), automatic `events_feed` delete sync (`0011`), `'mint'` and `'pet'` letter paper themes (`0012`), cozy calendar/time pickers, and per-submodule notification drawers.
+- **0.5.8 – 0.5.9:** Eliminated the `claim_first_login` / `profiles` Realtime loop (`0013` + `AuthProvider` dedupe) and consolidated 18–20 parallel `loadCornerData` queries into 1 single `SECURITY INVOKER` RPC (`0014_corner_snapshot_rpc.sql`).
+
+---
+
+# Changes — Version 0.5.0 (Phase 5: Reach Out, Notifications & Realtime)
+
+## 1. Database Migration & Privacy Hardening (`0009_reach_out_notifications_realtime.sql`)
+- Extended `feelings_type_valid` in lockstep with `src/lib/feed.ts` to add `'miss-you'`, `'kiss'`, and `'call-me'`.
+- Hardened `promises` (length checks, redemption finality & expiry guard, `promise_given`/`promise_redeemed` events, timezone-aware 3/day star cap).
+- Hardened `letters` (`stationery` theme column, body length, future delivery & open finality guard, own-folder `letters/<uid>/` photo enforcement, 2/day star cap, zero body/photo leakage into `events_feed`).
+- Hardened `voice_notes` (caption length, 1–60s & own-folder guard, `voice_note` event, 3/day star cap) and tightened `storage.objects` upload/remove policies for `letters/` and `voice`.
+- Added per-person `profiles.notification_prefs` JSONB column and safely registered live tables on `supabase_realtime`.
+- Updated `supabase/reset_before_launch.sql` and extended `supabase/tests/rls_test.sql` with Section 22.
+
+## 2. Reach Out Module (`src/modules/reach-out/`)
+- **Send a Feeling:** 7 tactile feeling buttons, seen/waiting history, and global `FeelingOverlay` floating celebration on arrival.
+- **Little Promises:** Starter preset chips, custom coupon cards with optional expiry, redeem flow with `.stamp` fulfilled badge, and inline-confirmed removal for unredeemed own cards.
+- **Mailbox:** Delayed letters with 5 stationery themes, Caveat handwriting preview, delivery presets & custom time, compressed WebP photo attachments, sealed `upcoming_letters()` countdowns, and envelope-open reveal.
+- **Voice Note Drawer:** 60-second in-browser `MediaRecorder` with Chrome (`audio/webm`) and Safari/iOS (`audio/mp4`) codec detection, graceful audio file picker fallback, on-demand signed playback, favourites filter, and own-note + storage deletion.
+
+## 3. Notifications & Supabase Realtime
+- **In-app `NotificationBell`** in header with unread badge count, unified notification sheet, and one-tap "Mark feelings seen".
+- **Settings → Notifications (`NotificationsTab.tsx`):** Per-type toggles, timezone-aware quiet hours (including overnight ranges), optional Web Push device subscribe/unsubscribe (`public/sw.js` + `supabase/functions/send-push/index.ts`), and collapsible iPhone/Android "Add to Home Screen" guide.
+- **Supabase Realtime (`CornerData.tsx`):** Single `corner-live` channel with 400ms debounced refresh across all live tables and automatic fallback to 30-second visibility-aware polling when disconnected.
+
+---
+
+# Changes — Version 0.4.1 (Phase 4 Audit Implementation & Polish)
+
+## 1. Critical Fixes
+- **Orphaned selfie cleanup on retake (`TodaysBoothTab.tsx` + `cleanup-selfies`):**
+  - Captures the previous `storage_path` before updating a pending/retry selfie row and deletes the replaced file from the `selfies` bucket once the update succeeds.
+  - Extended `supabase/functions/cleanup-selfies/index.ts` to recursively sweep any `selfies` bucket objects older than 24 hours that are not referenced by `public.selfies`.
+- **Server-side star total (`0008_phase4_audit_polish.sql` + `cornerData.ts` + `PetCornerTab.tsx`):**
+  - Added `public.star_total()` RPC returning `coalesce(sum(amount), 0)` from `star_ledger` so star totals never hit PostgREST's 1000-row API cap.
+  - Updated `CornerData` and `PetCornerTab` to use `star_total()` instead of downloading and summing every `star_ledger` row in the browser.
+- **Reset script & documentation (`reset_before_launch.sql` + `README.md`):**
+  - Updated `supabase/reset_before_launch.sql` to cover migrations `0001`–`0008` and drop all functions/triggers/policies/cron jobs introduced in `0005`–`0008`.
+  - Updated `README.md` to remove the outdated `"no migrations beyond 0004"` note and document the full `0001`–`0008` migration sequence (including `request_wish_resolve` / `respond_wish_resolve` from `0007`).
+- **"Catch the treats" countdown timer (`PetCornerTab.tsx`):**
+  - Replaced the `caughtCount`-dependent `setTimeout` chain with a plain `setInterval` driven solely by `gameOpen` + a `caughtCountRef`, so rapid tapping never stalls or resets the 1-second countdown and the game always ends cleanly at `0`.
+
+## 2. Data, UX, Mobile, Accessibility & Security Improvements
+- **History row limits & unified streak math (`0008`, `FacesOverTimeTab.tsx`, `StreaksGraceTab.tsx`, `cornerData.ts`):**
+  - `Faces Over Time` now runs a month-scoped query (`gte`/`lte` for the visible month + a targeted lookup for "this day last month") instead of a global 120-row cap.
+  - Added `public.show_up_streak_summary()` in `0008` and backed `public.show_up_streak_days()` by it, giving server unlocks and `StreaksGraceTab` a single source of truth with zero 365-row cap.
+- **Timezone-aware daily pet star reset (`0008`):**
+  - Updated `interact_pet()` so daily snack, cuddle, and play star limits key on the caller's `profiles.timezone` local date rather than UTC.
+- **Battery defaults (`moods.ts`, `moods.test.ts`):**
+  - Changed `BATTERY_DEFAULT` from `70` to `50` and `BATTERY_STEP` from `5` to `1`.
+- **Deleted note photo storage cleanup (`cleanup-selfies`):**
+  - `cleanup-selfies` now triggers `purge_deleted_notes()` (best-effort) and sweeps unreferenced `memories/notes/` objects older than 24 hours via the Storage API (no direct SQL deletes on `storage.objects`).
+- **Daily star caps for notes & gratitude (`0008`):**
+  - Updated `note_stars_trg()` and `gratitude_stars_trg()` to cap star awards at 5 per local calendar day per person (keyed on `profiles.timezone`).
+- **`pet_name` DB `CHECK` constraint (`0008`):**
+  - Added `app_settings_pet_name_len` and `pet_state_name_len` (`char_length(...) <= 24` and non-blank) matching the 24-character client limit.
+- **Season & Weather window scene + per-person live weather (`0008`, `SeasonWeatherTab.tsx`, `world.ts`):**
+  - Upgraded the window SVG to depict time of day, current season, AND the shared/live weather forecast (sun rays, clouds, rain streaks, storm lightning, rainbow arc, snow, seasonal petals/leaves/sparkles).
+  - Added per-person `profiles.weather_window` JSONB column so each person saves their own opt-in and location without overwriting the other; live Open-Meteo weather activates only once both people opt in.
+  - Tracked form `dirty` state so background profile/settings refreshes never overwrite in-progress typing.
+- **Selfie prefetch & 24h expiry tightening (`saveToPhone.ts`, `SignedImage.tsx`, `TodaysBoothTab.tsx`, `FacesOverTimeTab.tsx`):**
+  - Exported `isAppleMobile()` and gated `TodaysBoothTab` background selfie prefetch behind it (Android and desktop download on Save click).
+  - Added `expiresAt` support to `SignedImage` to block signing/rendering past 24h and cap signed URL TTLs to remaining lifetime.
+- **Mobile calendar & accessibility (`FacesOverTimeTab.tsx`, `Sheet.tsx`, `TheRoomTab.tsx`):**
+  - Adjusted `Faces Over Time` 7-column layout for 320px+ mobile touch ergonomics and replaced the single glyph with two color-coded dots per day (you + the other person).
+  - Added a keyboard focus trap (`Tab` / `Shift+Tab` cycling, `Escape` close, focus restoration) to `Sheet`.
+  - Handled `room_unlocks` fetch errors explicitly in `TheRoomTab` with `<LoadError>` + Retry instead of rendering an empty room.
+- **Security & Keepalive (`reset-other-password`, `feed.ts`, `README.md`):**
+  - Hardened `reset-other-password` to invalidate the other person's existing sessions globally via the Supabase Admin API and insert a `password_reset` event in `events_feed` (rendered in the "Right now" feed).
+  - Documented the GitHub Actions 60-day scheduled workflow pause risk and mitigations for `keepalive.yml` in `README.md`.
+
+## 3. Cleanup, Testing, CI & Phase 5 Prep
+- Removed unused `NOTE_PURGE_DELAY_MS` (`notes.ts`) and redundant `weekLabel` re-export (`review.ts`).
+- Cleaned up the stale `"Phase 4 prep"` dedupe comment in `feed.ts` and added synchronized Phase 5 lockstep comments in `feed.ts`, `0004_phase3_hardening.sql`, and `0008_phase4_audit_polish.sql`.
+- Renamed `phase2.test.ts` → `homeAndTown.test.ts` and `phase3Hardening.test.tsx` → `coreInfra.test.tsx`.
+- Added unit/component tests for `FacesOverTimeTab`, `StreaksGraceTab`, `TheRoomTab`, `SeasonWeatherTab`, `Sheet` focus trapping, `PetCornerTab` fast-tap countdown, and both Edge Functions.
+- Deleted the empty root `tests/` directory.
+- Added `npm run lint` to `.github/workflows/deploy.yml` and isolated `heic2any` in `vite.config.ts` to eliminate the chunk-size warning cleanly.
+- Consolidated duplicate Phase 4 tab polling into `CornerData`.
+- Extended `supabase/tests/rls_test.sql` with Section 21 covering all `0008` functions, constraints, caps, and policies.
+- Removed `README.md` and `changes.md` from `.gitignore` so both are tracked in Git.
+
+## 4. Cutesy / Lovey Upgrades
+- **Dark-mode stars pill contrast (`globals.css`, `PetCornerTab.tsx`):** Added `.pet-star-pill` keeping pastel butter yellow with crisp deep-plum text in night mode.
+- **Polaroid selfies (`TodaysBoothTab.tsx`, `globals.css`):** Slightly tilted Polaroid frames with `Caveat` captions for pose prompts/reactions and a gentle flip-reveal transition when both selfies are in.
+- **"Both showed up" & unlock reveals (`TodaysBoothTab.tsx`, `TheRoomTab.tsx`):** Happy Biscuit spin + floating heart burst when both confirm; sparkle reveal banner and highlight when a room decoration unlocks.
+- **Biscuit's mood bubble (`PetCornerTab.tsx`, `world.ts`):** Thought bubble above Biscuit reflecting today's loaded mood orbs.
+- **Streak milestone cards (`StreaksGraceTab.tsx`):** Celebratory milestone shelf at 3, 7, 14, and 30 days.
+- **Warmer microcopy:** `"Waiting for a little thumbs-up ☁️"`, `"Yes, that's you 💗"`, `"One more, please 🥺"`, `"Days we showed up"`, and `"Karachi sky 🌙"` (via `formatSkyTimezone`).
+- **Tiny Sunday recap (`SundayRecap.tsx`, `StreaksGraceTab.tsx`, `TodayPage.tsx`):** Summarizes the week's stars earned, days shown up, and favourite reaction on Sundays.
+- **Night-mode room glow (`TheRoomTab.tsx`, `globals.css`):** Soft radial moon-lamp glow and twinkling stars through the room window in night theme.
+- **Soft haptics (`TodaysBoothTab.tsx`, `PetCornerTab.tsx`, `world.ts`):** Feature-detected `navigator.vibrate?.(10)` on selfie confirm and petting Biscuit.
+
+## 5. Addendum Polish
+- **Consistent nicknames everywhere (`names.ts` + all modules):** Added `preferredName()` preferring trimmed `nickname` over `display_name` and applied it across greetings, `RightNow`, `OrbPair`, `TodayRibbon`, Daily Notes, Mood & Weather, Show Up, Our Little World, and Security help (keeping base `display_name` in Settings/NamePrompt editors). Also wired `last_pet_at`/`last_played_at` into `TownHero`'s `usePup()`.
+- **Sheet initial focus & Login ARIA (`Sheet.tsx`, `Login.tsx`):** `Sheet` now focuses the first form field (when present) instead of the Close `✕` button on open; removed conflicting `aria-live="polite"` from `Login`'s `role="alert"`.
+- **`reset-other-password` rate limiting:** Added a 3-per-15-minute rate limit backed by `events_feed` (HTTP `429`).
+- **Expanded tests:** Extended `copy.test.ts` to also scan `supabase/migrations/*.sql`, added `names.test.ts`, added form-focus stability tests to `Sheet.test.tsx`, added midnight/timezone review-window tests to `moods.test.ts`, and added rate-limit tests to `functions.test.ts`.
+- **Today's Booth retake UI (`TodaysBoothTab.tsx`):** Removed the extra `Camera 📸` button on retake so only a centered `Retake photo ↻` button is shown after upload.

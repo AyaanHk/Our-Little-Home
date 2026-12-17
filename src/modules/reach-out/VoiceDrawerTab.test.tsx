@@ -3,11 +3,11 @@ import { createRoot } from 'react-dom/client'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { updateMock, deleteMock, dismissPushMock, signedUrlMock, removeStorageMock, rowsState, refreshMock, showMock } = vi.hoisted(
+const { updateMock, deleteMock, rpcMock, signedUrlMock, removeStorageMock, rowsState, refreshMock, showMock } = vi.hoisted(
   () => ({
     updateMock: vi.fn(),
     deleteMock: vi.fn(),
-    dismissPushMock: vi.fn(async () => undefined),
+    rpcMock: vi.fn(async () => ({ data: { listened_at: '2026-12-16T10:00:00Z', play_count: 1 }, error: null })),
     signedUrlMock: vi.fn(async () => ({ data: { signedUrl: 'https://signed.example/clip.webm' }, error: null })),
     removeStorageMock: vi.fn(async () => ({ error: null })),
     rowsState: {
@@ -47,20 +47,25 @@ vi.mock('../../app/AuthProvider', () => ({
 }))
 
 vi.mock('../../app/CornerData', () => ({
-  useCornerData: () => ({ data: null, loading: false, failed: false, realtimeConnected: true, realtimeTick: 0, refresh: refreshMock }),
+  useRealtimeTables: () => undefined,
+  useCornerData: () => ({ data: null, loading: false, failed: false, realtimeConnected: true, realtimeTick: 0, otherOnline: false, refresh: refreshMock }),
 }))
 
 vi.mock('../../app/Toast', () => ({
   useToast: () => ({ show: showMock }),
 }))
 
-vi.mock('../../lib/notifications', () => ({
-  sendPushNotice: vi.fn(async () => undefined),
-  sendPushDismiss: dismissPushMock,
-}))
+vi.mock('../../lib/notifications', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/notifications')>()
+  return {
+    ...actual,
+    sendPushNotice: vi.fn(async () => undefined),
+  }
+})
 
 vi.mock('../../lib/supabase', () => ({
   supabase: {
+    rpc: rpcMock,
     from: () => ({
       select: () => ({
         order: () => ({
@@ -96,7 +101,7 @@ describe('VoiceDrawerTab', () => {
   beforeEach(() => {
     updateMock.mockReset()
     deleteMock.mockReset()
-    dismissPushMock.mockClear()
+    rpcMock.mockClear()
     signedUrlMock.mockClear()
     removeStorageMock.mockClear()
     container = document.createElement('div')
@@ -151,6 +156,36 @@ describe('VoiceDrawerTab', () => {
     })
     expect(deleteMock).toHaveBeenCalledWith('v2')
     expect(removeStorageMock).toHaveBeenCalledWith(['me/clip2.webm'])
-    expect(dismissPushMock).toHaveBeenCalledWith('voice-v2')
+  })
+
+  it('shows cassette waveform & New badge, marks played via RPC on audio play, and re-signs once on audio error', async () => {
+    await act(async () => {
+      root.render(<VoiceDrawerTab />)
+    })
+
+    // Unplayed badge for received clip v1 and deterministic waveform bars
+    expect(container.querySelector('[data-unplayed="true"]')).not.toBeNull()
+    expect(container.querySelectorAll('.waveform-bar').length).toBeGreaterThanOrEqual(24)
+
+    const listenBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Listen'),
+    ) as HTMLButtonElement
+    await act(async () => {
+      listenBtn.click()
+    })
+
+    const audio = container.querySelector('audio') as HTMLAudioElement
+    expect(audio).not.toBeNull()
+
+    await act(async () => {
+      audio.dispatchEvent(new Event('play'))
+    })
+    expect(rpcMock).toHaveBeenCalledWith('mark_voice_note_played', { p_note: 'v1' })
+
+    // Expired signed URL triggers one automatic re-sign on audio error
+    await act(async () => {
+      audio.dispatchEvent(new Event('error'))
+    })
+    expect(signedUrlMock).toHaveBeenCalledTimes(2)
   })
 })

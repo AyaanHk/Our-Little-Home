@@ -796,3 +796,111 @@ textarea {
 .notif-sub-row:first-child {
   border-top: 0;
 }
+
+/* Phase 5 Experience Upgrades (v0.5.10) */
+
+/* #2 Wax-seal medallion & round postmark */
+.wax-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--primary) 82%, #ffffff), var(--primary));
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.35),
+    0 4px 12px color-mix(in srgb, var(--primary) 35%, transparent);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.letter-postmark {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.35rem 0.65rem;
+  border-radius: 9999px;
+  border: 1.5px dashed color-mix(in srgb, var(--ink-soft) 55%, transparent);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink-soft);
+  transform: rotate(-3deg);
+  background: color-mix(in srgb, var(--bg) 50%, transparent);
+}
+
+/* #4 Hold-to-hug growing ring */
+@keyframes big-hug-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 55%, transparent); transform: scale(1); }
+  100% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--primary) 0%, transparent); transform: scale(1.04); }
+}
+.big-hug-ring {
+  border: 2px solid var(--primary);
+  animation: big-hug-pulse 0.65s ease-out infinite;
+}
+
+/* #5 Presence glow ("you're both here") */
+.presence-glow {
+  border: 1.5px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent), 0 8px 24px color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+/* #6 Promise ticket perforated edges */
+.promise-ticket {
+  position: relative;
+  border: 1.5px dashed color-mix(in srgb, var(--line) 75%, transparent);
+  background-image:
+    radial-gradient(circle at 0 50%, var(--card) 7px, transparent 7.5px),
+    radial-gradient(circle at 100% 50%, var(--card) 7px, transparent 7.5px);
+}
+
+/* #7 Cassette ribbon & pseudo-waveform bars */
+.cassette-ribbon {
+  border: 1.5px solid color-mix(in srgb, var(--line) 50%, transparent);
+}
+.waveform-bar {
+  background: color-mix(in srgb, var(--primary) 55%, var(--card2));
+  min-height: 5px;
+}
+
+/* #13 Seasonal garnish (day petals/leaves + night fireflies) */
+@keyframes garnish-drift {
+  0% { transform: translateY(-10px) translateX(0) rotate(0deg); opacity: 0; }
+  15% { opacity: 0.55; }
+  85% { opacity: 0.55; }
+  100% { transform: translateY(58px) translateX(14px) rotate(24deg); opacity: 0; }
+}
+@keyframes firefly-glow {
+  0%, 100% { opacity: 0.12; transform: translate(0, 0) scale(0.85); }
+  50% { opacity: 0.85; transform: translate(6px, -6px) scale(1.15); }
+}
+.garnish-item {
+  position: absolute;
+  top: -8px;
+  font-size: 0.9rem;
+  animation: garnish-drift 6.5s linear infinite;
+}
+.garnish-firefly {
+  display: none;
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #fff3b0;
+  box-shadow: 0 0 8px 2px rgba(255, 243, 176, 0.75);
+  animation: firefly-glow 3.8s ease-in-out infinite;
+}
+:root[data-theme='night'] .garnish-day {
+  display: none;
+}
+:root[data-theme='night'] .garnish-firefly {
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .big-hug-ring { animation: none; }
+  .seasonal-garnish { display: none; }
+  .letter-postmark { transform: none; }
+}

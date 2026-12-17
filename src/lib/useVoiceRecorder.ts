@@ -1,0 +1,268 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { MAX_VOICE_SECONDS, pickVoiceMimeType } from './reachOut'
+import { acquireUiBusy } from './uiBusy'
+
+const PROBE_TIMEOUT_MS = 3000
+
+/**
+ * Probes an audio Blob's duration with a 3-second timeout and rejects Infinity/NaN
+ * (common with Chrome WebM streams lacking duration headers).
+ */
+export function probeAudioDuration(blob: Blob, fallbackSeconds?: number): Promise<number> {
+  return new Promise((resolve) => {
+    if (typeof Audio === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      resolve(Math.max(1, Math.min(MAX_VOICE_SECONDS, Math.round(fallbackSeconds ?? 1))))
+      return
+    }
+    const url = URL.createObjectURL(blob)
+    const audio = new Audio()
+    let settled = false
+
+    const finish = (seconds: number) => {
+      if (settled) return
+      settled = true
+      window.clearTimeout(timeoutId)
+      audio.onloadedmetadata = null
+      audio.onerror = null
+      audio.src = ''
+      URL.revokeObjectURL(url)
+      resolve(Math.max(1, Math.min(MAX_VOICE_SECONDS, Math.round(seconds))))
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      finish(fallbackSeconds ?? 1)
+    }, PROBE_TIMEOUT_MS)
+
+    audio.preload = 'metadata'
+    audio.onloadedmetadata = () => {
+      const d = audio.duration
+      if (Number.isFinite(d) && d > 0) {
+        finish(d)
+      } else {
+        finish(fallbackSeconds ?? 1)
+      }
+    }
+    audio.onerror = () => {
+      finish(fallbackSeconds ?? 1)
+    }
+    audio.src = url
+  })
+}
+
+export interface RecordedClip {
+  blob: Blob
+  url: string
+  durationSec: number
+  mimeType: string
+}
+
+export interface UseVoiceRecorderResult {
+  recording: boolean
+  elapsedSec: number
+  clip: RecordedClip | null
+  error: string
+  announcement: string
+  supported: boolean
+  startRecording: () => Promise<void>
+  stopRecording: () => void
+  clearClip: () => void
+  setClipFromFile: (file: File) => Promise<void>
+}
+
+/**
+ * Reusable in-browser voice recorder with safe unmount cleanup, single-stop guard,
+ * 3-second metadata probe timeout, and UI busy tracking (defers FeelingOverlay while recording).
+ */
+export function useVoiceRecorder(): UseVoiceRecorderResult {
+  const [recording, setRecording] = useState(false)
+  const [elapsedSec, setElapsedSec] = useState(0)
+  const [clip, setClip] = useState<RecordedClip | null>(null)
+  const [error, setError] = useState('')
+  const [announcement, setAnnouncement] = useState('')
+
+  const recorderRef = useRef<MediaRecorder | null>(null)
+  const streamRef = useRef<MediaStream | null>(null)
+  const chunksRef = useRef<Blob[]>([])
+  const timerRef = useRef<number | null>(null)
+  const elapsedRef = useRef(0)
+  const clipUrlRef = useRef<string | null>(null)
+  const releaseBusyRef = useRef<(() => void) | null>(null)
+  const mountedRef = useRef(true)
+
+  const supported =
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.mediaDevices?.getUserMedia) &&
+    typeof MediaRecorder !== 'undefined'
+
+  const stopTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current)
+      timerRef.current = null
+    }
+  }, [])
+
+  const stopStreamTracks = useCallback(() => {
+    if (streamRef.current) {
+      for (const t of streamRef.current.getTracks()) {
+        try {
+          t.stop()
+        } catch {
+          // Ignore track stop errors.
+        }
+      }
+      streamRef.current = null
+    }
+  }, [])
+
+  const releaseBusy = useCallback(() => {
+    if (releaseBusyRef.current) {
+      releaseBusyRef.current()
+      releaseBusyRef.current = null
+    }
+  }, [])
+
+  const revokeClipUrl = useCallback(() => {
+    if (clipUrlRef.current) {
+      URL.revokeObjectURL(clipUrlRef.current)
+      clipUrlRef.current = null
+    }
+  }, [])
+
+  const clearClip = useCallback(() => {
+    revokeClipUrl()
+    setClip(null)
+    setError('')
+  }, [revokeClipUrl])
+
+  const stopRecording = useCallback(() => {
+    stopTimer()
+    const rec = recorderRef.current
+    if (rec && rec.state !== 'inactive') {
+      try {
+        rec.stop()
+      } catch {
+        // Ignore duplicate stop calls.
+      }
+    }
+    setRecording(false)
+    setAnnouncement('Recording stopped.')
+    releaseBusy()
+  }, [releaseBusy, stopTimer])
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      stopTimer()
+      const rec = recorderRef.current
+      if (rec) {
+        rec.onstop = null
+        rec.ondataavailable = null
+        if (rec.state !== 'inactive') {
+          try {
+            rec.stop()
+          } catch {
+            // Ignore errors on unmount stop.
+          }
+        }
+        recorderRef.current = null
+      }
+      stopStreamTracks()
+      revokeClipUrl()
+      releaseBusy()
+    }
+  }, [releaseBusy, revokeClipUrl, stopStreamTracks, stopTimer])
+
+  const startRecording = useCallback(async () => {
+    if (!supported || recording) return
+    setError('')
+    clearClip()
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop())
+        return
+      }
+      streamRef.current = stream
+      const picked = pickVoiceMimeType((m) => MediaRecorder.isTypeSupported(m))
+      const mimeType = picked.mimeType
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
+      recorderRef.current = recorder
+      chunksRef.current = []
+      elapsedRef.current = 0
+      setElapsedSec(0)
+
+      recorder.ondataavailable = (ev: BlobEvent) => {
+        if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data)
+      }
+
+      recorder.onstop = () => {
+        stopTimer()
+        stopStreamTracks()
+        releaseBusy()
+        if (!mountedRef.current) return
+        const finalType = recorder.mimeType || mimeType || 'audio/webm'
+        const blob = new Blob(chunksRef.current, { type: finalType })
+        chunksRef.current = []
+        const measuredFallback = Math.max(1, elapsedRef.current)
+        void probeAudioDuration(blob, measuredFallback).then((durationSec) => {
+          if (!mountedRef.current) return
+          revokeClipUrl()
+          const url = URL.createObjectURL(blob)
+          clipUrlRef.current = url
+          setClip({ blob, url, durationSec, mimeType: finalType })
+          setRecording(false)
+        })
+      }
+
+      releaseBusyRef.current = acquireUiBusy('recording')
+      recorder.start()
+      setRecording(true)
+      setAnnouncement('Recording started.')
+
+      timerRef.current = window.setInterval(() => {
+        elapsedRef.current += 1
+        if (mountedRef.current) setElapsedSec(elapsedRef.current)
+        if (elapsedRef.current >= MAX_VOICE_SECONDS) {
+          stopRecording()
+        }
+      }, 1000)
+    } catch {
+      stopStreamTracks()
+      releaseBusy()
+      setRecording(false)
+      setError('Could not access your microphone. You can still upload an audio file below.')
+    }
+  }, [clearClip, recording, releaseBusy, revokeClipUrl, stopRecording, stopStreamTracks, stopTimer, supported])
+
+  const setClipFromFile = useCallback(
+    async (file: File) => {
+      setError('')
+      const durationSec = await probeAudioDuration(file, 5)
+      if (!mountedRef.current) return
+      revokeClipUrl()
+      const url = URL.createObjectURL(file)
+      clipUrlRef.current = url
+      setClip({
+        blob: file,
+        url,
+        durationSec,
+        mimeType: file.type || 'audio/mp4',
+      })
+    },
+    [revokeClipUrl],
+  )
+
+  return {
+    recording,
+    elapsedSec,
+    clip,
+    error,
+    announcement,
+    supported,
+    startRecording,
+    stopRecording,
+    clearClip,
+    setClipFromFile,
+  }
+}

@@ -4,7 +4,7 @@ import { useToast } from '../../app/Toast'
 import { ImageError, compressImage } from '../../lib/image'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
-import { sendPushNotice } from '../../lib/notifications'
+import { formatPushTitle, sendPushNotice } from '../../lib/notifications'
 import { TAG_LABEL, type Note, type NoteKind, type WishTag } from '../../lib/notes'
 import { PATHS } from '../../lib/paths'
 import { supabase } from '../../lib/supabase'
@@ -102,20 +102,18 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
       }
     }
 
-    const insertQuery = supabase.from('notes').insert({
-      kind,
-      body: trimmed,
-      tag: isWish ? tag : null,
-      is_draft: isWish ? isDraft : false,
-      photo_path: uploadedPath,
-    })
-    const insertRes = (
-      typeof (insertQuery as { select?: unknown })?.select === 'function'
-        ? await insertQuery.select('id').single()
-        : await insertQuery
-    ) as { data?: { id?: string } | null; error: { message?: string } | null }
-    const { error } = insertRes
-    const createdId = insertRes.data?.id
+    const { data: createdRow, error } = await supabase
+      .from('notes')
+      .insert({
+        kind,
+        body: trimmed,
+        tag: isWish ? tag : null,
+        is_draft: isWish ? isDraft : false,
+        photo_path: uploadedPath,
+      })
+      .select('id')
+      .single()
+    const createdId = (createdRow as { id?: string } | null)?.id
 
     if (error) {
       if (uploadedPath) {
@@ -139,7 +137,7 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
       void sendPushNotice({
         type: 'notes',
         tag: noteTag,
-        title: `${preferredName(profile, 'Someone')} added a sweet note 💗`,
+        title: formatPushTitle('note', preferredName(profile, 'Someone')),
         body: 'Open Daily Notes to read it.',
         url: PATHS.addNote,
       })
@@ -150,7 +148,7 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
       void sendPushNotice({
         type: 'notes',
         tag: noteTag,
-        title: `${preferredName(profile, 'Someone')} shared a little wish 🌱`,
+        title: formatPushTitle('wish', preferredName(profile, 'Someone')),
         body: 'Open Daily Notes to read it together.',
         url: PATHS.addNote,
       })

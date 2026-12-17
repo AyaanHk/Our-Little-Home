@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
-import { useCornerData } from '../../app/CornerData'
+import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { LoadError } from '../../components/LoadError'
 import { WEATHER, buildHistory, forecastFor, weatherFor, type MoodRow } from '../../lib/moods'
@@ -28,7 +28,7 @@ function daysAgo(day: string, count: number): string {
 
 export function WeatherTab() {
   const { profile, other } = useAuth()
-  const { data, refresh, realtimeTick } = useCornerData()
+  const { data, refresh } = useCornerData()
   const { show } = useToast()
   const [busy, setBusy] = useState(false)
 
@@ -52,10 +52,9 @@ export function WeatherTab() {
     30_000,
   )
 
-  useEffect(() => {
-    if ((realtimeTick ?? 0) > 0) void history.reload()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [realtimeTick])
+  useRealtimeTables(['moods'], () => {
+    void history.reload()
+  })
 
   if (!profile) return null
 

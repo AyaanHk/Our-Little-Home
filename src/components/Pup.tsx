@@ -1,12 +1,13 @@
 interface PupProps {
   size?: number
   sleepy?: boolean
+  carrying?: boolean
   accessories?: string[]
   className?: string
 }
 
-/** Our little puppy mascot. The tail wags (unless motion is reduced). */
-export function Pup({ size = 120, sleepy = false, accessories = [], className = '' }: PupProps) {
+/** Our little puppy mascot. The tail wags (unless motion is reduced) and carries a tiny envelope when mail is waiting. */
+export function Pup({ size = 120, sleepy = false, carrying = false, accessories = [], className = '' }: PupProps) {
   const hasRibbon = accessories.includes('ribbon_collar')
   const hasCrown = accessories.includes('flower_crown')
   const hasScarf = accessories.includes('tiny_scarf')
@@ -40,6 +41,13 @@ export function Pup({ size = 120, sleepy = false, accessories = [], className = 
       <path d="M55 70q5 9 10 0z" fill="#F4A6BC" />
       <circle cx="37" cy="60" r="5" fill="#F4A6BC" opacity=".55" />
       <circle cx="83" cy="60" r="5" fill="#F4A6BC" opacity=".55" />
+      {carrying && !sleepy && (
+        <g data-carrying="mail" transform="translate(47 64) rotate(-8)">
+          <rect x="0" y="0" width="26" height="17" rx="3" fill="#FFFBF5" stroke="#D9A173" strokeWidth="1.6" />
+          <path d="M1.5 2l11.5 8L24.5 2" fill="none" stroke="#E8799A" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="13" cy="9.5" r="2.4" fill="#E8799A" />
+        </g>
+      )}
       {hasRibbon && (
         <g data-accessory="ribbon_collar">
           <path d="M40 77q20 9 40 0" stroke="#E8799A" strokeWidth="5.5" strokeLinecap="round" fill="none" />

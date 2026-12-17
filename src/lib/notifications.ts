@@ -450,9 +450,10 @@ export function buildNotifications(
     }
   }
 
-  // 5. Recent voice notes received in last 24h
+  // 5. Recent unlistened voice notes received in last 24h
   if (prefs.items.voiceNotes) {
     for (const v of corner.recentVoiceNotes ?? []) {
+      if (v.listened_at) continue
       const who = names[v.from_id] ?? 'Someone'
       items.push({
         key: `notif-voice-${v.id}`,
@@ -610,6 +611,52 @@ export function isDeletableNotificationKey(key: string): boolean {
   return key.startsWith('notif-promise-') || key.startsWith('notif-voice-') || key.startsWith('notif-notes-')
 }
 
+/** Per-device timestamp of when the user last opened the Notification Bell (for notes/promises read state). */
+export function getBellLastOpenedAt(userId: string): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(`olc-bell-seen-${userId}`) : null
+  } catch {
+    return null
+  }
+}
+
+export function setBellLastOpenedAt(userId: string, iso: string = new Date().toISOString()): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(`olc-bell-seen-${userId}`, iso)
+    }
+  } catch {
+    // Ignore storage errors in private mode.
+  }
+}
+
+/** Lock-screen-friendly, spoiler-free push notification titles with emoji by type (#11). */
+export function formatPushTitle(
+  kind: 'feeling' | 'big-hug' | 'promise' | 'promise-redeemed' | 'letter' | 'voice' | 'note' | 'wish',
+  senderName: string,
+): string {
+  const who = senderName.trim() || 'Someone'
+  switch (kind) {
+    case 'big-hug':
+      return `🤗 ${who} sent you a big warm hug`
+    case 'feeling':
+      return `💗 ${who} sent you a little warmth`
+    case 'promise':
+      return `🎟️ ${who} tucked in a little promise`
+    case 'promise-redeemed':
+      return `✨ ${who} redeemed a little promise`
+    case 'letter':
+      return `💌 ${who} has something for you`
+    case 'voice':
+      return `🎙️ ${who} left you a voice note`
+    case 'wish':
+      return `🌱 ${who} shared a little wish`
+    case 'note':
+    default:
+      return `🌸 ${who} left a sweet note`
+  }
+}
+
 /** Best-effort Web Push trigger via send-push Edge Function. Never throws if push is unconfigured. */
 export async function sendPushNotice(payload: {
   type: NotificationType
@@ -617,6 +664,8 @@ export async function sendPushNotice(payload: {
   body: string
   url?: string
   tag?: string
+  renotify?: boolean
+  keepDeletedSkip?: boolean
 }): Promise<void> {
   try {
     if (!supabase.functions || typeof supabase.functions.invoke !== 'function') return
@@ -635,14 +684,26 @@ export async function sendPushNotice(payload: {
   }
 }
 
-/** Best-effort Web Push dismiss for a deleted item (respects the other person's keepDeletedNotifications pref). */
-export async function sendPushDismiss(tag: string): Promise<void> {
-  try {
-    if (!tag || !supabase.functions || typeof supabase.functions.invoke !== 'function') return
-    await supabase.functions.invoke('send-push', { body: { action: 'dismiss', tag } })
-  } catch {
-    // Best-effort; ignore when offline or unconfigured.
-  }
+/**
+ * Sends a visible "taken back" push notification sharing the exact item tag (`note-<id>`,
+ * `promise-<id>`, `voice-<id>`) so only that specific notification is overridden on the device.
+ */
+export async function sendPushTakenBack(payload: {
+  type: 'notes' | 'promises' | 'voiceNotes'
+  tag: string
+  body: string
+  url: string
+}): Promise<void> {
+  if (!payload.tag) return
+  await sendPushNotice({
+    type: payload.type,
+    tag: payload.tag,
+    title: 'Our Little Home',
+    body: payload.body,
+    url: payload.url,
+    renotify: false,
+    keepDeletedSkip: true,
+  })
 }
 
 /** Closes any active local OS/browser notification matching `tag` directly via the active Service Worker registration. */

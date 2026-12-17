@@ -238,6 +238,6 @@ describe('NotificationBell', () => {
       bell.click()
     })
 
-    expect(document.body.textContent).toContain('All quiet in our corner')
+    expect(document.body.textContent).toMatch(/all quiet|All caught up|Nothing waiting/i)
   })
 })

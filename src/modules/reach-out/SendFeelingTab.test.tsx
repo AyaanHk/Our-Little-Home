@@ -24,16 +24,21 @@ vi.mock('../../app/AuthProvider', () => ({
 }))
 
 vi.mock('../../app/CornerData', () => ({
-  useCornerData: () => ({ data: null, loading: false, failed: false, realtimeConnected: true, realtimeTick: 0, refresh: refreshMock }),
+  useRealtimeTables: () => undefined,
+  useCornerData: () => ({ data: null, loading: false, failed: false, realtimeConnected: true, realtimeTick: 0, otherOnline: false, refresh: refreshMock }),
 }))
 
 vi.mock('../../app/Toast', () => ({
   useToast: () => ({ show: showMock }),
 }))
 
-vi.mock('../../lib/notifications', () => ({
-  sendPushNotice: vi.fn(async () => undefined),
-}))
+vi.mock('../../lib/notifications', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/notifications')>()
+  return {
+    ...actual,
+    sendPushNotice: vi.fn(async () => undefined),
+  }
+})
 
 vi.mock('../../lib/supabase', () => ({
   supabase: {

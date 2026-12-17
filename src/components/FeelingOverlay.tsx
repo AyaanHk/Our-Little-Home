@@ -3,10 +3,12 @@ import { useAuth } from '../app/AuthProvider'
 import { useCornerData } from '../app/CornerData'
 import { useToast } from '../app/Toast'
 import { SAVE_PROBLEM } from '../lib/errors'
+import { useFocusTrap } from '../lib/focusTrap'
 import { preferredName } from '../lib/names'
-import { feelingMetaFor } from '../lib/reachOut'
-import { lockBodyScroll } from '../lib/scrollLock'
+import { feelingMetaFor, isBigHug } from '../lib/reachOut'
+import { playSoftSound } from '../lib/sound'
 import { supabase } from '../lib/supabase'
+import { useIsUiBusy } from '../lib/uiBusy'
 import { softHaptic } from '../lib/world'
 import type { RecentFeeling } from '../lib/cornerData'
 
@@ -47,10 +49,11 @@ export function FeelingOverlay() {
   const { other } = useAuth()
   const { data, refresh } = useCornerData()
   const { show } = useToast()
+  const isUiBusy = useIsUiBusy()
   const [active, setActive] = useState<RecentFeeling | null>(null)
   const [busy, setBusy] = useState(false)
   const shownRef = useRef<Set<string>>(readShownIds())
-  const primaryBtnRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
 
   const latest = data?.latestUnseenFeeling ?? null
 
@@ -61,27 +64,26 @@ export function FeelingOverlay() {
     shownRef.current.add(latest.id)
     recordShownId(latest.id)
     setActive(latest)
+    playSoftSound('chime')
   }, [latest])
 
-  useEffect(() => {
-    if (!active) return
-    const unlock = lockBodyScroll()
-    primaryBtnRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setActive(null)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      unlock()
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [active])
+  const showFullModal = Boolean(active) && !isUiBusy
+
+  useFocusTrap(dialogRef, showFullModal, {
+    onEscape: () => setActive(null),
+    autoFocusField: true,
+    lockScroll: true,
+  })
 
   if (!active) return null
   const meta = feelingMetaFor(active.type)
   if (!meta) return null
 
   const senderName = preferredName(other, 'Someone')
+  const bigHug = isBigHug(active)
+  const headline = bigHug
+    ? `${senderName} wrapped you in a HUGE hug`
+    : `${senderName} ${meta.receivedPhrase}`
 
   async function markSeen() {
     if (!active || busy) return
@@ -100,12 +102,35 @@ export function FeelingOverlay() {
     await refresh()
   }
 
+  // Defer modal while a Sheet is open or a voice recording is in progress so we never interrupt.
+  if (isUiBusy) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        data-feeling-deferred="true"
+        className="fixed left-1/2 top-4 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-card px-4 py-2 text-sm font-semibold text-ink shadow-lift"
+      >
+        <span aria-hidden="true">{bigHug ? '🤗💗' : meta.emoji}</span>
+        <span>{headline}</span>
+        <button
+          type="button"
+          onClick={() => void markSeen()}
+          disabled={busy}
+          className="btn-soft !min-h-[36px] !px-3 text-xs"
+        >
+          Got it
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div
       className="feeling-overlay scrim fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={`${senderName} ${meta.receivedPhrase}`}
+      aria-label={headline}
     >
       <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
         {PARTICLE_SLOTS.map((slot, idx) => (
@@ -118,24 +143,31 @@ export function FeelingOverlay() {
               ['--drift' as string]: slot.drift,
             }}
           >
-            {meta.particles[idx % meta.particles.length]}
+            {bigHug ? (idx % 2 === 0 ? '🤗' : '💗') : meta.particles[idx % meta.particles.length]}
           </span>
         ))}
       </div>
 
-      <div className="feeling-card card relative z-10 flex w-full max-w-sm flex-col items-center gap-4 text-center shadow-lift">
-        <span aria-hidden="true" className="text-6xl leading-none">
-          {meta.emoji}
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className={`feeling-card card relative z-10 flex w-full max-w-sm flex-col items-center gap-4 text-center shadow-lift ${
+          bigHug ? 'presence-glow' : ''
+        }`}
+      >
+        <span aria-hidden="true" className={bigHug ? 'text-7xl leading-none' : 'text-6xl leading-none'}>
+          {bigHug ? '🤗' : meta.emoji}
         </span>
         <div className="flex flex-col gap-1">
-          <p className="font-heading text-2xl font-semibold">
-            {senderName} {meta.receivedPhrase}
+          <p className="font-heading text-2xl font-semibold">{headline}</p>
+          <p className="text-sm text-ink-soft">
+            {bigHug
+              ? 'An extra-long squeeze held just for you 💗'
+              : 'A little warmth sent straight to your corner.'}
           </p>
-          <p className="text-sm text-ink-soft">A little warmth sent straight to your corner.</p>
         </div>
         <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
           <button
-            ref={primaryBtnRef}
             type="button"
             disabled={busy}
             onClick={() => void markSeen()}

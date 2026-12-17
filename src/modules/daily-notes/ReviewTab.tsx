@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
-import { useCornerData } from '../../app/CornerData'
+import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
@@ -50,7 +50,7 @@ function ReviewCard({ title, review, className = '' }: { title: string; review: 
 
 export function ReviewTab() {
   const { profile, other } = useAuth()
-  const { data: corner, realtimeTick } = useCornerData()
+  const { data: corner } = useCornerData()
   const { show } = useToast()
 
   const [high, setHigh] = useState('')
@@ -73,10 +73,9 @@ export function ReviewTab() {
     20_000,
   )
 
-  useEffect(() => {
-    if ((realtimeTick ?? 0) > 0) void loaded.reload()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [realtimeTick])
+  useRealtimeTables(['weekly_reviews'], () => {
+    void loaded.reload()
+  })
 
   if (!profile) return null
   if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />

@@ -31,8 +31,9 @@ declare a uuid; b uuid; c uuid; q uuid; n bigint; tbl text; sid uuid; exp timest
   -- Phase 4 (section 18) & 0008 audit (section 21)
   sa uuid; sb uuid; goal_id uuid; dd date; brk date; expected int; ps public.pet_state; mood_id uuid;
   streak_json jsonb; star_sum bigint; grat_before int;
-  -- Phase 5 (section 22): Reach Out, notifications & realtime (0009)
+  -- Phase 5 (section 22-27): Reach Out, notifications, realtime & audit polish (0009-0015)
   p_id uuid; p_exp uuid; p_del uuid; l_id uuid; v_id uuid; stars_before int;
+  snap_json jsonb; play_json jsonb; first_login_before timestamptz;
   d0 date := (now() at time zone 'utc')::date;
   mon date := date_trunc('week', (now() at time zone 'utc')::date)::date;
 begin
@@ -205,6 +206,7 @@ begin
   perform t.login('A'); select x.question_id into q1 from public.todays_question(d0) x; perform t.logout();
   perform t.login('B'); select x.question_id into q2 from public.todays_question(d0) x; perform t.logout();
   assert q1 is not null and q1 = q2, 'both people must get the same question today';
+  assert q1 <> q, 'todays_question must skip already-answered questions';
   perform t.login('A');
   select x.question_id into q3 from public.todays_question(d0 + 1) x;
   assert q3 is not null and q3 <> q1, 'tomorrow must get a different question';
@@ -844,7 +846,8 @@ begin
   perform t.logout();
   assert (select opened_at is null from public.letters where id = l_id), 'new letter must start unopened';
   assert (select count(*) from public.events_feed where payload::text like '%Sealed letter secret text%') = 0, 'sealed letter body leaked to events_feed';
-  assert (select count(*) from public.star_ledger where user_id = a and reason = 'letter_sent') - stars_before = 2, 'letter_sent stars must cap at 2 per local day';
+  assert (select count(*) from public.star_ledger where user_id = a and reason = 'letter_sent') = 2,
+    'letter_sent stars must cap at 2 per local day (including earlier letter in section 5)';
 
   perform t.login('B');
   assert t.n(format('select count(*) from public.letters where id = %L', l_id)) = 0, 'B read sealed letter early';
@@ -944,6 +947,90 @@ begin
   delete from public.room_unlocks where item_key = 'cozy_rug';
   assert (select count(*) from public.events_feed where type = 'room_unlock' and payload->>'item_key' = 'cozy_rug') = 0,
     'deleting a room_unlock must remove its events_feed row';
+
+  -- 24. Migration 0010 & 0012: realtime replica identity + mint/pet letter stationery
+  assert (select relreplident from pg_class where oid = 'public.notes'::regclass) = 'f',
+    'notes must have REPLICA IDENTITY FULL for delete realtime events';
+  perform t.login('A');
+  insert into public.letters(to_id, body, stationery, deliver_at) values (b, 'Mint note', 'mint', now() + interval '1 hour');
+  insert into public.letters(to_id, body, stationery, deliver_at, open_together) values (b, 'Pet note', 'pet', now() + interval '1 hour', true) returning id into l_id;
+  perform t.logout();
+  assert (select open_together from public.letters where id = l_id) = true, 'open_together flag not saved';
+
+  -- 25. Migration 0013: claim_first_login is a no-op once claimed
+  select first_login_at into first_login_before from public.profiles where id = a;
+  perform t.login('A');
+  perform public.claim_first_login('Asia/Karachi');
+  perform t.logout();
+  assert (select first_login_at from public.profiles where id = a) = first_login_before,
+    'claim_first_login must preserve first_login_at on repeat calls';
+
+  -- 26. Migration 0014 & 0015: get_corner_snapshot RLS, push_subscriptions owner-only, voice_notes played RPC
+  perform t.login('C');
+  assert t.fails(format('select public.get_corner_snapshot(%L::date)', d0)), 'stranger called get_corner_snapshot';
+  perform t.logout();
+
+  perform t.login('B');
+  snap_json := public.get_corner_snapshot(d0);
+  assert (snap_json ? 'moods') and (snap_json ? 'totalFeelingsCount'), 'snapshot missing expected keys';
+  assert (select count(*) from jsonb_array_elements(snap_json->'letters') e where e->>'id' = l_id::text) = 0,
+    'get_corner_snapshot leaked sealed letter';
+  perform t.logout();
+
+  -- Letters open_together and notified_at are immutable to authenticated users
+  update public.letters set deliver_at = now() - interval '1 minute' where id = l_id;
+  perform t.login('B');
+  update public.letters set opened_at = now(), open_together = false, notified_at = now() where id = l_id;
+  perform t.logout();
+  assert (select open_together = true and notified_at is null from public.letters where id = l_id),
+    'authenticated modified open_together or notified_at';
+
+  -- Owner-only push_subscriptions: B cannot see or delete A subscriptions, invalid hosts rejected
+  perform t.login('A');
+  assert t.fails('insert into public.push_subscriptions(endpoint, p256dh, auth_key) values (''https://evil.example/sub'', ''k1'', ''k2'')'),
+    'disallowed push endpoint host accepted';
+  insert into public.push_subscriptions(endpoint, p256dh, auth_key)
+    values ('https://fcm.googleapis.com/fcm/send/test-device-a', 'p256dh_val', 'auth_val');
+  assert t.n('select count(*) from public.push_subscriptions') = 1, 'A could not read own push subscription';
+  assert t.fails(format('update public.profiles set push_subscriptions = ''[]''::jsonb where id = %L', a)),
+    'legacy profiles.push_subscriptions must not be writable by authenticated';
+  perform t.logout();
+
+  perform t.login('B');
+  assert t.n('select count(*) from public.push_subscriptions') = 0, 'B saw A push subscription';
+  delete from public.push_subscriptions;
+  perform t.logout();
+  assert (select count(*) from public.push_subscriptions where user_id = a) = 1, 'B deleted A push subscription';
+
+  -- Voice notes: listened_at & play_count protected, incremented via mark_voice_note_played() for receiver only
+  perform t.login('A');
+  insert into public.voice_notes(to_id, storage_path, duration_s)
+    values (b, a || '/playcheck.webm', 12) returning id into v_id;
+  assert t.fails(format('select public.mark_voice_note_played(%L)', v_id)), 'sender marked own voice note played';
+  perform t.logout();
+
+  perform t.login('B');
+  update public.voice_notes set play_count = 999, listened_at = now() where id = v_id;
+  perform t.logout();
+  assert (select play_count = 0 and listened_at is null from public.voice_notes where id = v_id),
+    'direct update tampered with play_count or listened_at';
+
+  perform t.login('B');
+  play_json := public.mark_voice_note_played(v_id);
+  assert (play_json->>'play_count')::int = 1 and (play_json->>'listened_at') is not null,
+    'mark_voice_note_played failed to record play';
+  assert coalesce(current_setting('olc.voice_play', true), '0') = '0', 'olc.voice_play flag leaked';
+  perform t.logout();
+
+  -- 27. Mode B privilege hygiene for 0015 functions
+  perform t.login('A');
+  assert t.fails('select public.push_subscriptions_guard()'), 'authenticated called push_subscriptions_guard';
+  perform t.logout();
+  perform set_config('role', 'anon', true);
+  assert t.fails('select public.push_subscriptions_guard()'), 'anon called push_subscriptions_guard';
+  assert t.fails(format('select public.mark_voice_note_played(%L)', v_id)), 'anon called mark_voice_note_played';
+  assert t.fails(format('select public.get_corner_snapshot(%L::date)', d0)), 'anon called get_corner_snapshot';
+  perform t.logout();
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

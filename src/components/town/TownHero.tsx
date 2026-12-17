@@ -31,8 +31,13 @@ export function usePup() {
         last_played_at: data.pet.last_played_at ?? null,
       }).mood === 'sleepy'
     : false
+  const hasUnlistenedVoice = Boolean(data?.recentVoiceNotes?.some((v) => !v.listened_at))
+  const carrying = Boolean(
+    (data?.lettersWaiting ?? 0) > 0 || (data?.feelingsUnseen ?? 0) > 0 || hasUnlistenedVoice,
+  )
   return {
     state: pupStateFor(tz, done, new Date(), petSleepy),
+    carrying,
     name: data?.pet?.name ?? 'Biscuit',
     season: seasonFor(new Date(), tz),
     accessories: data?.pet?.accessories ?? [],
@@ -74,7 +79,7 @@ export function TownHero() {
       <div className="layer" style={layerStyle(1.2)}><BuildingsArt /></div>
       <Particles season={pup.season} />
       <div className="layer layer-fit" style={layerStyle(1.2)}>
-        <Wanderer state={pup.state} name={pup.name} accessories={pup.accessories} />
+        <Wanderer state={pup.state} name={pup.name} carrying={pup.carrying} accessories={pup.accessories} />
         {TOWN_BUILDINGS.map(({ id, box }) => {
           const m = findModule(id)
           if (!m) return null

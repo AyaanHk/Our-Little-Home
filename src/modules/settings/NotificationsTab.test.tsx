@@ -21,6 +21,7 @@ const { updateMock, refreshMock, mockProfile } = vi.hoisted(() => ({
 }))
 
 vi.mock('../../app/AuthProvider', () => ({
+  markLocalProfileWrite: () => undefined,
   useAuth: () => ({
     profile: mockProfile,
     refresh: refreshMock,

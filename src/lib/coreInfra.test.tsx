@@ -287,6 +287,7 @@ describe('loadCornerData single-RPC snapshot fast path', () => {
 
     const res = await loadCornerData('me', 'UTC', new Date('2026-12-10T10:00:00Z'))
     expect(res.totalStars).toBe(50)
+    expect(res.usedLegacyFallback).toBe(true)
     expect(fromMock).toHaveBeenCalled()
   })
 
@@ -423,9 +424,20 @@ describe('ToastProvider actionable toast protection', () => {
 })
 
 describe('version sync, pagination merge, and feed deduplication', () => {
-  it('keeps APP_VERSION and package.json version in sync', () => {
+  it('keeps APP_VERSION synced across version.ts, package.json, package-lock.json, README.md, and public/sw.js', () => {
     const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
+    const lock = JSON.parse(readFileSync('package-lock.json', 'utf8')) as {
+      version: string
+      packages?: { ''?: { version?: string } }
+    }
+    const readme = readFileSync('README.md', 'utf8')
+    const sw = readFileSync('public/sw.js', 'utf8')
+
     expect(APP_VERSION).toBe(pkg.version)
+    expect(lock.version).toBe(APP_VERSION)
+    expect(lock.packages?.['']?.version).toBe(APP_VERSION)
+    expect(readme).toContain(`version ${APP_VERSION}`)
+    expect(sw).toContain(`sw-version: ${APP_VERSION}`)
   })
 
   it('merges latest and older pages without duplicates (latest wins, newest first)', () => {

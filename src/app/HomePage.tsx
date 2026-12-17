@@ -3,6 +3,7 @@ import { useAuth } from './AuthProvider'
 import { useCornerData } from './CornerData'
 import { MODULES } from './modules'
 import { buildBadges } from '../lib/badges'
+import { DayMilestoneBanner } from '../components/DayMilestoneBanner'
 import { RightNow } from '../components/RightNow'
 import { TodayRibbon } from '../components/TodayRibbon'
 import { SkyHeader } from '../components/town/SkyHeader'
@@ -20,6 +21,7 @@ export function HomePage() {
       <h1 className="sr-only">Home</h1>
       <SkyHeader />
       <TownHero />
+      <DayMilestoneBanner />
       <TodayRibbon />
 
       {/* Phones: bubble cards. Bigger screens open places by tapping the buildings above. */}

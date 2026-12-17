@@ -1,23 +1,33 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
-import { useCornerData } from '../../app/CornerData'
+import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { CozyDatePicker } from '../../components/CozyDateTimePicker'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
-import { sendPushDismiss, sendPushNotice } from '../../lib/notifications'
+import { formatPushTitle, sendPushNotice, sendPushTakenBack } from '../../lib/notifications'
 import { PATHS } from '../../lib/paths'
-import { PROMISE_PRESETS, isPromiseExpired, type PromiseRow } from '../../lib/reachOut'
+import {
+  PROMISE_PRESETS,
+  biscuitEmptyCopy,
+  endOfLocalDayToIso,
+  isPromiseExpired,
+  type PromiseRow,
+} from '../../lib/reachOut'
+import { playSoftSound } from '../../lib/sound'
 import { supabase } from '../../lib/supabase'
-import { formatShortDate, todayIn, whenLabel } from '../../lib/time'
+import { daysUntil, formatShortDate, todayIn, whenLabel } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
 import { softHaptic } from '../../lib/world'
+import { ReachOutHeader } from './ReachOutHeader'
+
+const PAGE_SIZE = 30
 
 export function PromisesTab() {
   const { profile, other } = useAuth()
-  const { refresh, realtimeTick } = useCornerData()
+  const { data: corner, refresh } = useCornerData()
   const { show } = useToast()
 
   const [title, setTitle] = useState('')
@@ -26,40 +36,59 @@ export function PromisesTab() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [olderRows, setOlderRows] = useState<PromiseRow[]>([])
+  const [hasMoreOlder, setHasMoreOlder] = useState<boolean | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
 
   const meId = profile?.id ?? ''
-  const loaded = useLoad<PromiseRow[]>(
+  const loaded = useLoad<{ rows: PromiseRow[]; hasMore: boolean }>(
     async () => {
-      if (!meId) return []
+      if (!meId) return { rows: [], hasMore: false }
       const { data, error } = await supabase
         .from('promises')
         .select('id, created_at, from_id, to_id, title, description, expires_at, redeemed_at')
         .order('created_at', { ascending: false })
-        .limit(50)
+        .limit(PAGE_SIZE + 1)
       if (error) throw error
-      return (data ?? []) as PromiseRow[]
+      const list = (data ?? []) as PromiseRow[]
+      return {
+        rows: list.slice(0, PAGE_SIZE),
+        hasMore: list.length > PAGE_SIZE,
+      }
     },
     `promises|${meId}`,
   )
 
-  useEffect(() => {
-    if (realtimeTick > 0) void loaded.reload()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [realtimeTick])
+  useRealtimeTables(['promises'], () => {
+    void loaded.reload()
+  })
 
   if (!profile) return null
   if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />
 
   const otherName = preferredName(other, 'the other person')
   const myName = preferredName(profile, 'You')
-  const all = loaded.data ?? []
+  const latestRows = loaded.data?.rows ?? []
+  const seenIds = new Set(latestRows.map((r) => r.id))
+  const all = [...latestRows, ...olderRows.filter((r) => !seenIds.has(r.id))]
+  const hasMore = hasMoreOlder ?? Boolean(loaded.data?.hasMore)
+
   const forMe = all.filter((p) => p.to_id === profile.id)
   const fromMe = all.filter((p) => p.from_id === profile.id)
   const minDate = todayIn(profile.timezone)
 
+  // #6 Gentle "promise of the week" nudge for an active coupon expiring within 7 days.
+  const expiringSoon = forMe
+    .filter((p) => {
+      if (p.redeemed_at || !p.expires_at || isPromiseExpired(p)) return false
+      const d = daysUntil(p.expires_at, profile.timezone)
+      return d >= 0 && d <= 7
+    })
+    .sort((a, b) => Date.parse(a.expires_at!) - Date.parse(b.expires_at!))[0] ?? null
+
   async function createPromise(e: FormEvent) {
     e.preventDefault()
-    if (!other || busy) return
+    if (!other || busy || !profile) return
     const cleanedTitle = title.trim()
     if (!cleanedTitle) {
       setFormError('Give your promise a short title first.')
@@ -67,35 +96,36 @@ export function PromisesTab() {
     }
     let expiresAt: string | null = null
     if (expiryDate) {
-      const endOfDay = new Date(`${expiryDate}T23:59:59Z`)
-      if (!Number.isFinite(endOfDay.getTime()) || endOfDay.getTime() <= Date.now()) {
+      // C4: interpret the chosen calendar date as 23:59:59 in the creator's local timezone.
+      const localEndIso = endOfLocalDayToIso(expiryDate, profile.timezone)
+      const localEndMs = Date.parse(localEndIso)
+      if (!Number.isFinite(localEndMs) || localEndMs <= Date.now()) {
         setFormError('Pick an expiry date in the future, or leave it blank.')
         return
       }
-      expiresAt = endOfDay.toISOString()
+      expiresAt = localEndIso
     }
 
     setFormError('')
     setBusy(true)
-    const insertQuery = supabase.from('promises').insert({
-      to_id: other.id,
-      title: cleanedTitle,
-      description: description.trim() || null,
-      expires_at: expiresAt,
-    })
-    const insertRes = (
-      typeof (insertQuery as { select?: unknown })?.select === 'function'
-        ? await insertQuery.select('id').single()
-        : await insertQuery
-    ) as { data?: { id?: string } | null; error: { message?: string } | null }
-    const { error } = insertRes
-    const createdId = insertRes.data?.id
+    const { data: createdRow, error } = await supabase
+      .from('promises')
+      .insert({
+        to_id: other.id,
+        title: cleanedTitle,
+        description: description.trim() || null,
+        expires_at: expiresAt,
+      })
+      .select('id')
+      .single()
+    const createdId = (createdRow as { id?: string } | null)?.id
     setBusy(false)
     if (error) {
       show({ message: SAVE_PROBLEM })
       return
     }
     softHaptic()
+    playSoftSound('send')
     setTitle('')
     setDescription('')
     setExpiryDate('')
@@ -103,8 +133,8 @@ export function PromisesTab() {
     void sendPushNotice({
       type: 'promises',
       tag: createdId ? `promise-${createdId}` : undefined,
-      title: `${myName} gave you a little promise 🎟️`,
-      body: cleanedTitle,
+      title: formatPushTitle('promise', myName),
+      body: 'Open Little Promises to see your new ticket.',
       url: PATHS.promises,
     })
     await Promise.all([loaded.reload(), refresh()])
@@ -123,10 +153,11 @@ export function PromisesTab() {
       return
     }
     softHaptic()
+    playSoftSound('pop')
     show({ message: `Redeemed "${p.title}" ✨` })
     void sendPushNotice({
       type: 'promises',
-      title: `${myName} redeemed a promise ✨`,
+      title: formatPushTitle('promise-redeemed', myName),
       body: p.title,
       url: PATHS.promises,
     })
@@ -144,12 +175,63 @@ export function PromisesTab() {
       return
     }
     show({ message: 'Promise removed ☁️' })
-    void sendPushDismiss(`promise-${id}`)
+    void sendPushTakenBack({
+      type: 'promises',
+      tag: `promise-${id}`,
+      body: 'A little promise was taken back.',
+      url: PATHS.promises,
+    })
     await Promise.all([loaded.reload(), refresh()])
+  }
+
+  async function loadMore() {
+    if (loadingMore || !hasMore) return
+    setLoadingMore(true)
+    const offset = all.length
+    const { data, error } = await supabase
+      .from('promises')
+      .select('id, created_at, from_id, to_id, title, description, expires_at, redeemed_at')
+      .order('created_at', { ascending: false })
+      .range(offset, offset + PAGE_SIZE)
+    setLoadingMore(false)
+    if (error) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+    const batch = (data ?? []) as PromiseRow[]
+    setOlderRows((prev) => [...prev, ...batch.slice(0, PAGE_SIZE)])
+    setHasMoreOlder(batch.length > PAGE_SIZE)
   }
 
   return (
     <div className="flex flex-col gap-5">
+      <ReachOutHeader />
+
+      {expiringSoon && (
+        <section
+          aria-label="Promise of the week"
+          className="card pop-in flex flex-wrap items-center justify-between gap-3 bg-card2"
+        >
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
+              ✨ Promise of the week
+            </p>
+            <p className="font-heading text-lg font-semibold text-ink">{expiringSoon.title}</p>
+            <p className="text-xs text-ink-soft">
+              Expires {formatShortDate(expiringSoon.expires_at!, profile.timezone)} — don&apos;t let this ticket slip away!
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void redeemPromise(expiringSoon)}
+            className="btn-primary shrink-0 text-sm"
+          >
+            Redeem 🎟️
+          </button>
+        </section>
+      )}
+
       <form onSubmit={createPromise} className="card flex flex-col gap-4">
         <div>
           <h2 className="text-xl font-semibold">Give a little promise</h2>
@@ -233,20 +315,23 @@ export function PromisesTab() {
           <div className="h-24 animate-pulse rounded-2xl bg-card2" aria-hidden="true" />
         ) : forMe.length === 0 ? (
           <EmptyState title="No coupons waiting yet">
-            Promises {otherName} gives you will appear here.
+            {biscuitEmptyCopy('promises', Number((corner?.day ?? '0').slice(-2)) || 0)}
           </EmptyState>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
             {forMe.map((p) => {
               const expired = isPromiseExpired(p)
               return (
-                <li key={p.id} className="promise-coupon flex flex-col justify-between gap-3 rounded-2xl bg-bg p-4">
+                <li
+                  key={p.id}
+                  className="promise-coupon promise-ticket flex flex-col justify-between gap-3 rounded-2xl bg-bg p-4"
+                >
                   <div className="flex flex-col gap-1">
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="font-heading text-lg font-semibold text-ink">{p.title}</h3>
                       {p.redeemed_at ? (
                         <span className="stamp shrink-0 rounded-full bg-done px-3 py-1 text-xs font-semibold text-ink">
-                          Fulfilled ✨
+                          Fulfilled · {formatShortDate(p.redeemed_at, profile.timezone)} ✨
                         </span>
                       ) : expired ? (
                         <span className="shrink-0 rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink-soft">
@@ -288,13 +373,16 @@ export function PromisesTab() {
             {fromMe.map((p) => {
               const expired = isPromiseExpired(p)
               return (
-                <li key={p.id} className="promise-coupon flex flex-col justify-between gap-3 rounded-2xl bg-bg p-4">
+                <li
+                  key={p.id}
+                  className="promise-coupon promise-ticket flex flex-col justify-between gap-3 rounded-2xl bg-bg p-4"
+                >
                   <div className="flex flex-col gap-1">
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="font-heading text-lg font-semibold text-ink">{p.title}</h3>
                       {p.redeemed_at ? (
                         <span className="stamp shrink-0 rounded-full bg-done px-3 py-1 text-xs font-semibold text-ink">
-                          Fulfilled ✨
+                          Fulfilled · {formatShortDate(p.redeemed_at, profile.timezone)} ✨
                         </span>
                       ) : expired ? (
                         <span className="shrink-0 rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink-soft">
@@ -351,6 +439,17 @@ export function PromisesTab() {
               )
             })}
           </ul>
+        )}
+
+        {hasMore && (
+          <button
+            type="button"
+            disabled={loadingMore}
+            onClick={() => void loadMore()}
+            className="btn-soft self-center text-sm"
+          >
+            {loadingMore ? 'Loading…' : 'Load more'}
+          </button>
         )}
       </section>
     </div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
-import { useCornerData } from '../../app/CornerData'
+import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
@@ -44,7 +44,7 @@ interface FacesPayload {
 
 export function FacesOverTimeTab() {
   const { profile, other } = useAuth()
-  const { data: corner, realtimeTick } = useCornerData()
+  const { data: corner } = useCornerData()
 
   const today = corner?.day ?? (profile ? todayIn(profile.timezone) : todayIn('UTC'))
   const [todayYear, todayMonth] = today.split('-').map(Number)
@@ -87,10 +87,9 @@ export function FacesOverTimeTab() {
     `faces:${viewYear}-${viewMonth0}:${profile?.id ?? ''}`,
   )
 
-  useEffect(() => {
-    if ((realtimeTick ?? 0) > 0) void reload()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [realtimeTick])
+  useRealtimeTables(['selfies'], () => {
+    void reload()
+  })
 
   // Refresh the current month view when CornerData receives updated today selfies.
   const todaySig = useMemo(

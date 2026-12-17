@@ -1,5 +1,5 @@
 /* global self, URL */
-// sw-version: 0.5.6-r2
+// sw-version: 0.5.10
 // Our Little Home — minimal Web Push service worker (Phase 5)
 // Intentionally does NOT cache app assets yet (deferred to Phase 8 PWA polish)
 // so GitHub Pages updates never get stuck behind stale caches.
@@ -38,6 +38,7 @@ function notifyOpenClients(message) {
     .catch(() => undefined)
 }
 
+// Local in-app dismissal (triggered by Realtime DELETE while the app is open).
 self.addEventListener('message', (event) => {
   const msg = event.data
   if (msg && msg.action === 'dismiss' && typeof msg.tag === 'string' && msg.tag.trim()) {
@@ -45,6 +46,7 @@ self.addEventListener('message', (event) => {
   }
 })
 
+// Every push event MUST show a visible notification (required by Safari iOS & Chrome).
 self.addEventListener('push', (event) => {
   let data = {
     title: 'Our Little Home',
@@ -52,27 +54,19 @@ self.addEventListener('push', (event) => {
     url: '/',
     type: 'olc-note',
     tag: '',
+    renotify: true,
   }
 
   if (event.data) {
     try {
       const parsed = event.data.json()
-      if (parsed && parsed.action === 'dismiss' && typeof parsed.tag === 'string' && parsed.tag.trim()) {
-        const dismissTag = parsed.tag.trim()
-        event.waitUntil(
-          Promise.all([
-            closeNotificationsByTag(dismissTag),
-            notifyOpenClients({ type: 'olc-push-received', action: 'dismiss', tag: dismissTag }),
-          ]),
-        )
-        return
-      }
       data = {
         title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title : data.title,
         body: typeof parsed.body === 'string' && parsed.body.trim() ? parsed.body : data.body,
         url: typeof parsed.url === 'string' && parsed.url.startsWith('/') ? parsed.url : '/',
         type: typeof parsed.type === 'string' && parsed.type.trim() ? parsed.type : 'olc-note',
         tag: typeof parsed.tag === 'string' && parsed.tag.trim() ? parsed.tag.trim() : '',
+        renotify: parsed.renotify !== false,
       }
     } catch {
       const text = event.data.text()
@@ -90,7 +84,7 @@ self.addEventListener('push', (event) => {
         icon: iconUrl,
         badge: badgeUrl,
         tag: notifTag,
-        renotify: true,
+        renotify: data.renotify,
         data: { url: data.url, tag: notifTag, type: data.type },
       }),
       notifyOpenClients({ type: 'olc-push-received', action: 'notify', notifType: data.type, tag: notifTag }),
@@ -100,18 +94,22 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const rawUrl = event.notification.data && typeof event.notification.data.url === 'string'
-    ? event.notification.data.url
-    : '/'
-  const rel = rawUrl.replace(/^\/+/, '')
+  const rawUrl =
+    event.notification.data && typeof event.notification.data.url === 'string'
+      ? event.notification.data.url
+      : '/'
+  const safePath = rawUrl.startsWith('/') && !rawUrl.startsWith('//') ? rawUrl : '/'
+  const rel = safePath.replace(/^\/+/, '')
   const targetUrl = new URL(rel, self.registration.scope).href
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if (client.url.startsWith(self.registration.scope) && 'focus' in client) {
-          if ('navigate' in client) {
-            return client.navigate(targetUrl).then(() => client.focus())
+          try {
+            client.postMessage({ type: 'olc-navigate', url: safePath })
+          } catch {
+            // Fall through to focus.
           }
           return client.focus()
         }

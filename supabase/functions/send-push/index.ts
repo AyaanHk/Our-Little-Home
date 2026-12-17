@@ -1,8 +1,9 @@
-// Optional Web Push sender for Our Little Home (Phase 5).
-// JWT-verified: only one of the two members can call it, and it ONLY ever notifies the OTHER member.
+// Optional Web Push sender for Our Little Home (Phase 5, v0.5.10).
+// Self-contained single file for Supabase Dashboard ("Via Editor") or CLI deploy.
+// JWT-verified: only one of the two members can call it, and it ONLY ever notifies the OTHER member
+// (except selfTest: true which tests the caller's own subscribed devices).
 // Respects the receiver's notification_prefs (per-type toggles + quiet hours in their timezone).
-// Works with zero external dependencies beyond @supabase/supabase-js (pure Web Crypto VAPID + RFC 8291).
-// If VAPID keys are not configured yet, returns { ok: true, skipped: 'unconfigured' } gracefully.
+// Reads & prunes owner-only rows from public.push_subscriptions and allow-lists Web Push hosts.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
 const DEFAULT_ITEM_BY_TYPE: Record<string, boolean> = {
@@ -20,7 +21,6 @@ const DEFAULT_ITEM_BY_TYPE: Record<string, boolean> = {
   weather: true,
   battery: true,
   carePackages: true,
-  mood: true,
   pet: true,
   room: true,
   capsules: false,
@@ -39,6 +39,7 @@ const DEFAULT_ITEM_BY_TYPE: Record<string, boolean> = {
   surpriseBox: false,
   badges: false,
 }
+
 const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {
   feelings: true,
   promises: true,
@@ -54,7 +55,6 @@ const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {
   weather: true,
   battery: true,
   carePackages: true,
-  mood: true,
   pet: false,
   room: false,
   capsules: false,
@@ -73,9 +73,23 @@ const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {
   surpriseBox: false,
   badges: false,
 }
+
+const LEGACY_GROUP_FALLBACK: Record<string, string> = {
+  moodOrb: 'mood',
+  weather: 'mood',
+  battery: 'mood',
+  carePackages: 'feelings',
+  gratitude: 'notes',
+  reviews: 'notes',
+  streaks: 'selfies',
+  room: 'pet',
+}
+
 const ALLOWED_TYPES = new Set(Object.keys(DEFAULT_ITEM_BY_TYPE))
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/
-const TAG_RE = /^(note|promise|voice)-[a-zA-Z0-9-]{1,64}$/
+const TAG_RE = /^(note|promise|voice|letter|capsule|feeling)-[a-zA-Z0-9-]{1,64}$/
+const ALLOWED_PUSH_HOST_RE =
+  /^(fcm\.googleapis\.com|[a-z0-9-]+\.push\.services\.mozilla\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/i
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -86,6 +100,76 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 
 const te = new TextEncoder()
+
+interface StoredPushSubscription {
+  id: string
+  endpoint: string
+  p256dh: string
+  auth_key: string
+}
+
+function isAllowedPushEndpoint(raw: string): boolean {
+  try {
+    const u = new URL(raw)
+    if (u.protocol !== 'https:') return false
+    if (u.port && u.port !== '443') return false
+    return ALLOWED_PUSH_HOST_RE.test(u.hostname)
+  } catch {
+    return false
+  }
+}
+
+function isPushAllowedForType(prefs: Record<string, unknown>, type: string): boolean {
+  if (prefs.enabled === false || prefs.pushEnabled === false) return false
+  const itemsMap =
+    prefs.items && typeof prefs.items === 'object' && !Array.isArray(prefs.items)
+      ? (prefs.items as Record<string, unknown>)
+      : {}
+  const pushMap =
+    prefs.push && typeof prefs.push === 'object' && !Array.isArray(prefs.push)
+      ? (prefs.push as Record<string, unknown>)
+      : {}
+  const legacyKey = LEGACY_GROUP_FALLBACK[type]
+  const itemAllowed =
+    typeof itemsMap[type] === 'boolean'
+      ? itemsMap[type]
+      : typeof prefs[type] === 'boolean'
+        ? prefs[type]
+        : legacyKey && typeof prefs[legacyKey] === 'boolean'
+          ? prefs[legacyKey]
+          : (DEFAULT_ITEM_BY_TYPE[type] ?? false)
+  const pushAllowedForType =
+    typeof pushMap[type] === 'boolean' ? pushMap[type] : (DEFAULT_PUSH_BY_TYPE[type] ?? false)
+  return Boolean(itemAllowed && pushAllowedForType)
+}
+
+function clockMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number)
+  return h * 60 + m
+}
+
+function isQuietNow(prefs: Record<string, unknown>, timeZone: string, now = new Date()): boolean {
+  const qh = prefs.quietHours
+  if (!qh || typeof qh !== 'object' || Array.isArray(qh)) return false
+  const qhObj = qh as Record<string, unknown>
+  if (qhObj.enabled !== true) return false
+  const startStr = typeof qhObj.start === 'string' && HHMM.test(qhObj.start) ? qhObj.start : '22:30'
+  const endStr = typeof qhObj.end === 'string' && HHMM.test(qhObj.end) ? qhObj.end : '07:30'
+  const start = clockMinutes(startStr)
+  const end = clockMinutes(endStr)
+  if (start === end) return false
+
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: timeZone || 'UTC',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now)
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? 0) % 24
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? 0)
+  const current = hour * 60 + minute
+  return start < end ? current >= start && current < end : current >= start || current < end
+}
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const buf = new ArrayBuffer(bytes.byteLength)
@@ -208,37 +292,53 @@ async function encryptWebPushPayload(
   return concatBytes(header, ciphertext)
 }
 
-function clockMinutes(hhmm: string): number {
-  const [h, m] = hhmm.split(':').map(Number)
-  return h * 60 + m
-}
+async function deliverWebPush(
+  subs: StoredPushSubscription[],
+  payloadObj: Record<string, unknown>,
+  vapid: { publicKey: string; privateKey: string; subject: string },
+): Promise<{ sent: number; expiredIds: string[]; failedStatus?: number; failedReason?: string }> {
+  const payloadBytes = te.encode(JSON.stringify(payloadObj))
+  const expiredIds: string[] = []
+  let sent = 0
+  let failedStatus: number | undefined
+  let failedReason: string | undefined
 
-function isQuietNow(prefs: Record<string, unknown>, timeZone: string, now = new Date()): boolean {
-  const qh = prefs.quietHours
-  if (!qh || typeof qh !== 'object' || Array.isArray(qh)) return false
-  const qhObj = qh as Record<string, unknown>
-  if (qhObj.enabled !== true) return false
-  const startStr = typeof qhObj.start === 'string' && HHMM.test(qhObj.start) ? qhObj.start : '22:30'
-  const endStr = typeof qhObj.end === 'string' && HHMM.test(qhObj.end) ? qhObj.end : '07:30'
-  const start = clockMinutes(startStr)
-  const end = clockMinutes(endStr)
-  if (start === end) return false
+  for (const sub of subs) {
+    if (!isAllowedPushEndpoint(sub.endpoint)) {
+      expiredIds.push(sub.id)
+      continue
+    }
+    try {
+      const jwt = await signVapidJwt(sub.endpoint, vapid.publicKey, vapid.privateKey, vapid.subject)
+      const headers: Record<string, string> = {
+        TTL: '86400',
+        Urgency: 'high',
+        Authorization: `vapid t=${jwt}, k=${vapid.publicKey}`,
+      }
+      let reqBody: ArrayBuffer | undefined
+      if (sub.p256dh && sub.auth_key) {
+        const encrypted = await encryptWebPushPayload(payloadBytes, sub.p256dh, sub.auth_key)
+        headers['Content-Encoding'] = 'aes128gcm'
+        headers['Content-Type'] = 'application/octet-stream'
+        reqBody = toArrayBuffer(encrypted)
+      }
+      const res = await fetch(sub.endpoint, { method: 'POST', headers, body: reqBody })
+      if (res.status === 404 || res.status === 410) {
+        expiredIds.push(sub.id)
+      } else if (res.ok) {
+        sent += 1
+      } else {
+        failedStatus = res.status
+        const errText = (await res.text().catch(() => '')).trim().slice(0, 120)
+        failedReason = errText || undefined
+      }
+    } catch (err) {
+      failedStatus = 0
+      failedReason = err instanceof Error ? err.message.slice(0, 120) : 'request failed'
+    }
+  }
 
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: timeZone || 'UTC',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(now)
-  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? 0) % 24
-  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? 0)
-  const current = hour * 60 + minute
-  return start < end ? current >= start && current < end : current >= start || current < end
-}
-
-interface PushSubRecord {
-  endpoint: string
-  keys?: { p256dh?: string; auth?: string }
+  return { sent, expiredIds, failedStatus, failedReason }
 }
 
 Deno.serve(async (req) => {
@@ -254,8 +354,9 @@ Deno.serve(async (req) => {
   if (userError || !userData?.user) return json({ error: 'Please sign in again.' }, 401)
 
   const body = await req.json().catch(() => null)
-  const isDismiss = body?.action === 'dismiss'
-  const selfTest = !isDismiss && body?.selfTest === true
+  const selfTest = body?.selfTest === true
+  const keepDeletedSkip = body?.keepDeletedSkip === true
+  const renotify = body?.renotify !== false
   const rawTag = typeof body?.tag === 'string' ? body.tag.trim() : ''
   const tag = TAG_RE.test(rawTag) ? rawTag : ''
   const type = typeof body?.type === 'string' ? body.type : ''
@@ -267,11 +368,14 @@ Deno.serve(async (req) => {
       : ''
   const rawUrl = selfTest ? '/settings/notifications' : typeof body?.url === 'string' ? body.url.trim() : '/'
 
-  if (isDismiss) {
-    if (!tag) return json({ error: 'Invalid dismiss tag.' }, 400)
-  } else if (
+  if (
     !selfTest &&
-    (!ALLOWED_TYPES.has(type) || title.length < 1 || title.length > 100 || text.length < 1 || text.length > 200)
+    (!ALLOWED_TYPES.has(type) ||
+      title.length < 1 ||
+      title.length > 100 ||
+      text.length < 1 ||
+      text.length > 200 ||
+      (keepDeletedSkip && !tag))
   ) {
     return json({ error: 'Invalid notification payload.' }, 400)
   }
@@ -279,14 +383,13 @@ Deno.serve(async (req) => {
 
   const { data: profiles, error: profilesError } = await admin
     .from('profiles')
-    .select('id, timezone, notification_prefs, push_subscriptions')
+    .select('id, timezone, notification_prefs')
   if (profilesError) return json({ error: 'Something went wrong. Please try again.' }, 500)
 
   const list = (profiles ?? []) as Array<{
     id: string
     timezone?: string | null
     notification_prefs?: Record<string, unknown> | null
-    push_subscriptions?: PushSubRecord[] | null
   }>
   const callerId = userData.user.id
   const caller = list.find((p) => p.id === callerId)
@@ -301,30 +404,12 @@ Deno.serve(async (req) => {
       ? target.notification_prefs
       : {}
 
-  if (isDismiss) {
-    if (prefs.keepDeletedNotifications === true) {
+  if (!selfTest) {
+    if (keepDeletedSkip && prefs.keepDeletedNotifications === true) {
       console.log(`[send-push] skipped=keep_deleted tag=${tag}`)
       return json({ ok: true, skipped: 'keep_deleted' })
     }
-  } else if (!selfTest) {
-    const itemsMap =
-      prefs.items && typeof prefs.items === 'object' && !Array.isArray(prefs.items)
-        ? (prefs.items as Record<string, unknown>)
-        : {}
-    const pushMap =
-      prefs.push && typeof prefs.push === 'object' && !Array.isArray(prefs.push)
-        ? (prefs.push as Record<string, unknown>)
-        : {}
-    const itemAllowed =
-      typeof itemsMap[type] === 'boolean'
-        ? itemsMap[type]
-        : typeof prefs[type] === 'boolean'
-          ? prefs[type]
-          : (DEFAULT_ITEM_BY_TYPE[type] ?? false)
-    const pushAllowedForType =
-      typeof pushMap[type] === 'boolean' ? pushMap[type] : (DEFAULT_PUSH_BY_TYPE[type] ?? false)
-
-    if (prefs.enabled === false || prefs.pushEnabled === false || !itemAllowed || !pushAllowedForType) {
+    if (!isPushAllowedForType(prefs, type)) {
       console.log(`[send-push] skipped=disabled type=${type}`)
       return json({ ok: true, skipped: 'disabled' })
     }
@@ -342,69 +427,46 @@ Deno.serve(async (req) => {
     return json({ ok: true, skipped: 'unconfigured' })
   }
 
-  const subs = Array.isArray(target.push_subscriptions)
-    ? target.push_subscriptions.filter((s) => s && typeof s.endpoint === 'string' && s.endpoint.startsWith('https://'))
-    : []
+  const { data: rawSubs, error: subErr } = await admin
+    .from('push_subscriptions')
+    .select('id, endpoint, p256dh, auth_key')
+    .eq('user_id', target.id)
+  if (subErr) return json({ error: 'Something went wrong. Please try again.' }, 500)
+
+  const subs = ((rawSubs ?? []) as StoredPushSubscription[]).filter(
+    (s) => s && typeof s.endpoint === 'string' && isAllowedPushEndpoint(s.endpoint),
+  )
   if (subs.length === 0) {
-    console.log(`[send-push] no_subscriptions selfTest=${selfTest} dismiss=${isDismiss} type=${type}`)
+    console.log(`[send-push] no_subscriptions selfTest=${selfTest} type=${type}`)
     return json({ ok: true, sent: 0, pruned: 0 })
   }
 
-  const payloadObj = isDismiss
-    ? { action: 'dismiss', tag }
-    : { title, body: text, url, type: selfTest ? 'test' : type, ...(tag ? { tag } : {}) }
-  const payloadBytes = te.encode(JSON.stringify(payloadObj))
-  const expiredEndpoints = new Set<string>()
-  let sent = 0
-  let failedStatus: number | undefined
-  let failedReason: string | undefined
-
-  for (const sub of subs) {
-    try {
-      const jwt = await signVapidJwt(sub.endpoint, vapidPublic, vapidPrivate, vapidSubject)
-      const headers: Record<string, string> = {
-        TTL: isDismiss ? '3600' : '86400',
-        Urgency: 'high',
-        Authorization: `vapid t=${jwt}, k=${vapidPublic}`,
-      }
-      let reqBody: ArrayBuffer | undefined
-      if (sub.keys?.p256dh && sub.keys?.auth) {
-        const encrypted = await encryptWebPushPayload(payloadBytes, sub.keys.p256dh, sub.keys.auth)
-        headers['Content-Encoding'] = 'aes128gcm'
-        headers['Content-Type'] = 'application/octet-stream'
-        reqBody = toArrayBuffer(encrypted)
-      }
-      const res = await fetch(sub.endpoint, { method: 'POST', headers, body: reqBody })
-      if (res.status === 404 || res.status === 410) {
-        expiredEndpoints.add(sub.endpoint)
-      } else if (res.ok) {
-        sent += 1
-      } else {
-        failedStatus = res.status
-        const errText = (await res.text().catch(() => '')).trim().slice(0, 120)
-        failedReason = errText || undefined
-        console.error(`[send-push] endpoint status=${res.status} reason=${failedReason ?? 'unknown'}`)
-      }
-    } catch (err) {
-      failedStatus = 0
-      failedReason = err instanceof Error ? err.message.slice(0, 120) : 'request failed'
-      console.error(`[send-push] endpoint error=${failedReason}`)
-    }
+  const payloadObj = {
+    title,
+    body: text,
+    url,
+    type: selfTest ? 'test' : type,
+    renotify,
+    ...(tag ? { tag } : {}),
   }
+  const result = await deliverWebPush(subs, payloadObj, {
+    publicKey: vapidPublic,
+    privateKey: vapidPrivate,
+    subject: vapidSubject,
+  })
 
-  if (expiredEndpoints.size > 0) {
-    const remaining = subs.filter((s) => !expiredEndpoints.has(s.endpoint))
-    await admin.from('profiles').update({ push_subscriptions: remaining }).eq('id', target.id)
+  if (result.expiredIds.length > 0) {
+    await admin.from('push_subscriptions').delete().in('id', result.expiredIds)
   }
 
   console.log(
-    `[send-push] done selfTest=${selfTest} dismiss=${isDismiss} tag=${tag} type=${type} subs=${subs.length} sent=${sent} pruned=${expiredEndpoints.size}`,
+    `[send-push] done selfTest=${selfTest} tag=${tag} type=${type} subs=${subs.length} sent=${result.sent} pruned=${result.expiredIds.length}`,
   )
   return json({
     ok: true,
-    sent,
-    pruned: expiredEndpoints.size,
-    ...(failedStatus !== undefined ? { failedStatus } : {}),
-    ...(failedReason ? { failedReason } : {}),
+    sent: result.sent,
+    pruned: result.expiredIds.length,
+    ...(result.failedStatus !== undefined ? { failedStatus: result.failedStatus } : {}),
+    ...(result.failedReason ? { failedReason: result.failedReason } : {}),
   })
 })

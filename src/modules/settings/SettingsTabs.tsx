@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useAuth } from '../../app/AuthProvider'
+import { markLocalProfileWrite, useAuth } from '../../app/AuthProvider'
+import { useCornerData } from '../../app/CornerData'
 import { useTheme, type ThemeMode } from '../../app/ThemeProvider'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { supabase } from '../../lib/supabase'
@@ -26,6 +27,7 @@ export function ProfileTab() {
     if (!profile) return
     setBusy(true)
     setNameMessage('')
+    markLocalProfileWrite()
     const { error } = await supabase
       .from('profiles')
       .update({ display_name: name.trim() || profile.display_name })
@@ -57,6 +59,7 @@ export function ProfileTab() {
     setSkipPose(next)
     setBusy(true)
     setPoseMessage('')
+    markLocalProfileWrite()
     const { error } = await supabase
       .from('profiles')
       .update({ skip_pose_prompt: next })
@@ -142,10 +145,16 @@ export function ThemeTab() {
 }
 
 export function AboutTab() {
+  const { data } = useCornerData()
   return (
-    <div className="card">
+    <div className="card flex flex-col gap-2">
       <p className="font-heading text-lg font-semibold">About this corner</p>
       <p className="text-ink-soft">Version {APP_VERSION}</p>
+      {data?.usedLegacyFallback && (
+        <p role="status" className="rounded-2xl bg-card2 px-3 py-2 text-xs text-ink-soft">
+          A database update is waiting to be applied in Supabase — see README.md when you&apos;re ready.
+        </p>
+      )}
     </div>
   )
 }

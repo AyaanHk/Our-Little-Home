@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useAuth } from './AuthProvider'
+import { useAuth, wasRecentLocalProfileWrite } from './AuthProvider'
 import { loadCornerData, type CachedQuestion, type CornerData } from '../lib/cornerData'
 import { dismissLocalNotification, parseNotificationPrefs } from '../lib/notifications'
 import { supabase } from '../lib/supabase'
@@ -10,6 +10,8 @@ interface Value {
   failed: boolean
   realtimeConnected: boolean
   realtimeTick: number
+  tableTicks: Record<string, number>
+  otherOnline: boolean
   refresh: () => Promise<void>
 }
 
@@ -19,12 +21,15 @@ const Ctx = createContext<Value>({
   failed: false,
   realtimeConnected: false,
   realtimeTick: 0,
+  tableTicks: {},
+  otherOnline: false,
   refresh: async () => undefined,
 })
 
-const FALLBACK_POLL_MS = 10_000
-const SAFETY_POLL_MS = 60_000
-const REALTIME_DEBOUNCE_MS = 250
+export const FALLBACK_POLL_MS = 25_000
+export const SAFETY_POLL_MS = 300_000
+export const REALTIME_DEBOUNCE_MS = 400
+const MAX_ARRIVAL_TIMER_MS = 24 * 60 * 60 * 1000
 
 const REALTIME_TABLES = [
   'feelings',
@@ -70,7 +75,7 @@ function dismissTagForChange(table: string, payload?: RealtimeChangePayload): st
   return null
 }
 
-/** Loads shared app state once, subscribes to Supabase Realtime with debounced refresh, and falls back to short polling. */
+/** Loads shared app state in 1 RPC, subscribes to targeted Supabase Realtime + Presence, and falls back to gentle polling. */
 export function CornerDataProvider({ children }: { children: ReactNode }) {
   const auth = useAuth()
   const profile = auth.profile
@@ -84,6 +89,8 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState(false)
   const [realtimeConnected, setRealtimeConnected] = useState(false)
   const [realtimeTick, setRealtimeTick] = useState(0)
+  const [tableTicks, setTableTicks] = useState<Record<string, number>>({})
+  const [otherOnline, setOtherOnline] = useState(false)
   const meId = profile?.id
   const timeZone = profile?.timezone ?? 'UTC'
 
@@ -91,11 +98,26 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
   const aliveRef = useRef(true)
   const questionCacheRef = useRef<CachedQuestion | null>(null)
   const connectedRef = useRef(false)
+  const dirtyTablesRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
     questionCacheRef.current = null
     reqIdRef.current += 1
   }, [meId])
+
+  const bumpTables = useCallback((tables?: Iterable<string>) => {
+    setRealtimeTick((n) => n + 1)
+    if (!tables) return
+    const list = Array.from(tables)
+    if (list.length === 0) return
+    setTableTicks((prev) => {
+      const next = { ...prev }
+      for (const t of list) {
+        next[t] = (next[t] ?? 0) + 1
+      }
+      return next
+    })
+  }, [])
 
   const refresh = useCallback(async () => {
     if (!meId) return
@@ -117,10 +139,46 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
     }
   }, [meId, timeZone])
 
+  // S1: Schedule one exact timer for the earliest sealed letter or capsule due within 24h.
+  useEffect(() => {
+    if (!meId || !data) return
+    const nowMs = Date.now()
+    let earliestMs = Number.POSITIVE_INFINITY
+    let dueTable: 'letters' | 'capsules' | null = null
+
+    for (const l of data.upcomingLetters) {
+      const ms = Date.parse(l.deliver_at)
+      if (Number.isFinite(ms) && ms > nowMs && ms < earliestMs) {
+        earliestMs = ms
+        dueTable = 'letters'
+      }
+    }
+    for (const c of data.upcomingCapsules) {
+      const ms = Date.parse(c.unlock_at)
+      if (Number.isFinite(ms) && ms > nowMs && ms < earliestMs) {
+        earliestMs = ms
+        dueTable = 'capsules'
+      }
+    }
+
+    if (!dueTable || !Number.isFinite(earliestMs)) return
+    const delayMs = earliestMs - nowMs + 1000
+    if (delayMs > MAX_ARRIVAL_TIMER_MS) return
+
+    const id = window.setTimeout(() => {
+      if (!aliveRef.current) return
+      bumpTables([dueTable])
+      void refresh()
+    }, Math.max(500, delayMs))
+
+    return () => window.clearTimeout(id)
+  }, [meId, data, bumpTables, refresh])
+
   useEffect(() => {
     aliveRef.current = true
     if (!meId) {
       setRealtimeConnected(false)
+      setOtherOnline(false)
       connectedRef.current = false
       setLoading(false)
       return () => {
@@ -144,23 +202,31 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
         const ms = connectedRef.current ? SAFETY_POLL_MS : FALLBACK_POLL_MS
         timer = window.setInterval(() => {
           if (!aliveRef.current) return
-          setRealtimeTick((n) => n + 1)
+          bumpTables(REALTIME_TABLES)
           void refresh()
         }, ms)
       }
     }
 
-    const scheduleRealtimeRefresh = () => {
+    const scheduleRealtimeRefresh = (changedTable?: string) => {
+      if (changedTable) {
+        dirtyTablesRef.current.add(changedTable)
+      } else {
+        for (const t of REALTIME_TABLES) dirtyTablesRef.current.add(t)
+      }
       if (debounceTimer !== null) window.clearTimeout(debounceTimer)
       debounceTimer = window.setTimeout(() => {
         debounceTimer = null
         if (!aliveRef.current) return
-        setRealtimeTick((n) => n + 1)
+        const touched = Array.from(dirtyTablesRef.current)
+        dirtyTablesRef.current.clear()
+        bumpTables(touched)
         void refresh()
       }, REALTIME_DEBOUNCE_MS)
     }
 
     const scheduleAuthRefresh = () => {
+      if (wasRecentLocalProfileWrite()) return
       if (typeof refreshAuthRef.current !== 'function') return
       if (authDebounceTimer !== null) window.clearTimeout(authDebounceTimer)
       authDebounceTimer = window.setTimeout(() => {
@@ -177,35 +243,51 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
     startTimer()
 
     let channel: ReturnType<typeof supabase.channel> | null = null
-    if (typeof supabase.channel === 'function') {
-      try {
-        let ch = supabase.channel('corner-live')
-        for (const table of REALTIME_TABLES) {
-          ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, (payload?: RealtimeChangePayload) => {
-            if (table === 'profiles') {
-              scheduleAuthRefresh()
-              return
-            }
-            const tag = dismissTagForChange(table, payload)
-            if (tag && !parseNotificationPrefs(prefsRef.current).keepDeletedNotifications) {
-              void dismissLocalNotification(tag)
-            }
-            scheduleRealtimeRefresh()
-          })
-        }
-        channel = ch.subscribe((status) => {
-          if (!aliveRef.current) return
-          const isUp = status === 'SUBSCRIBED'
-          if (connectedRef.current !== isUp) {
-            connectedRef.current = isUp
-            setRealtimeConnected(isUp)
-            startTimer()
+    try {
+      let ch = supabase.channel('corner-live', {
+        config: { presence: { key: meId } },
+      })
+      for (const table of REALTIME_TABLES) {
+        ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, (payload?: RealtimeChangePayload) => {
+          if (table === 'profiles') {
+            scheduleAuthRefresh()
+            return
           }
+          const tag = dismissTagForChange(table, payload)
+          if (tag && !parseNotificationPrefs(prefsRef.current).keepDeletedNotifications) {
+            void dismissLocalNotification(tag)
+          }
+          scheduleRealtimeRefresh(table)
         })
-      } catch {
-        connectedRef.current = false
-        setRealtimeConnected(false)
       }
+      const syncPresence = () => {
+        if (!aliveRef.current || typeof ch.presenceState !== 'function') return
+        const state = ch.presenceState() as Record<string, unknown[]>
+        const keys = Object.keys(state).filter((k) => k && k !== meId && Array.isArray(state[k]) && state[k].length > 0)
+        setOtherOnline(keys.length > 0)
+      }
+      ch = ch
+        .on('presence', { event: 'sync' }, syncPresence)
+        .on('presence', { event: 'join' }, syncPresence)
+        .on('presence', { event: 'leave' }, syncPresence)
+
+      channel = ch.subscribe((status) => {
+        if (!aliveRef.current) return
+        const isUp = status === 'SUBSCRIBED'
+        if (isUp && typeof ch.track === 'function') {
+          void ch.track({ online_at: new Date().toISOString() })
+        }
+        if (connectedRef.current !== isUp) {
+          connectedRef.current = isUp
+          setRealtimeConnected(isUp)
+          if (!isUp) setOtherOnline(false)
+          startTimer()
+        }
+      })
+    } catch {
+      connectedRef.current = false
+      setRealtimeConnected(false)
+      setOtherOnline(false)
     }
 
     const onVisible = () => {
@@ -250,15 +332,37 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
         }
       }
     }
-  }, [meId, refresh])
+  }, [meId, refresh, bumpTables])
 
   const value = useMemo(
-    () => ({ data, loading, failed, realtimeConnected, realtimeTick, refresh }),
-    [data, loading, failed, realtimeConnected, realtimeTick, refresh],
+    () => ({ data, loading, failed, realtimeConnected, realtimeTick, tableTicks, otherOnline, refresh }),
+    [data, loading, failed, realtimeConnected, realtimeTick, tableTicks, otherOnline, refresh],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 
 export function useCornerData(): Value {
   return useContext(Ctx)
+}
+
+/**
+ * Runs `onReload` whenever any of the specified Postgres tables receives a Realtime update
+ * (or on safety/fallback poll), without reloading when unrelated tables change.
+ */
+export function useRealtimeTables(tables: readonly string[], onReload: () => void | Promise<void>): void {
+  const { tableTicks } = useCornerData()
+  const onReloadRef = useRef(onReload)
+  onReloadRef.current = onReload
+
+  const sum = tables.reduce((acc, t) => acc + (tableTicks[t] ?? 0), 0)
+  const prevRef = useRef(sum)
+
+  useEffect(() => {
+    if (sum > prevRef.current) {
+      prevRef.current = sum
+      void onReloadRef.current()
+    } else {
+      prevRef.current = sum
+    }
+  }, [sum])
 }

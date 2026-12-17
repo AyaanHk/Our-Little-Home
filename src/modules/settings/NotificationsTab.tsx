@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { useAuth } from '../../app/AuthProvider'
+import { markLocalProfileWrite, useAuth } from '../../app/AuthProvider'
+import { DEFAULT_SITE_NAME } from '../../lib/brand'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { scrollPanelIntoView } from '../../lib/scrollIntoView'
+import { getSoftSoundsEnabled, playSoftSound, setSoftSoundsEnabled } from '../../lib/sound'
 import {
   NOTIFICATION_MODULES,
   canPromptInstall,
@@ -18,16 +20,12 @@ import {
 } from '../../lib/notifications'
 import { supabase } from '../../lib/supabase'
 
-interface StoredPushSub {
-  endpoint: string
-  keys?: Record<string, string>
-}
-
-function readStoredSubs(raw: unknown): StoredPushSub[] {
-  if (!Array.isArray(raw)) return []
-  return raw.filter(
-    (s): s is StoredPushSub => Boolean(s) && typeof s === 'object' && typeof (s as { endpoint?: unknown }).endpoint === 'string',
-  )
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
 }
 
 function CuteSwitch({
@@ -90,6 +88,7 @@ export function NotificationsTab() {
   const [busy, setBusy] = useState(false)
   const [pushBusy, setPushBusy] = useState(false)
   const [guideOpen, setGuideOpen] = useState(false)
+  const [softSounds, setSoftSounds] = useState(() => getSoftSoundsEnabled())
   const [installReady, setInstallReady] = useState(() => canPromptInstall())
   const [installMsg, setInstallMsg] = useState('')
   const [lastExpandedModule, setLastExpandedModule] = useState<NotificationModuleId | null>(null)
@@ -111,11 +110,10 @@ export function NotificationsTab() {
   const support = webPushSupport()
   const standalone = isStandalonePwa()
 
-  const prefsJson = JSON.stringify(profile?.notification_prefs ?? null)
+  const rawNotifPrefs = profile?.notification_prefs
   useEffect(() => {
-    setPrefs(parseNotificationPrefs(profile?.notification_prefs))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefsJson])
+    setPrefs(parseNotificationPrefs(rawNotifPrefs))
+  }, [rawNotifPrefs])
 
   useEffect(() => {
     setInstallReady(canPromptInstall())
@@ -147,6 +145,7 @@ export function NotificationsTab() {
     setPrefs(next)
     setBusy(true)
     setStatusMsg('')
+    markLocalProfileWrite()
     const { error } = await supabase
       .from('profiles')
       .update({ notification_prefs: next as unknown as Record<string, unknown> })
@@ -211,30 +210,40 @@ export function NotificationsTab() {
       const swUrl = `${import.meta.env.BASE_URL}sw.js`
       const reg = await navigator.serviceWorker.register(swUrl, { updateViaCache: 'none' })
       await navigator.serviceWorker.ready
-      const existing = await reg.pushManager.getSubscription()
+      const expectedKey = urlBase64ToUint8Array(vapidPublicKey)
+      let existing = await reg.pushManager.getSubscription()
+      if (existing?.options?.applicationServerKey) {
+        const currentKey = new Uint8Array(existing.options.applicationServerKey)
+        if (!bytesEqual(currentKey, expectedKey)) {
+          await existing.unsubscribe()
+          existing = null
+        }
+      }
       const sub =
         existing ??
         (await reg.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+          applicationServerKey: expectedKey,
         }))
       const subJson = sub.toJSON()
-      if (!subJson.endpoint) throw new Error('Missing push endpoint')
-      const current = readStoredSubs(profile.push_subscriptions)
-      const deduped = [
-        ...current.filter((s) => s.endpoint !== subJson.endpoint),
-        { endpoint: subJson.endpoint, keys: subJson.keys },
-      ]
-      const { error } = await supabase
-        .from('profiles')
-        .update({ push_subscriptions: deduped })
-        .eq('id', profile.id)
+      const p256dh = subJson.keys?.p256dh ?? ''
+      const authKey = subJson.keys?.auth ?? ''
+      if (!subJson.endpoint || !p256dh || !authKey) throw new Error('Missing push subscription keys')
+
+      const { error } = await supabase.from('push_subscriptions').upsert(
+        {
+          user_id: profile.id,
+          endpoint: subJson.endpoint,
+          p256dh,
+          auth_key: authKey,
+        },
+        { onConflict: 'user_id,endpoint' },
+      )
       if (error) {
         setPushMsg(SAVE_PROBLEM)
       } else {
         setPushActive(true)
         setPushMsg('Push notifications are on for this device 🔔')
-        await refresh()
       }
     } catch {
       setPushMsg("Couldn't turn on push notifications on this device right now.")
@@ -253,12 +262,10 @@ export function NotificationsTab() {
       const endpoint = sub?.endpoint
       if (sub) await sub.unsubscribe()
       if (endpoint) {
-        const remaining = readStoredSubs(profile.push_subscriptions).filter((s) => s.endpoint !== endpoint)
-        await supabase.from('profiles').update({ push_subscriptions: remaining }).eq('id', profile.id)
+        await supabase.from('push_subscriptions').delete().eq('user_id', profile.id).eq('endpoint', endpoint)
       }
       setPushActive(false)
       setPushMsg('Push notifications turned off for this device.')
-      await refresh()
     } catch {
       setPushMsg(SAVE_PROBLEM)
     } finally {
@@ -485,7 +492,7 @@ export function NotificationsTab() {
                   <div>
                     <p className="font-heading text-base font-semibold text-ink">Quiet hours</p>
                     <p className="text-xs text-ink-soft">
-                      Pause phone push while sleeping ({profile.timezone})
+                      Shhh, sleepy hours — we&apos;ll hold phone alerts until morning ({profile.timezone}) 🌙
                     </p>
                   </div>
                   <CuteSwitch
@@ -548,6 +555,24 @@ export function NotificationsTab() {
         </p>
       </section>
 
+      <section className="card flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold">Gentle sounds</h2>
+          <p className="text-sm text-ink-soft">
+            Soft chimes when sending warmth or breaking a letter seal (respects reduced motion)
+          </p>
+        </div>
+        <CuteSwitch
+          checked={softSounds}
+          label="Gentle sounds"
+          onChange={(next) => {
+            setSoftSounds(next)
+            setSoftSoundsEnabled(next)
+            if (next) playSoftSound('chime', true)
+          }}
+        />
+      </section>
+
       <section className="card flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl font-semibold">This device</h2>
@@ -566,7 +591,7 @@ export function NotificationsTab() {
         ) : !support.supported ? (
           <p className="text-sm text-ink-soft">
             {support.reason === 'ios-needs-install'
-              ? 'On iPhone and iPad, push notifications work after adding Our Little Home to your Home Screen (iOS 16.4+) and opening it from there.'
+              ? `On iPhone and iPad, push notifications work after adding ${DEFAULT_SITE_NAME} to your Home Screen (iOS 16.4+) and opening it from there.`
               : 'This browser does not support Web Push notifications, so we will keep everything fresh in your in-app bell.'}
           </p>
         ) : (

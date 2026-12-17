@@ -1,4 +1,4 @@
-// Tests the REAL code of both edge functions, with a pretend database and a pretend Deno.
+// Tests the REAL code of all four Edge Functions, with a pretend database and a pretend Deno.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Handler = (req: Request) => Promise<Response>
@@ -14,8 +14,13 @@ const h = vi.hoisted(() => {
     user: { id: 'A' } as { id: string } | null,
     profileIds: ['A', 'B'],
     profileRows: null as Array<Record<string, unknown>> | null,
+    pushSubs: [] as Array<{ id: string; user_id: string; endpoint: string; p256dh: string; auth_key: string }>,
+    dueLetters: [] as Array<{ id: string; from_id: string; to_id: string; deliver_at: string }>,
+    dueCapsules: [] as Array<{ id: string; author_id: string; to: 'a' | 'b' | 'both' | 'self'; unlock_at: string }>,
     envExtra: {} as Record<string, string>,
-    profileUpdates: [] as Array<{ patch: Record<string, unknown>; id: string }>,
+    deletedSubIds: [] as string[],
+    letterUpdates: [] as Array<{ patch: Record<string, unknown>; id: string }>,
+    capsuleUpdates: [] as Array<{ patch: Record<string, unknown>; id: string }>,
     userEmails: { A: 'a@example.test', B: 'b@example.test' } as Record<string, string>,
     updatedPasswordFor: [] as Array<[string, string]>,
     signedOutCalls: [] as Array<[string, string]>,
@@ -25,6 +30,8 @@ const h = vi.hoisted(() => {
     expiredRows: [] as Array<{ id: string; storage_path: string; status: string }>,
     activeSelfiePaths: [] as string[],
     activeNotePaths: [] as string[],
+    activeVoicePaths: [] as string[],
+    activeLetterPaths: [] as string[],
     bucketTree: {} as Record<string, Record<string, MockStorageEntry[]>>,
     removeError: null as { message: string } | null,
     removed: [] as Array<{ bucket: string; paths: string[] }>,
@@ -33,17 +40,25 @@ const h = vi.hoisted(() => {
   }
   const builder = (table: string) => {
     let patch: Record<string, unknown> | null = null
+    let isDelete = false
     let isRangeQuery = false
+    let eqCol: string | null = null
+    let eqVal: string | null = null
     const b: Record<string, unknown> = {}
     const chain = () => b
     b.select = chain
     b.eq = (col: string, val: string) => {
-      if (table === 'profiles' && patch && col === 'id') {
-        state.profileUpdates.push({ patch, id: val })
+      eqCol = col
+      eqVal = val
+      if (table === 'letters' && patch && col === 'id') {
+        state.letterUpdates.push({ patch, id: val })
+      } else if (table === 'capsules' && patch && col === 'id') {
+        state.capsuleUpdates.push({ patch, id: val })
       }
       return b
     }
     b.gte = chain
+    b.is = chain
     b.not = chain
     b.lte = chain
     b.limit = chain
@@ -60,21 +75,31 @@ const h = vi.hoisted(() => {
       patch = p
       return b
     }
+    b.delete = () => {
+      isDelete = true
+      return b
+    }
     b.in = (_c: string, ids: string[]) => {
-      state.updates.push({ patch: patch!, ids })
+      if (isDelete && table === 'push_subscriptions') {
+        state.deletedSubIds.push(...ids)
+      } else if (patch) {
+        state.updates.push({ patch, ids })
+      }
       return Promise.resolve({ error: null })
     }
     b.then = (resolve: (v: unknown) => void) => {
       state.dbTouched++
       if (table === 'profiles') {
-        if (patch) {
-          resolve({ error: null })
-        } else {
-          resolve({
-            data: state.profileRows ?? state.profileIds.map((id) => ({ id })),
-            error: null,
-          })
-        }
+        resolve({
+          data: state.profileRows ?? state.profileIds.map((id) => ({ id })),
+          error: null,
+        })
+      } else if (table === 'push_subscriptions') {
+        const filtered =
+          eqCol === 'user_id' && eqVal
+            ? state.pushSubs.filter((s) => s.user_id === eqVal)
+            : state.pushSubs
+        resolve({ data: filtered, error: null })
       } else if (table === 'events_feed') {
         resolve({
           data: Array.from({ length: state.recentResetCount }, (_, i) => ({ id: `r-${i}` })),
@@ -84,6 +109,14 @@ const h = vi.hoisted(() => {
         resolve({ data: state.activeSelfiePaths.map((storage_path) => ({ storage_path })), error: null })
       } else if (table === 'notes' && isRangeQuery) {
         resolve({ data: state.activeNotePaths.map((photo_path) => ({ photo_path })), error: null })
+      } else if (table === 'voice_notes' && isRangeQuery) {
+        resolve({ data: state.activeVoicePaths.map((storage_path) => ({ storage_path })), error: null })
+      } else if (table === 'letters' && isRangeQuery) {
+        resolve({ data: state.activeLetterPaths.map((photo_path) => ({ photo_path })), error: null })
+      } else if (table === 'letters') {
+        resolve({ data: patch ? null : state.dueLetters, error: null })
+      } else if (table === 'capsules') {
+        resolve({ data: patch ? null : state.dueCapsules, error: null })
       } else {
         resolve({ data: state.expiredRows, error: null })
       }
@@ -141,6 +174,8 @@ vi.mock('@supabase/supabase-js', () => ({ createClient: () => h.client }))
 let resetHandler: Handler
 let cleanupHandler: Handler
 let pushHandler: Handler
+let notifyDueHandler: Handler
+
 const req = (init: RequestInit & { token?: string; secret?: string } = {}) =>
   new Request('http://fn', {
     method: init.method ?? 'POST',
@@ -171,13 +206,38 @@ async function load(path: string): Promise<Handler> {
   return captured!
 }
 
+async function generateVapidAndUaKeys() {
+  const b64u = (buf: ArrayBuffer) =>
+    Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+  const vapidPair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
+  const vapidPubRaw = await crypto.subtle.exportKey('raw', vapidPair.publicKey)
+  const vapidPrivJwk = await crypto.subtle.exportKey('jwk', vapidPair.privateKey)
+  const uaPair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
+  const uaPubRaw = await crypto.subtle.exportKey('raw', uaPair.publicKey)
+  const authSecret = crypto.getRandomValues(new Uint8Array(16))
+  return {
+    vapidEnv: {
+      VAPID_PUBLIC_KEY: b64u(vapidPubRaw),
+      VAPID_PRIVATE_KEY: vapidPrivJwk.d!,
+      VAPID_SUBJECT: 'mailto:test@example.com',
+    },
+    p256dh: b64u(uaPubRaw),
+    auth_key: b64u(authSecret.buffer),
+  }
+}
+
 beforeEach(async () => {
   Object.assign(h.state, {
     user: { id: 'A' },
     profileIds: ['A', 'B'],
     profileRows: null,
+    pushSubs: [],
+    dueLetters: [],
+    dueCapsules: [],
     envExtra: {},
-    profileUpdates: [],
+    deletedSubIds: [],
+    letterUpdates: [],
+    capsuleUpdates: [],
     updatedPasswordFor: [],
     signedOutCalls: [],
     insertedEvents: [],
@@ -186,6 +246,8 @@ beforeEach(async () => {
     expiredRows: [],
     activeSelfiePaths: [],
     activeNotePaths: [],
+    activeVoicePaths: [],
+    activeLetterPaths: [],
     bucketTree: {},
     removeError: null,
     removed: [],
@@ -195,6 +257,7 @@ beforeEach(async () => {
   resetHandler ??= await load('../reset-other-password/index.ts')
   cleanupHandler ??= await load('../cleanup-selfies/index.ts')
   pushHandler ??= await load('../send-push/index.ts')
+  notifyDueHandler ??= await load('../notify-due/index.ts')
 })
 
 describe('reset-other-password', () => {
@@ -257,7 +320,13 @@ describe('cleanup-selfies', () => {
   })
   it('does nothing when no photo has expired and no orphans exist', async () => {
     const res = await cleanupHandler(req({ secret: 'open-sesame' }))
-    expect(await res.json()).toEqual({ deleted: 0, orphanedSelfies: 0, orphanedNotePhotos: 0 })
+    expect(await res.json()).toEqual({
+      deleted: 0,
+      orphanedSelfies: 0,
+      orphanedNotePhotos: 0,
+      orphanedVoiceNotes: 0,
+      orphanedLetterPhotos: 0,
+    })
     expect(h.state.removed).toEqual([])
     expect(h.state.rpcCalls).toContain('purge_deleted_notes')
   })
@@ -267,7 +336,13 @@ describe('cleanup-selfies', () => {
       { id: '2', storage_path: 'B/d/b.jpg', status: 'confirmed' },
     ]
     const res = await cleanupHandler(req({ secret: 'open-sesame' }))
-    expect(await res.json()).toEqual({ deleted: 2, orphanedSelfies: 0, orphanedNotePhotos: 0 })
+    expect(await res.json()).toEqual({
+      deleted: 2,
+      orphanedSelfies: 0,
+      orphanedNotePhotos: 0,
+      orphanedVoiceNotes: 0,
+      orphanedLetterPhotos: 0,
+    })
     expect(h.state.removed).toEqual([{ bucket: 'selfies', paths: ['A/d/a.jpg', 'B/d/b.jpg'] }])
     const pending = h.state.updates.find((u) => u.ids.includes('1'))!
     const confirmed = h.state.updates.find((u) => u.ids.includes('2'))!
@@ -281,12 +356,14 @@ describe('cleanup-selfies', () => {
     expect((await cleanupHandler(req({ secret: 'open-sesame' }))).status).toBe(500)
     expect(h.state.updates).toEqual([])
   })
-  it('sweeps orphaned selfie objects >24h and orphaned note photos in memories/notes/ >24h while keeping recent and referenced files', async () => {
+  it('sweeps orphaned selfies, note photos, voice clips, and letter photos >24h while keeping recent and referenced files', async () => {
     const oldIso = new Date(Date.now() - 30 * 3_600_000).toISOString()
     const freshIso = new Date(Date.now() - 2 * 3_600_000).toISOString()
 
     h.state.activeSelfiePaths = ['A/2026-12-10/kept.jpg']
     h.state.activeNotePaths = ['notes/A/kept-note.webp']
+    h.state.activeVoicePaths = ['A/kept-voice.webm']
+    h.state.activeLetterPaths = ['letters/A/kept-letter.webp']
     h.state.bucketTree = {
       selfies: {
         '': [{ id: null, name: 'A' }],
@@ -304,14 +381,34 @@ describe('cleanup-selfies', () => {
           { id: 'n2', name: 'purged-note.webp', created_at: oldIso },
           { id: 'n3', name: 'fresh-upload.webp', created_at: freshIso },
         ],
+        letters: [{ id: null, name: 'A' }],
+        'letters/A': [
+          { id: 'l1', name: 'kept-letter.webp', created_at: oldIso },
+          { id: 'l2', name: 'orphan-letter.webp', created_at: oldIso },
+        ],
+      },
+      voice: {
+        '': [{ id: null, name: 'A' }],
+        A: [
+          { id: 'v1', name: 'kept-voice.webm', created_at: oldIso },
+          { id: 'v2', name: 'orphan-voice.webm', created_at: oldIso },
+        ],
       },
     }
 
     const res = await cleanupHandler(req({ secret: 'open-sesame' }))
-    expect(await res.json()).toEqual({ deleted: 0, orphanedSelfies: 1, orphanedNotePhotos: 1 })
+    expect(await res.json()).toEqual({
+      deleted: 0,
+      orphanedSelfies: 1,
+      orphanedNotePhotos: 1,
+      orphanedVoiceNotes: 1,
+      orphanedLetterPhotos: 1,
+    })
     expect(h.state.removed).toEqual([
       { bucket: 'selfies', paths: ['A/2026-12-10/orphan-old.jpg'] },
       { bucket: 'memories', paths: ['notes/A/purged-note.webp'] },
+      { bucket: 'voice', paths: ['A/orphan-voice.webm'] },
+      { bucket: 'memories', paths: ['letters/A/orphan-letter.webp'] },
     ])
   })
 })
@@ -328,23 +425,23 @@ describe('send-push', () => {
     expect((await send(samplePayload)).status).toBe(403)
   })
 
-  it('validates payload and skips gracefully when unconfigured, disabled, or in quiet hours', async () => {
+  it('validates payload, rejects silent dismiss and stray mood type, and skips when disabled or quiet', async () => {
     expect((await send({ type: 'invalid', title: 'hi', body: 'ok' })).status).toBe(400)
+    expect((await send({ type: 'mood', title: 'hi', body: 'ok' })).status).toBe(400)
+    expect((await send({ action: 'dismiss', tag: 'note-123' })).status).toBe(400)
 
     h.state.profileRows = [
-      { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
-      { id: 'B', timezone: 'UTC', notification_prefs: { enabled: true, feelings: false }, push_subscriptions: [] },
+      { id: 'A', timezone: 'UTC', notification_prefs: {} },
+      { id: 'B', timezone: 'UTC', notification_prefs: { enabled: true, feelings: false } },
     ]
     expect(await (await send(samplePayload)).json()).toEqual({ ok: true, skipped: 'disabled' })
 
-    // Quiet hours spanning all 24h around current time (e.g. 00:00 -> 23:59)
     h.state.profileRows = [
-      { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
+      { id: 'A', timezone: 'UTC', notification_prefs: {} },
       {
         id: 'B',
         timezone: 'UTC',
         notification_prefs: { enabled: true, feelings: true, quietHours: { enabled: true, start: '00:00', end: '23:59' } },
-        push_subscriptions: [],
       },
     ]
     const nowMin = new Date().getUTCHours() * 60 + new Date().getUTCMinutes()
@@ -353,23 +450,22 @@ describe('send-push', () => {
     }
 
     h.state.profileRows = [
-      { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
-      { id: 'B', timezone: 'UTC', notification_prefs: { enabled: true, feelings: true }, push_subscriptions: [] },
+      { id: 'A', timezone: 'UTC', notification_prefs: {} },
+      { id: 'B', timezone: 'UTC', notification_prefs: { enabled: true, feelings: true } },
     ]
     expect(await (await send(samplePayload)).json()).toEqual({ ok: true, skipped: 'unconfigured' })
   })
 
-  it('respects pushEnabled master toggle and per-item push defaults (notes/mood/selfies ON, pet OFF by default)', async () => {
+  it('respects pushEnabled master toggle, legacy group fallbacks, and per-item push defaults', async () => {
     h.state.profileRows = [
-      { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
-      { id: 'B', timezone: 'UTC', notification_prefs: { enabled: true, pushEnabled: false }, push_subscriptions: [] },
+      { id: 'A', timezone: 'UTC', notification_prefs: {} },
+      { id: 'B', timezone: 'UTC', notification_prefs: { enabled: true, pushEnabled: false } },
     ]
     expect(await (await send(samplePayload)).json()).toEqual({ ok: true, skipped: 'disabled' })
 
-    // Default prefs: pet is OFF by default, notes/mood/selfies are ON by default (reaches unconfigured)
     h.state.profileRows = [
-      { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
-      { id: 'B', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
+      { id: 'A', timezone: 'UTC', notification_prefs: {} },
+      { id: 'B', timezone: 'UTC', notification_prefs: {} },
     ]
     expect(await (await send({ type: 'pet', title: 'Biscuit', body: 'Snack time' })).json()).toEqual({
       ok: true,
@@ -379,71 +475,45 @@ describe('send-push', () => {
       ok: true,
       skipped: 'unconfigured',
     })
-    expect(await (await send({ type: 'mood', title: 'Mood orb', body: 'Feeling sunny' })).json()).toEqual({
+    expect(await (await send({ type: 'moodOrb', title: 'Mood orb', body: 'Feeling sunny' })).json()).toEqual({
       ok: true,
       skipped: 'unconfigured',
+    })
+    expect(await (await send({ type: 'capsules', title: 'Capsule', body: 'Unlocked!' })).json()).toEqual({
+      ok: true,
+      skipped: 'disabled',
     })
 
-    // User opts into pet push and opts out of notes push; upcoming modules (e.g. capsules) default OFF
-    expect(await (await send({ type: 'capsules', title: 'Capsule', body: 'Unlocked!' })).json()).toEqual({
-      ok: true,
-      skipped: 'disabled',
-    })
+    // Legacy group fallback: mood: false disables moodOrb
     h.state.profileRows = [
-      { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
-      {
-        id: 'B',
-        timezone: 'UTC',
-        notification_prefs: { items: { capsules: true }, push: { pet: true, notes: false, capsules: true } },
-        push_subscriptions: [],
-      },
+      { id: 'A', timezone: 'UTC', notification_prefs: {} },
+      { id: 'B', timezone: 'UTC', notification_prefs: { mood: false } },
     ]
-    expect(await (await send({ type: 'pet', title: 'Biscuit', body: 'Snack time' })).json()).toEqual({
-      ok: true,
-      skipped: 'unconfigured',
-    })
-    expect(await (await send({ type: 'capsules', title: 'Capsule', body: 'Unlocked!' })).json()).toEqual({
-      ok: true,
-      skipped: 'unconfigured',
-    })
-    expect(await (await send({ type: 'notes', title: 'Sweet note', body: 'Added a note' })).json()).toEqual({
+    expect(await (await send({ type: 'moodOrb', title: 'Mood orb', body: 'Feeling sunny' })).json()).toEqual({
       ok: true,
       skipped: 'disabled',
     })
   })
 
-  it('sends encrypted push notifications and prunes 410 expired subscriptions when VAPID keys are configured', async () => {
-    const b64u = (buf: ArrayBuffer) =>
-      Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+  it('sends encrypted push to allow-listed hosts, blocks disallowed hosts, and prunes 410 rows from push_subscriptions', async () => {
+    const { vapidEnv, p256dh, auth_key } = await generateVapidAndUaKeys()
+    h.state.envExtra = vapidEnv
 
-    const vapidPair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
-    const vapidPubRaw = await crypto.subtle.exportKey('raw', vapidPair.publicKey)
-    const vapidPrivJwk = await crypto.subtle.exportKey('jwk', vapidPair.privateKey)
-
-    const uaPair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
-    const uaPubRaw = await crypto.subtle.exportKey('raw', uaPair.publicKey)
-    const authSecret = crypto.getRandomValues(new Uint8Array(16))
-
-    h.state.envExtra = {
-      VAPID_PUBLIC_KEY: b64u(vapidPubRaw),
-      VAPID_PRIVATE_KEY: vapidPrivJwk.d!,
-      VAPID_SUBJECT: 'mailto:test@example.com',
-    }
-    const goodSub = {
-      endpoint: 'https://push.example/good',
-      keys: { p256dh: b64u(uaPubRaw), auth: b64u(authSecret.buffer) },
-    }
-    const goneSub = {
-      endpoint: 'https://push.example/gone',
-      keys: { p256dh: b64u(uaPubRaw), auth: b64u(authSecret.buffer) },
-    }
     h.state.profileRows = [
-      { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
-      { id: 'B', timezone: 'UTC', notification_prefs: { enabled: true, feelings: true }, push_subscriptions: [goodSub, goneSub] },
+      { id: 'A', timezone: 'UTC', notification_prefs: {} },
+      { id: 'B', timezone: 'UTC', notification_prefs: { enabled: true, feelings: true } },
+    ]
+    h.state.pushSubs = [
+      { id: 'sub-good', user_id: 'B', endpoint: 'https://fcm.googleapis.com/fcm/send/good', p256dh, auth_key },
+      { id: 'sub-gone', user_id: 'B', endpoint: 'https://fcm.googleapis.com/fcm/send/gone', p256dh, auth_key },
+      { id: 'sub-evil', user_id: 'B', endpoint: 'https://evil.example/ssrf', p256dh, auth_key },
+      { id: 'sub-self', user_id: 'A', endpoint: 'https://updates.push.services.mozilla.com/wpush/v2/self', p256dh, auth_key },
     ]
 
+    const fetchedUrls: string[] = []
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
+      fetchedUrls.push(url)
       if (url.endsWith('/gone')) return new Response('Gone', { status: 410 })
       return new Response('Created', { status: 201 })
     })
@@ -452,45 +522,124 @@ describe('send-push', () => {
       const res = await send(samplePayload)
       expect(res.status).toBe(200)
       expect(await res.json()).toEqual({ ok: true, sent: 1, pruned: 1 })
-      expect(h.state.profileUpdates).toEqual([{ id: 'B', patch: { push_subscriptions: [goodSub] } }])
+      expect(fetchedUrls.some((u) => u.includes('evil.example'))).toBe(false)
+      expect(h.state.deletedSubIds).toEqual(['sub-gone'])
 
-      // selfTest targets the caller's own subscriptions even if quiet hours/toggles are off
+      // selfTest targets caller's own subscriptions even if enabled: false
       h.state.profileRows = [
-        { id: 'A', timezone: 'UTC', notification_prefs: { enabled: false }, push_subscriptions: [goodSub] },
-        { id: 'B', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
+        { id: 'A', timezone: 'UTC', notification_prefs: { enabled: false } },
+        { id: 'B', timezone: 'UTC', notification_prefs: {} },
       ]
       const selfRes = await send({ selfTest: true })
       expect(selfRes.status).toBe(200)
       expect(await selfRes.json()).toEqual({ ok: true, sent: 1, pruned: 0 })
 
-      // dismiss action validates tag, skips when receiver has keepDeletedNotifications: true, and sends otherwise
-      expect((await send({ action: 'dismiss', tag: 'bad tag!' })).status).toBe(400)
+      // keepDeletedSkip requires a specific item tag (so it can only override that single notification)
+      expect((await send({ type: 'promises', title: 'Our Little Home', body: 'A little promise was taken back.', keepDeletedSkip: true })).status).toBe(400)
 
+      // Skips "taken back" override when receiver has keepDeletedNotifications: true
       h.state.profileRows = [
-        { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
-        {
-          id: 'B',
-          timezone: 'UTC',
-          notification_prefs: { keepDeletedNotifications: true },
-          push_subscriptions: [goodSub],
-        },
+        { id: 'A', timezone: 'UTC', notification_prefs: {} },
+        { id: 'B', timezone: 'UTC', notification_prefs: { keepDeletedNotifications: true } },
       ]
-      const keepRes = await send({ action: 'dismiss', tag: 'note-123' })
+      const keepRes = await send({
+        type: 'promises',
+        tag: 'promise-p-1',
+        title: 'Our Little Home',
+        body: 'A little promise was taken back.',
+        renotify: false,
+        keepDeletedSkip: true,
+      })
       expect(keepRes.status).toBe(200)
       expect(await keepRes.json()).toEqual({ ok: true, skipped: 'keep_deleted' })
 
+      // Sends visible "taken back" override for that specific tag when keepDeletedNotifications is false
       h.state.profileRows = [
-        { id: 'A', timezone: 'UTC', notification_prefs: {}, push_subscriptions: [] },
+        { id: 'A', timezone: 'UTC', notification_prefs: {} },
+        { id: 'B', timezone: 'UTC', notification_prefs: { keepDeletedNotifications: false } },
+      ]
+      const takenBackRes = await send({
+        type: 'promises',
+        tag: 'promise-p-1',
+        title: 'Our Little Home',
+        body: 'A little promise was taken back.',
+        renotify: false,
+        keepDeletedSkip: true,
+      })
+      expect(takenBackRes.status).toBe(200)
+      expect(await takenBackRes.json()).toEqual({ ok: true, sent: 1, pruned: 1 })
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+})
+
+describe('notify-due', () => {
+  it('refuses wrong or missing secret', async () => {
+    expect((await notifyDueHandler(req({ secret: 'wrong' }))).status).toBe(401)
+    expect((await notifyDueHandler(req())).status).toBe(401)
+  })
+
+  it('sends spoiler-free push for due letters & capsules, stamps notified_at, and defers during quiet hours', async () => {
+    const { vapidEnv, p256dh, auth_key } = await generateVapidAndUaKeys()
+    h.state.envExtra = vapidEnv
+    h.state.profileRows = [
+      { id: 'A', role: 'a', display_name: 'Sunny', nickname: null, timezone: 'UTC', notification_prefs: {} },
+      { id: 'B', role: 'b', display_name: 'Moonie', nickname: null, timezone: 'UTC', notification_prefs: { items: { capsules: true }, push: { capsules: true } } },
+    ]
+    h.state.pushSubs = [
+      { id: 'sub-b', user_id: 'B', endpoint: 'https://fcm.googleapis.com/fcm/send/b', p256dh, auth_key },
+    ]
+    h.state.dueLetters = [
+      { id: 'l-1', from_id: 'A', to_id: 'B', deliver_at: '2026-12-10T09:00:00Z' },
+    ]
+    h.state.dueCapsules = [
+      { id: 'c-1', author_id: 'A', to: 'b', unlock_at: '2026-12-10T09:00:00Z' },
+    ]
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('Created', { status: 201 }))
+    try {
+      const res = await notifyDueHandler(req({ secret: 'open-sesame' }))
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        ok: true,
+        lettersNotified: 1,
+        capsulesNotified: 1,
+        deferredQuiet: 0,
+        pruned: 0,
+      })
+      expect(h.state.letterUpdates).toHaveLength(1)
+      expect(h.state.letterUpdates[0].id).toBe('l-1')
+      expect(h.state.capsuleUpdates).toHaveLength(1)
+      expect(h.state.capsuleUpdates[0].id).toBe('c-1')
+
+      // Quiet hours defers without stamping notified_at
+      h.state.letterUpdates = []
+      h.state.capsuleUpdates = []
+      h.state.dueCapsules = []
+      h.state.profileRows = [
+        { id: 'A', role: 'a', display_name: 'Sunny', nickname: null, timezone: 'UTC', notification_prefs: {} },
         {
           id: 'B',
+          role: 'b',
+          display_name: 'Moonie',
+          nickname: null,
           timezone: 'UTC',
-          notification_prefs: { keepDeletedNotifications: false },
-          push_subscriptions: [goodSub],
+          notification_prefs: { quietHours: { enabled: true, start: '00:00', end: '23:59' } },
         },
       ]
-      const dismissRes = await send({ action: 'dismiss', tag: 'note-123' })
-      expect(dismissRes.status).toBe(200)
-      expect(await dismissRes.json()).toEqual({ ok: true, sent: 1, pruned: 0 })
+      const nowMin = new Date().getUTCHours() * 60 + new Date().getUTCMinutes()
+      if (nowMin < 23 * 60 + 59) {
+        const qRes = await notifyDueHandler(req({ secret: 'open-sesame' }))
+        expect(await qRes.json()).toEqual({
+          ok: true,
+          lettersNotified: 0,
+          capsulesNotified: 0,
+          deferredQuiet: 1,
+          pruned: 0,
+        })
+        expect(h.state.letterUpdates).toHaveLength(0)
+      }
     } finally {
       fetchSpy.mockRestore()
     }

@@ -45,12 +45,14 @@ vi.mock('../../app/AuthProvider', () => ({
 }))
 
 vi.mock('../../app/CornerData', () => ({
+  useRealtimeTables: () => undefined,
   useCornerData: () => ({
-    data: { pet: { name: 'Joonie' } },
+    data: { pet: { name: 'Joonie' }, totalFeelingsCount: 3 },
     loading: false,
     failed: false,
     realtimeConnected: true,
     realtimeTick: 0,
+    otherOnline: true,
     refresh: refreshMock,
   }),
 }))
@@ -59,15 +61,28 @@ vi.mock('../../app/Toast', () => ({
   useToast: () => ({ show: showMock }),
 }))
 
-vi.mock('../../lib/notifications', () => ({
-  sendPushNotice: vi.fn(async () => undefined),
-}))
+vi.mock('../../lib/notifications', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/notifications')>()
+  return {
+    ...actual,
+    sendPushNotice: vi.fn(async () => undefined),
+  }
+})
 
 vi.mock('../../lib/supabase', () => ({
   supabase: {
     rpc: () => Promise.resolve({ data: state.upcoming, error: null }),
     from: () => ({
       select: () => ({
+        eq: (col: string, val: string) => ({
+          order: () => ({
+            limit: () =>
+              Promise.resolve({
+                data: state.letters.filter((l) => (l as Record<string, unknown>)[col] === val),
+                error: null,
+              }),
+          }),
+        }),
         order: () => ({
           limit: () => Promise.resolve({ data: state.letters, error: null }),
         }),

@@ -7,11 +7,14 @@ import { SAVE_PROBLEM } from '../lib/errors'
 import { preferredName } from '../lib/names'
 import {
   buildNotifications,
+  getBellLastOpenedAt,
   isDeletableNotificationKey,
   parseNotificationPrefs,
+  setBellLastOpenedAt,
   type AppNotification,
 } from '../lib/notifications'
 import { PATHS } from '../lib/paths'
+import { biscuitEmptyCopy } from '../lib/reachOut'
 import { supabase } from '../lib/supabase'
 import { Sheet } from './Sheet'
 
@@ -62,6 +65,9 @@ export function NotificationBell() {
   const { show } = useToast()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [lastOpenedAt, setLastOpenedAt] = useState<string | null>(() =>
+    profile ? getBellLastOpenedAt(profile.id) : null,
+  )
   const [keptCache, setKeptCache] = useState<AppNotification[]>(() =>
     profile ? readKeptCache(profile.id) : [],
   )
@@ -74,17 +80,31 @@ export function NotificationBell() {
   }, [profile, other])
 
   const profileId = profile?.id ?? ''
-  const prefsJson = JSON.stringify(profile?.notification_prefs ?? null)
-  const prefs = useMemo(
-    () => parseNotificationPrefs(profile?.notification_prefs),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [prefsJson],
-  )
+  const rawNotifPrefs = profile?.notification_prefs
+  const prefs = useMemo(() => parseNotificationPrefs(rawNotifPrefs), [rawNotifPrefs])
+
+  useEffect(() => {
+    setLastOpenedAt(profileId ? getBellLastOpenedAt(profileId) : null)
+  }, [profileId])
 
   const liveItems = useMemo(() => {
     if (!profile) return []
-    return buildNotifications(data, names, profile.id, profile.timezone, new Date(), prefs)
-  }, [data, names, profile, prefs])
+    const built = buildNotifications(data, names, profile.id, profile.timezone, new Date(), prefs)
+    if (!lastOpenedAt) return built
+    const seenMs = Date.parse(lastOpenedAt)
+    if (!Number.isFinite(seenMs)) return built
+    return built.map((item) => {
+      if (!item.unread) return item
+      // Notes & promises don't have a dedicated DB seen_at; treat them as read on this device once bell was opened after creation.
+      if (item.key.startsWith('notif-promise-') && item.createdAt && Date.parse(item.createdAt) <= seenMs) {
+        return { ...item, unread: false }
+      }
+      if (item.key.startsWith('notif-notes-') && data?.day && lastOpenedAt.slice(0, 10) >= data.day) {
+        return { ...item, unread: false }
+      }
+      return item
+    })
+  }, [data, names, profile, prefs, lastOpenedAt])
 
   const deletableLive = useMemo(
     () =>
@@ -96,7 +116,6 @@ export function NotificationBell() {
         })),
     [liveItems, data?.day],
   )
-  const deletableLiveJson = JSON.stringify(deletableLive)
 
   useEffect(() => {
     if (!profileId) return
@@ -119,8 +138,7 @@ export function NotificationBell() {
       writeKeptCache(profileId, next)
       return next
     })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profileId, prefs.keepDeletedNotifications, deletableLiveJson])
+  }, [profileId, prefs.keepDeletedNotifications, deletableLive])
 
   const removedKeptItems = useMemo(() => {
     if (!prefs.enabled || !prefs.keepDeletedNotifications) return []
@@ -179,6 +197,9 @@ export function NotificationBell() {
         type="button"
         onClick={() => {
           setOpen(true)
+          const nowIso = new Date().toISOString()
+          setBellLastOpenedAt(profile.id, nowIso)
+          setLastOpenedAt(nowIso)
           void refresh()
         }}
         className="btn-soft relative !px-3"
@@ -237,7 +258,9 @@ export function NotificationBell() {
             </div>
           ) : items.length === 0 ? (
             <div className="rounded-2xl bg-bg px-4 py-8 text-center">
-              <p className="font-heading text-lg font-semibold">All quiet in our corner ☁️</p>
+              <p className="font-heading text-lg font-semibold">
+                {biscuitEmptyCopy('bell', Number((data?.day ?? '0').slice(-2)) || 0)}
+              </p>
               <p className="mt-1 text-sm text-ink-soft">
                 New hugs, letters, promises, voice notes, and selfies will show up right here.
               </p>

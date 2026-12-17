@@ -7,7 +7,7 @@ export function SundayRecap() {
   if (!data?.day || !data.weeklyRecap) return null
   if (!reviewWeek(data.day).isSunday) return null
 
-  const { starsEarned, daysShownUp, topReaction } = data.weeklyRecap
+  const { starsEarned, daysShownUp, topReaction, feelingsCount } = data.weeklyRecap
 
   return (
     <section aria-label="Sunday recap" className="card flex flex-col gap-2">
@@ -19,6 +19,11 @@ export function SundayRecap() {
         <span className="rounded-full bg-done px-3 py-1 text-ink">
           📸 {daysShownUp} {daysShownUp === 1 ? 'day' : 'days'} shown up
         </span>
+        {typeof feelingsCount === 'number' && feelingsCount > 0 && (
+          <span className="rounded-full bg-blush px-3 py-1 text-ink">
+            💗 you two sent {feelingsCount} little {feelingsCount === 1 ? 'heart' : 'hearts'} this week
+          </span>
+        )}
         {topReaction && (
           <span className="rounded-full bg-card2 px-3 py-1 text-ink">
             Favourite reaction: {topReaction}

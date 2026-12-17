@@ -12,7 +12,8 @@ import { FeelingOverlay } from '../components/FeelingOverlay'
 import { Fab } from '../components/Fab'
 import { CornerDataProvider } from './CornerData'
 import { ToastProvider } from './Toast'
-import { daysOfUs, greetingFor } from '../lib/time'
+import { resolveSiteName } from '../lib/brand'
+import { daysOfUs, greetingEmojiFor, greetingFor } from '../lib/time'
 import { preferredName } from '../lib/names'
 
 const NAV = [
@@ -46,12 +47,16 @@ function Shell() {
   return (
     <div className="min-h-dvh">
       <header className="safe-top sticky top-0 z-30 bar-bg backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
-          <Link to="/" className="inline-flex min-h-[44px] items-center py-1 font-heading text-xl font-semibold">
-            {settings?.site_name && settings.site_name !== 'Our Little Corner' ? settings.site_name : 'Our Little Home'}
+        <div className="mx-auto flex max-w-5xl items-center gap-1.5 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
+          <Link to="/" className="inline-flex min-h-[44px] min-w-0 shrink items-center truncate py-1 font-heading text-lg font-semibold sm:text-xl">
+            {resolveSiteName(settings?.site_name)}
           </Link>
-          {profile && <span className="hidden text-sm text-ink-soft lg:inline">{greetingFor(profile.timezone)}, {preferredName(profile, '')} ☁️</span>}
-          <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          {profile && (
+            <span className="hidden text-sm text-ink-soft lg:inline">
+              {greetingFor(profile.timezone)}, {preferredName(profile, '')} {greetingEmojiFor(profile.timezone)}
+            </span>
+          )}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
             <OrbPair />
             <NotificationBell />
             {days !== null && days > 0 && <span className="hidden rounded-full bg-card2 px-3 py-2 text-sm font-semibold sm:inline">day {days} of us</span>}
@@ -80,18 +85,29 @@ function Shell() {
 
       <nav
         aria-label="Main"
-        className="fixed inset-x-3 z-40 flex justify-around rounded-full bg-card px-2 py-1 shadow-lift md:hidden"
+        className="fixed inset-x-2 z-40 flex items-center justify-around gap-0.5 rounded-full bg-card px-1.5 py-1 shadow-lift sm:inset-x-3 sm:px-2 md:hidden"
         style={{ bottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
       >
         {NAV.map((n) => (
-          <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => `flex min-h-[52px] min-w-[52px] flex-1 flex-col items-center justify-center rounded-full text-xs font-semibold ${isActive ? 'bg-primary text-on-primary' : ''}`}>
-            <span aria-hidden="true" className="text-lg leading-none">{n.emoji}</span>
-            {n.label}
+          <NavLink
+            key={n.to}
+            to={n.to}
+            end={n.end}
+            className={({ isActive }) =>
+              `flex min-h-[50px] min-w-0 flex-1 flex-col items-center justify-center rounded-full px-1 text-[11px] font-semibold leading-tight sm:min-h-[52px] sm:text-xs ${isActive ? 'bg-primary text-on-primary' : ''}`
+            }
+          >
+            <span aria-hidden="true" className="text-base leading-none sm:text-lg">{n.emoji}</span>
+            <span className="truncate">{n.label}</span>
           </NavLink>
         ))}
-        <button type="button" onClick={() => setMoreOpen(true)} className="flex min-h-[52px] min-w-[52px] flex-1 flex-col items-center justify-center rounded-full text-xs font-semibold">
-          <span aria-hidden="true" className="text-lg leading-none">✨</span>
-          More
+        <button
+          type="button"
+          onClick={() => setMoreOpen(true)}
+          className="flex min-h-[50px] min-w-0 flex-1 flex-col items-center justify-center rounded-full px-1 text-[11px] font-semibold leading-tight sm:min-h-[52px] sm:text-xs"
+        >
+          <span aria-hidden="true" className="text-base leading-none sm:text-lg">✨</span>
+          <span className="truncate">More</span>
         </button>
       </nav>
 

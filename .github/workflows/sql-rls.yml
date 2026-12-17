@@ -1,0 +1,82 @@
+name: SQL RLS & Migration Checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/sql-rls.yml'
+  pull_request:
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/sql-rls.yml'
+  workflow_dispatch:
+
+jobs:
+  rls-dual-grant:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Mode A & Mode B RLS checks (twice each)
+        env:
+          PGPASSWORD: test
+        run: |
+          run_mode() {
+            local mode="$1"
+            local run="$2"
+            local db="olc_${mode}_${run}"
+            psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "drop database if exists ${db}; create database ${db};"
+            psql -h 127.0.0.1 -U postgres -d "${db}" -v ON_ERROR_STOP=1 <<'SQL'
+              create extension if not exists pgcrypto;
+              do $$ begin
+                if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin noinherit; end if;
+                if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin noinherit; end if;
+                if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin noinherit bypassrls; end if;
+              end $$;
+              grant usage on schema public to anon, authenticated, service_role;
+              create schema if not exists auth;
+              grant usage on schema auth to anon, authenticated, service_role;
+              create table if not exists auth.users (id uuid primary key default gen_random_uuid(), email text unique, created_at timestamptz not null default now());
+              create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid; $$;
+              grant execute on function auth.uid() to anon, authenticated, service_role;
+              create schema if not exists storage;
+              grant usage on schema storage to anon, authenticated, service_role;
+              create table if not exists storage.buckets (id text primary key, name text not null, public boolean not null default false);
+              create table if not exists storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text not null references storage.buckets(id), name text not null, owner uuid references auth.users(id), owner_id text, created_at timestamptz not null default now(), unique (bucket_id, name));
+              alter table storage.objects enable row level security;
+              grant all on storage.objects to authenticated, service_role;
+              grant select on storage.buckets to authenticated, service_role;
+              create or replace function storage.foldername(name text) returns text[] language sql immutable as $$ select string_to_array(regexp_replace(name, '/[^/]+$', ''), '/'); $$;
+              grant execute on function storage.foldername(text) to anon, authenticated, service_role;
+              do $$ begin
+                if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then create publication supabase_realtime; end if;
+              end $$;
+          SQL
+            if [ "${mode}" = "mode_b" ]; then
+              psql -h 127.0.0.1 -U postgres -d "${db}" -v ON_ERROR_STOP=1 -c "
+                alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+                alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+              "
+            fi
+            for f in supabase/migrations/0*.sql; do
+              psql -h 127.0.0.1 -U postgres -d "${db}" -v ON_ERROR_STOP=1 -f "$f"
+            done
+            psql -h 127.0.0.1 -U postgres -d "${db}" -v ON_ERROR_STOP=1 -f supabase/tests/rls_test.sql
+          }
+          run_mode mode_a 1
+          run_mode mode_a 2
+          run_mode mode_b 1
+          run_mode mode_b 2

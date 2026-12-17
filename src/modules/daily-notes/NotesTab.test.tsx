@@ -64,6 +64,7 @@ vi.mock('../../app/AuthProvider', () => ({
 }))
 
 vi.mock('../../app/CornerData', () => ({
+  useRealtimeTables: () => undefined,
   useCornerData: () => ({
     data: null,
     refresh: refreshCornerMock,

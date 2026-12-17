@@ -7,7 +7,7 @@ import { SignedImage, type ImageDimensions } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { hardDeleteNoteRow } from '../../lib/noteCleanup'
-import { sendPushDismiss, sendPushNotice } from '../../lib/notifications'
+import { formatPushTitle, sendPushNotice, sendPushTakenBack } from '../../lib/notifications'
 import {
   NOTE_DELETE_WINDOW_MS,
   NOTE_EDIT_WINDOW_MS,
@@ -196,7 +196,7 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
     void sendPushNotice({
       type: 'notes',
       tag: `note-${note.id}`,
-      title: `${myName} shared a little wish 🌱`,
+      title: formatPushTitle('wish', myName),
       body: 'Open Daily Notes to read it together.',
       url: PATHS.addNote,
     })
@@ -219,7 +219,12 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
       return
     }
     if (!note.is_draft) {
-      void sendPushDismiss(`note-${note.id}`)
+      void sendPushTakenBack({
+        type: 'notes',
+        tag: `note-${note.id}`,
+        body: 'A note was taken back.',
+        url: PATHS.addNote,
+      })
     }
     const photoPath = note.photo_path
     scheduleNoteHardDelete(

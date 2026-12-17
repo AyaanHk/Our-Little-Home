@@ -1,10 +1,9 @@
-// Deletes selfie photos that are older than 24 hours, sweeps orphaned selfie uploads,
-// and cleans up unreferenced note photos in the memories bucket after deleted notes purge.
-// - Removes expired selfie files from storage, keeping the database row (day, status, reaction)
-//   so streaks, stars and the pet keep working. Unconfirmed selfies become "retry".
-// - Sweeps any objects in the `selfies` bucket older than 24h not referenced by `public.selfies`.
-// - Purges expired soft-deleted notes and sweeps any objects in `memories/notes/` older than 24h
-//   not referenced by `public.notes`.
+// Deletes selfie photos that are older than 24 hours, purges expired soft-deleted notes,
+// and sweeps orphaned storage objects (>24h old and unreferenced in Postgres) across:
+//   - selfies bucket (selfies.storage_path)
+//   - memories/notes/ (notes.photo_path)
+//   - voice bucket (voice_notes.storage_path)
+//   - memories/letters/ (letters.photo_path)
 // Runs every hour from the database scheduler (see supabase/cron.sql).
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 
@@ -19,6 +18,22 @@ interface StorageListItem {
   created_at?: string | null
   updated_at?: string | null
 }
+
+interface OrphanTarget {
+  resultKey: 'orphanedSelfies' | 'orphanedNotePhotos' | 'orphanedVoiceNotes' | 'orphanedLetterPhotos'
+  bucket: 'selfies' | 'memories' | 'voice'
+  prefix: string
+  table: 'selfies' | 'notes' | 'voice_notes' | 'letters'
+  column: 'storage_path' | 'photo_path'
+}
+
+const ORPHAN_TARGETS: readonly OrphanTarget[] = [
+  { resultKey: 'orphanedSelfies', bucket: 'selfies', prefix: '', table: 'selfies', column: 'storage_path' },
+  { resultKey: 'orphanedNotePhotos', bucket: 'memories', prefix: 'notes', table: 'notes', column: 'photo_path' },
+  { resultKey: 'orphanedVoiceNotes', bucket: 'voice', prefix: '', table: 'voice_notes', column: 'storage_path' },
+  { resultKey: 'orphanedLetterPhotos', bucket: 'memories', prefix: 'letters', table: 'letters', column: 'photo_path' },
+  // Phase 6 ready: { resultKey: 'orphanedCapsuleMedia', bucket: 'memories', prefix: 'capsules', table: 'capsules', column: 'photo_path' }
+]
 
 async function listBucketFiles(
   supabase: SupabaseClient,
@@ -53,8 +68,8 @@ async function listBucketFiles(
 
 async function fetchAllReferencedPaths(
   supabase: SupabaseClient,
-  table: 'selfies' | 'notes',
-  column: 'storage_path' | 'photo_path',
+  table: OrphanTarget['table'],
+  column: OrphanTarget['column'],
 ): Promise<Set<string> | null> {
   const paths = new Set<string>()
   let offset = 0
@@ -109,15 +124,16 @@ Deno.serve(async (req) => {
   if (error) return new Response(`Lookup failed: ${error.message}`, { status: 500 })
 
   let deleted = 0
-  if (rows && rows.length > 0) {
+  const expired = (rows ?? []) as Array<{ id: string; storage_path: string; status: string }>
+  if (expired.length > 0) {
     // Files first. If this fails we touch nothing, so the next hourly run simply tries again.
     const { error: removeError } = await supabase.storage
       .from('selfies')
-      .remove(rows.map((r) => r.storage_path as string))
+      .remove(expired.map((r) => r.storage_path))
     if (removeError) return new Response(`Could not remove files: ${removeError.message}`, { status: 500 })
 
-    const pending = rows.filter((r) => r.status === 'pending').map((r) => r.id)
-    const rest = rows.filter((r) => r.status !== 'pending').map((r) => r.id)
+    const pending = expired.filter((r) => r.status === 'pending').map((r) => r.id)
+    const rest = expired.filter((r) => r.status !== 'pending').map((r) => r.id)
 
     if (pending.length) {
       const { error: e } = await supabase
@@ -136,37 +152,32 @@ Deno.serve(async (req) => {
     deleted = rows.length
   }
 
-  // 2. Sweep orphaned objects in `selfies` bucket older than 24h not referenced by any selfie row.
-  let orphanedSelfies = 0
-  const referencedSelfies = await fetchAllReferencedPaths(supabase, 'selfies', 'storage_path')
-  if (referencedSelfies !== null) {
-    const selfieFiles = await listBucketFiles(supabase, 'selfies', '')
-    const staleSelfieOrphans = selfieFiles
-      .filter((f) => f.createdAtMs !== null && f.createdAtMs <= orphanCutoffMs && !referencedSelfies.has(f.path))
-      .map((f) => f.path)
-    if (staleSelfieOrphans.length > 0) {
-      orphanedSelfies = await removeInChunks(supabase, 'selfies', staleSelfieOrphans)
-    }
-  }
-
-  // 3. Purge expired soft-deleted notes (best-effort) and sweep orphaned note photos in `memories/notes/`.
+  // 2. Purge expired soft-deleted notes before sweeping note photos.
   try {
     await supabase.rpc('purge_deleted_notes')
   } catch {
     // Safe if 0006 has not been applied yet.
   }
 
-  let orphanedNotePhotos = 0
-  const referencedNotes = await fetchAllReferencedPaths(supabase, 'notes', 'photo_path')
-  if (referencedNotes !== null) {
-    const noteFiles = await listBucketFiles(supabase, 'memories', 'notes')
-    const staleNoteOrphans = noteFiles
-      .filter((f) => f.createdAtMs !== null && f.createdAtMs <= orphanCutoffMs && !referencedNotes.has(f.path))
+  // 3. Table-driven orphan sweep across selfies, note photos, voice notes, and letter photos.
+  const counts: Record<OrphanTarget['resultKey'], number> = {
+    orphanedSelfies: 0,
+    orphanedNotePhotos: 0,
+    orphanedVoiceNotes: 0,
+    orphanedLetterPhotos: 0,
+  }
+
+  for (const target of ORPHAN_TARGETS) {
+    const referenced = await fetchAllReferencedPaths(supabase, target.table, target.column)
+    if (referenced === null) continue
+    const files = await listBucketFiles(supabase, target.bucket, target.prefix)
+    const staleOrphans = files
+      .filter((f) => f.createdAtMs !== null && f.createdAtMs <= orphanCutoffMs && !referenced.has(f.path))
       .map((f) => f.path)
-    if (staleNoteOrphans.length > 0) {
-      orphanedNotePhotos = await removeInChunks(supabase, 'memories', staleNoteOrphans)
+    if (staleOrphans.length > 0) {
+      counts[target.resultKey] = await removeInChunks(supabase, target.bucket, staleOrphans)
     }
   }
 
-  return Response.json({ deleted, orphanedSelfies, orphanedNotePhotos })
+  return Response.json({ deleted, ...counts })
 })

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { CornerData } from './cornerData'
 import {
   DEFAULT_ITEM_PREFS,
@@ -5,10 +6,14 @@ import {
   DEFAULT_PUSH_PREFS,
   NOTIFICATION_MODULES,
   buildNotifications,
+  formatPushTitle,
+  getBellLastOpenedAt,
   isWithinQuietHours,
   parseNotificationPrefs,
+  setBellLastOpenedAt,
   urlBase64ToUint8Array,
 } from './notifications'
+import { DEFAULT_ITEM_BY_TYPE, DEFAULT_PUSH_BY_TYPE } from '../../supabase/functions/_shared/webpush'
 import { PATHS } from './paths'
 
 const NOW = new Date('2026-12-16T10:00:00Z')
@@ -158,5 +163,25 @@ describe('buildNotifications', () => {
   it('decodes url-safe base64 VAPID keys into Uint8Array', () => {
     const bytes = urlBase64ToUint8Array('AQID')
     expect(Array.from(bytes)).toEqual([1, 2, 3])
+  })
+
+  it('keeps client and server notification preference defaults in exact parity (zero key drift)', () => {
+    expect(DEFAULT_ITEM_BY_TYPE).toEqual(DEFAULT_ITEM_PREFS)
+    expect(DEFAULT_PUSH_BY_TYPE).toEqual(DEFAULT_PUSH_PREFS)
+  })
+
+  it('persists per-device bell last-opened timestamp and generates spoiler-free push titles', () => {
+    setBellLastOpenedAt('user-1', '2026-12-16T11:00:00Z')
+    expect(getBellLastOpenedAt('user-1')).toBe('2026-12-16T11:00:00Z')
+    expect(formatPushTitle('letter', 'Sunny')).toContain('💌')
+    expect(formatPushTitle('big-hug', 'Sunny')).toContain('🤗')
+  })
+
+  it('keeps public/sw.js free of silent remote dismiss pushes, supports renotify override, and uses postMessage navigation', () => {
+    const sw = readFileSync('public/sw.js', 'utf8')
+    expect(sw).not.toContain("parsed.action === 'dismiss'")
+    expect(sw).toContain('parsed.renotify !== false')
+    expect(sw).toContain("type: 'olc-navigate'")
+    expect(sw).toContain('self.registration.showNotification')
   })
 })

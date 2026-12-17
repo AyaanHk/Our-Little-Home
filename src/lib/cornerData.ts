@@ -73,11 +73,21 @@ export interface CornerData {
   feelingsUnseen: number
   recentFeelings: RecentFeeling[]
   lettersWaiting: number
-  deliveredLettersWaiting?: { id: string; from_id: string; deliver_at: string }[]
+  deliveredLettersWaiting?: { id: string; from_id: string; deliver_at: string; open_together?: boolean }[]
   unredeemedPromisesForMe?: number
   activePromisesForMe?: { id: string; from_id: string; title: string; created_at: string; expires_at: string | null }[]
-  recentVoiceNotes?: { id: string; from_id: string; duration_s: number; caption: string | null; created_at: string }[]
+  recentVoiceNotes?: {
+    id: string
+    from_id: string
+    duration_s: number
+    caption: string | null
+    created_at: string
+    listened_at?: string | null
+    play_count?: number
+  }[]
   latestUnseenFeeling?: RecentFeeling | null
+  totalFeelingsCount?: number
+  usedLegacyFallback?: boolean
   capsulesWaiting: number
   recentNotes: number
   events: FeedEvent[]
@@ -209,9 +219,19 @@ interface AssembleInput {
   surprise: { content: Record<string, unknown> } | null
   unseenFeelings: { id: string; type: string }[]
   recentFeelings: RecentFeeling[]
-  letters: { id: string; from_id: string; deliver_at: string }[]
+  totalFeelingsCount?: number
+  usedLegacyFallback?: boolean
+  letters: { id: string; from_id: string; deliver_at: string; open_together?: boolean }[]
   promises: { id: string; from_id: string; title: string; created_at: string; expires_at: string | null }[]
-  voiceNotes: { id: string; from_id: string; duration_s: number; caption: string | null; created_at: string }[]
+  voiceNotes: {
+    id: string
+    from_id: string
+    duration_s: number
+    caption: string | null
+    created_at: string
+    listened_at?: string | null
+    play_count?: number
+  }[]
   capsules: { id: string; author_id: string; unlock_at: string; opened_at: string | null }[]
   recentNotes: number
   events: FeedEvent[]
@@ -264,6 +284,8 @@ function assembleCornerData(input: AssembleInput): CornerData {
     activePromisesForMe,
     recentVoiceNotes: input.voiceNotes,
     latestUnseenFeeling,
+    totalFeelingsCount: input.totalFeelingsCount ?? input.recentFeelings.filter((f) => f.type !== 'care-package').length,
+    usedLegacyFallback: input.usedLegacyFallback ?? false,
     capsulesWaiting: input.capsules.filter((c) => c.author_id !== input.meId && !c.opened_at).length,
     recentNotes: input.recentNotes,
     events: input.events,
@@ -394,6 +416,7 @@ async function loadCornerDataLegacy(
     surprise: surprise[0] ?? null,
     unseenFeelings,
     recentFeelings,
+    usedLegacyFallback: true,
     letters,
     promises,
     voiceNotes,
@@ -440,7 +463,9 @@ export async function loadCornerData(
     const starsNum = Number(snap.totalStars)
     const weekSelfies = asArray<Pick<SelfieRow, 'author_id' | 'day' | 'status' | 'reaction'>>(snap.weekSelfies)
     const weekStars = asArray<{ amount: number }>(snap.weekStars)
-    const weeklyRecap = isSunday ? buildWeeklyRecap(weekSelfies, weekStars) : null
+    const weekFeelingsCount = typeof snap.weekFeelingsCount === 'number' ? snap.weekFeelingsCount : undefined
+    const totalFeelingsCount = typeof snap.totalFeelingsCount === 'number' ? snap.totalFeelingsCount : undefined
+    const weeklyRecap = isSunday ? buildWeeklyRecap(weekSelfies, weekStars, weekFeelingsCount) : null
     const rawSurprise = snap.surprise && typeof snap.surprise === 'object' && !Array.isArray(snap.surprise)
       ? (snap.surprise as { content: Record<string, unknown> })
       : null
@@ -462,9 +487,19 @@ export async function loadCornerData(
       surprise: rawSurprise,
       unseenFeelings: asArray<{ id: string; type: string }>(snap.unseenFeelings),
       recentFeelings: asArray<RecentFeeling>(snap.recentFeelings),
-      letters: asArray<{ id: string; from_id: string; deliver_at: string }>(snap.letters),
+      totalFeelingsCount,
+      usedLegacyFallback: false,
+      letters: asArray<{ id: string; from_id: string; deliver_at: string; open_together?: boolean }>(snap.letters),
       promises: asArray<{ id: string; from_id: string; title: string; created_at: string; expires_at: string | null }>(snap.promises),
-      voiceNotes: asArray<{ id: string; from_id: string; duration_s: number; caption: string | null; created_at: string }>(snap.voiceNotes),
+      voiceNotes: asArray<{
+        id: string
+        from_id: string
+        duration_s: number
+        caption: string | null
+        created_at: string
+        listened_at?: string | null
+        play_count?: number
+      }>(snap.voiceNotes),
       capsules: asArray<{ id: string; author_id: string; unlock_at: string; opened_at: string | null }>(snap.capsules),
       recentNotes: Number(snap.recentNotes) || 0,
       events: asArray<FeedEvent>(snap.events),

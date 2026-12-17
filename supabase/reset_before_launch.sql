@@ -2,7 +2,7 @@
 -- DANGER / WARNING: DESTRUCTIVE RESET SCRIPT — NEVER RUN ON A LIVE DATABASE!
 -- =============================================================================
 -- This script PERMANENTLY DELETES ALL tables, data, triggers, functions, and
--- storage policies created by migrations 0001 through 0009.
+-- storage policies created by migrations 0001 through 0015.
 --
 -- Use this ONLY on a brand-new or throwaway database BEFORE launch when you
 -- have NOT saved anything real yet (no notes, no selfies, nothing you'd miss).
@@ -18,6 +18,12 @@
 --   7. supabase/migrations/0007_wish_resolve_approval.sql
 --   8. supabase/migrations/0008_phase4_audit_polish.sql
 --   9. supabase/migrations/0009_reach_out_notifications_realtime.sql
+--  10. supabase/migrations/0010_realtime_all_tables.sql
+--  11. supabase/migrations/0011_events_feed_delete_sync.sql
+--  12. supabase/migrations/0012_letter_paper_themes.sql
+--  13. supabase/migrations/0013_fix_claim_first_login_realtime_loop.sql
+--  14. supabase/migrations/0014_corner_snapshot_rpc.sql
+--  15. supabase/migrations/0015_phase5_audit_polish.sql
 -- Then run:
 --   select public.setup_two_profiles();
 -- =============================================================================
@@ -43,6 +49,7 @@ drop policy if exists "memories+voice: remove own" on storage.objects;
 
 -- Drop all application tables (CASCADE drops table triggers, policies, indexes, constraints).
 drop table if exists
+  public.push_subscriptions,
   public.daily_surprises, public.events_feed, public.star_ledger, public.badges_earned, public.puzzles,
   public.this_or_that_choices, public.this_or_that_pairs, public.quiz_answers, public.quiz_questions,
   public.comfort_items, public.moods, public.corkboard_items, public.timeline_events, public.capsules,
@@ -52,7 +59,7 @@ drop table if exists
   public.questions, public.gratitude_items, public.notes, public.app_settings, public.profiles
   cascade;
 
--- Drop all functions created across 0001 through 0009.
+-- Drop all functions created across 0001 through 0015.
 drop function if exists
   -- 0001_init.sql
   public.limit_profiles(), public.is_member(), public.my_role(), public.i_answered_question(uuid),
@@ -82,7 +89,15 @@ drop function if exists
   -- 0009_reach_out_notifications_realtime.sql
   public.promises_guard(), public.promises_events_trg(),
   public.letters_guard(), public.letters_events_trg(),
-  public.voice_notes_guard(), public.voice_notes_events_trg();
+  public.voice_notes_guard(), public.voice_notes_events_trg(),
+  -- 0011_events_feed_delete_sync.sql
+  public.promises_cleanup_events_trg(), public.voice_notes_cleanup_events_trg(),
+  public.feelings_cleanup_events_trg(), public.selfies_cleanup_events_trg(),
+  public.room_unlocks_cleanup_events_trg(), public.pet_state_cleanup_events_trg(),
+  -- 0014_corner_snapshot_rpc.sql
+  public.get_corner_snapshot(date, timestamptz, timestamptz, uuid, date, timestamptz),
+  -- 0015_phase5_audit_polish.sql
+  public.push_subscriptions_guard(), public.mark_voice_note_played(uuid);
 
 notify pgrst, 'reload schema';
 commit;

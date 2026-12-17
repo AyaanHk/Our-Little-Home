@@ -42,6 +42,7 @@ vi.mock('../../app/AuthProvider', () => ({
 }))
 
 vi.mock('../../app/CornerData', () => ({
+  useRealtimeTables: () => undefined,
   useCornerData: () => ({
     data: { day: '2026-12-14', todaySelfies: [] },
     loading: false,

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
-import { useCornerData } from '../../app/CornerData'
+import { useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
@@ -122,7 +122,6 @@ function JarEntryForm({ kind, senderName, onAdded }: { kind: GratitudeKind; send
 
 export function JarTab() {
   const { profile, other } = useAuth()
-  const { realtimeTick } = useCornerData()
   const { show } = useToast()
   const [picked, setPicked] = useState<JarItem | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
@@ -193,10 +192,9 @@ export function JarTab() {
     30_000,
   )
 
-  useEffect(() => {
-    if ((realtimeTick ?? 0) > 0) void loaded.reload()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [realtimeTick])
+  useRealtimeTables(['gratitude_items', 'notes'], () => {
+    void loaded.reload()
+  })
 
   if (!profile) return null
   if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />

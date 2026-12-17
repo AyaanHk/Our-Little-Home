@@ -2,7 +2,7 @@
 
 A tiny private website for two. React + Vite + Tailwind on the front, Supabase for the database, sign-in and storage, GitHub Pages for hosting. Everything here runs on free plans.
 
-> **Build status:** Phase 5 of 8 done (version 0.5.8): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, Daily Notes, Show Up (daily selfie check-in), central stars & unlocks engine, Our Little World (pet, room, season & weather), **Reach Out** (Send a Feeling, Little Promises, Mailbox, Voice Note Drawer), **Notifications** (in-app bell + preferences + optional Web Push), and **Supabase Realtime**. See "What works today" at the bottom.
+> **Build status:** Phase 5 of 8 done (version 0.5.10): foundation, nicknames and passwords, the illustrated home town, Mood & Weather, Daily Notes, Show Up (daily selfie check-in), central stars & unlocks engine, Our Little World (pet, room, season & weather), **Reach Out** (Send a Feeling with Hold-to-Hug, Little Promises tickets, Mailbox with wax seals, postmarks & Open Together, Voice Note Drawer with cassette waveforms & replay counts), **Notifications** (in-app bell + per-device read state + preferences + optional Web Push + scheduled due-time letter/capsule notifier), and **Supabase Realtime + Presence**. See "What works today" at the bottom.
 
 ## Selfies: how they work
 
@@ -149,7 +149,7 @@ Every command should succeed with zero errors (and `npm audit` should report `0 
 - Send a care package and verify the Home **Right now** item links straight to **Mood & Weather → Comfort Menu** and the unread badge appears on **Mood & Weather**.
 
 ### Step 6: Version sync, clean repo & delivery zip hygiene
-- `package.json`, `package-lock.json`, `src/lib/version.ts`, and `README.md` are all synced to `0.4.1`.
+- `package.json`, `package-lock.json`, `src/lib/version.ts`, `public/sw.js`, and `README.md` are all synced to `0.5.10`.
 - Complete SQL migration sequence (run once, in order):
   1. `supabase/migrations/0001_init.sql` — core tables, RLS, storage buckets, 24h selfie rules
   2. `supabase/migrations/0002_nicknames_by_each_other.sql` — `set_nickname()` RPC
@@ -159,6 +159,13 @@ Every command should succeed with zero errors (and `npm audit` should report `0 
   6. `supabase/migrations/0006_note_edit_delete_windows.sql` — 15-min edit window, 48-hour delete window, 24-hour post-delete `purge_deleted_notes()` + hourly pg_cron job
   7. `supabase/migrations/0007_wish_resolve_approval.sql` — Little Wish resolution ownership, finality, and `request_wish_resolve()` / `respond_wish_resolve()` approval RPCs
   8. `supabase/migrations/0008_phase4_audit_polish.sql` — `star_total()`, unified `show_up_streak_summary()` + `show_up_streak_days()`, timezone-aware `interact_pet()`, 5/local-day note & gratitude star caps, 24-char `pet_name` CHECK, per-person `profiles.weather_window`
+  9. `supabase/migrations/0009_reach_out_notifications_realtime.sql` — Reach Out tables, guards, star caps, `notification_prefs`, and Realtime publication
+  10. `supabase/migrations/0010_realtime_all_tables.sql` — full Realtime table coverage & `REPLICA IDENTITY FULL`
+  11. `supabase/migrations/0011_events_feed_delete_sync.sql` — automatic `events_feed` cleanup on source row deletion
+  12. `supabase/migrations/0012_letter_paper_themes.sql` — `'mint'` and `'pet'` stationery paper themes
+  13. `supabase/migrations/0013_fix_claim_first_login_realtime_loop.sql` — prevents redundant `profiles` Realtime writes on repeat logins
+  14. `supabase/migrations/0014_corner_snapshot_rpc.sql` — single-RPC `get_corner_snapshot()` consolidating home/corner reads
+  15. `supabase/migrations/0015_phase5_audit_polish.sql` — owner-only `push_subscriptions` table (migrating existing subscriptions), `letters.notified_at` & `capsules.notified_at`, `letters.open_together`, `voice_notes.listened_at` & `play_count` + `mark_voice_note_played()`, server-clock `get_corner_snapshot()` with Warmth Jar counts, and `todays_question()` duplicate-answer fix
 - `.gitattributes` enforces LF line endings across text/code files and `.gitignore` excludes local dependencies, build output, and scratch folders (`README.md` and `changes.md` are tracked in Git).
 - **Clean delivery zip checklist:** Before zipping this folder to share or back up, exclude:
   - `node_modules/`
@@ -300,6 +307,41 @@ git commit -m "v0.5.0 - Phase 5 Reach Out, Notifications, and Realtime"
 git push
 ```
 Wait for the green tick in **GitHub Actions → Deploy to GitHub Pages**, then open your live site and confirm **Settings → About** shows **Version 0.5.0**.
+
+## Manual Steps Required for Version 0.5.10 (Phase 5 Audit, Polish & Experience Upgrades)
+
+Follow these steps in order after pulling the `v0.5.10` changes. No active data is deleted; existing push subscriptions are automatically migrated to the new owner-only `public.push_subscriptions` table.
+
+### Step 1: Check which migrations (`0010`–`0015`) are applied on your live Supabase project
+Run this read-only check in **Supabase Dashboard → SQL Editor → New query**:
+```sql
+select
+  exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'promises_cleanup_events_trg') as has_0011,
+  exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'get_corner_snapshot') as has_0014,
+  exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'mark_voice_note_played') as has_0015;
+```
+Run any missing migrations in order (`0010` → `0011` → `0012` → `0013` → `0014` → `0015`) in **SQL Editor → New query → Run** (choose **"Run with RLS"**). Each file runs in a single atomic transaction. **Never** run `supabase/reset_before_launch.sql` on a live database.
+
+### Step 2: Deploy / redeploy Edge Functions
+Three Edge Functions need to be deployed (they share `supabase/functions/_shared/webpush.ts`):
+1. **`send-push`** (`supabase/functions/send-push/index.ts`, **Verify JWT: ON**): reads/prunes `public.push_subscriptions`, enforces Web Push host allow-list, and removes silent dismiss pushes.
+2. **`cleanup-selfies`** (`supabase/functions/cleanup-selfies/index.ts`, **Verify JWT: OFF**, uses `CLEANUP_SECRET`): table-driven orphan sweep now also cleans orphaned `voice/` clips and `memories/letters/` photos (>24h).
+3. **`notify-due`** (NEW — `supabase/functions/notify-due/index.ts`, **Verify JWT: OFF**, uses `CLEANUP_SECRET` + existing `VAPID_*` secrets): sends spoiler-free due-time push alerts for delayed letters and Phase 6 time capsules while respecting quiet hours.
+
+**Via Supabase CLI:**
+```bash
+supabase functions deploy send-push
+supabase functions deploy cleanup-selfies --no-verify-jwt
+supabase functions deploy notify-due --no-verify-jwt
+```
+
+### Step 3: Schedule the `notify-due` cron job (every 5 minutes)
+Open `supabase/cron.sql`, replace `YOUR_PROJECT_URL`, `YOUR_ANON_KEY`, and `YOUR_CLEANUP_WORD`, and run the `notify-due-every-5m` `cron.schedule(...)` block in **Supabase Dashboard → SQL Editor** (keep your existing `cleanup-selfies-hourly` job).
+
+### Step 4: Push to GitHub Pages & verify on real devices
+1. Commit and push to `main`. Wait for **Deploy to GitHub Pages** (runs `lint`, `typecheck:functions`, `test`, `build`).
+2. Confirm **Settings → About** shows **Version 0.5.10** (and no "database update waiting" banner).
+3. On iOS Safari (Home Screen PWA) and Android Chrome: re-verify **Settings → Notifications → Send test push**, tap a notification to confirm in-app navigation without a full page reload, and test Hold-to-Hug, Wax-Seal + Postmark letters, Open Together presence, and Voice Note cassette playback.
 
 ## What works today (Phase 5)
 - Sign-in, private two-person access, "this corner is private" screen for anyone else

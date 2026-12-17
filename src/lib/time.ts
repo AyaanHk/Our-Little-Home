@@ -15,10 +15,18 @@ export function daysOfUs(startDate: string, timeZone: string, now: Date = new Da
 
 export function greetingFor(timeZone: string, now: Date = new Date()): string {
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hour12: false }).format(now)) % 24
-  if (hour < 5) return 'Good night'
+  if (hour < 5 || hour >= 22) return 'Good night'
   if (hour < 12) return 'Good morning'
   if (hour < 18) return 'Good afternoon'
   return 'Good evening'
+}
+
+export function greetingEmojiFor(timeZone: string, now: Date = new Date()): string {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hour12: false }).format(now)) % 24
+  if (hour < 5 || hour >= 22) return '🌙'
+  if (hour < 12) return '☀️'
+  if (hour < 18) return '☁️'
+  return '✨'
 }
 
 /** Whole calendar days from today to the given moment, counted in the given time zone (0 = today). */

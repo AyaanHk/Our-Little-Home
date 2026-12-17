@@ -359,12 +359,14 @@ export interface WeeklyRecap {
   starsEarned: number
   daysShownUp: number
   topReaction: string | null
+  feelingsCount?: number
 }
 
-/** Computes a gentle Sunday recap from the current week's selfies and star entries. */
+/** Computes a gentle Sunday recap from the current week's selfies, star entries, and warmth sent. */
 export function buildWeeklyRecap(
   weekSelfies: Pick<SelfieRow, 'author_id' | 'day' | 'status' | 'reaction'>[],
   weekStars: { amount: number }[],
+  feelingsCount?: number,
 ): WeeklyRecap {
   const starsEarned = weekStars.reduce(
     (sum, row) => sum + (Number.isFinite(Number(row.amount)) ? Number(row.amount) : 0),
@@ -400,5 +402,10 @@ export function buildWeeklyRecap(
     }
   }
 
-  return { starsEarned, daysShownUp, topReaction }
+  return {
+    starsEarned,
+    daysShownUp,
+    topReaction,
+    ...(typeof feelingsCount === 'number' ? { feelingsCount } : {}),
+  }
 }

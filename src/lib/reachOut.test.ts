@@ -2,17 +2,23 @@ import {
   FEELING_BUTTONS,
   PROMISE_PRESETS,
   STATIONERY_THEMES,
+  biscuitEmptyCopy,
   clampToFutureDateTime,
   earliestCustomDelivery,
+  endOfLocalDayToIso,
   feelingMetaFor,
   formatDuration,
+  isBigHug,
   isPastDateTime,
   isPromiseExpired,
   letterDeliveryPresets,
   pickVoiceMimeType,
+  snapOutOfQuietHours,
   stationeryClassFor,
   stationeryLabelFor,
   voiceExtensionFor,
+  waveformBarsFor,
+  zonedWallClockToDate,
 } from './reachOut'
 
 describe('reachOut pure helpers', () => {
@@ -105,5 +111,41 @@ describe('reachOut pure helpers', () => {
     expect(pickVoiceMimeType(undefined)).toEqual({ mimeType: '', extension: 'webm' })
     expect(voiceExtensionFor('audio/mpeg')).toBe('mp3')
     expect(voiceExtensionFor('audio/ogg;codecs=opus')).toBe('ogg')
+  })
+
+  it('resolves DST transitions accurately with two-pass zonedWallClockToDate and local end-of-day promise expiry', () => {
+    // US spring-forward day (2026-03-08): 09:00 EDT is UTC-4 => 13:00Z
+    const springMorning = zonedWallClockToDate('2026-03-08', 9, 0, 'America/New_York')
+    expect(springMorning.toISOString()).toBe('2026-03-08T13:00:00.000Z')
+
+    // US fall-back day (2026-11-01): 09:00 EST is UTC-5 => 14:00Z
+    const fallMorning = zonedWallClockToDate('2026-11-01', 9, 0, 'America/New_York')
+    expect(fallMorning.toISOString()).toBe('2026-11-01T14:00:00.000Z')
+
+    // C4: Promise expiry in America/Los_Angeles (UTC-8 in Dec) is next-day 07:59:59Z, not UTC 23:59:59Z
+    expect(endOfLocalDayToIso('2026-12-20', 'America/Los_Angeles')).toBe('2026-12-21T07:59:59.000Z')
+    // Asia/Karachi (UTC+5): 23:59:59 local is 18:59:59Z same day
+    expect(endOfLocalDayToIso('2026-12-20', 'Asia/Karachi')).toBe('2026-12-20T18:59:59.000Z')
+  })
+
+  it('snaps Later today letter preset out of quiet hours and generates deterministic waveforms & Biscuit copy', () => {
+    const lateEvening = new Date('2026-12-16T21:00:00Z') // +3h = 00:00 inside 22:30..07:30 quiet hours
+    const snapped = snapOutOfQuietHours(new Date('2026-12-17T00:00:00Z'), 'UTC', {
+      enabled: true,
+      start: '22:30',
+      end: '07:30',
+    })
+    expect(snapped.snapped).toBe(true)
+    expect(snapped.date.toISOString()).toBe('2026-12-17T07:30:00.000Z')
+
+    const presets = letterDeliveryPresets('UTC', lateEvening, { enabled: true, start: '22:30', end: '07:30' })
+    expect(presets[0].iso).toBe('2026-12-17T07:30:00.000Z')
+    expect(presets[0].hint).toContain('sleepy hours')
+
+    expect(waveformBarsFor('note-abc', 16)).toEqual(waveformBarsFor('note-abc', 16))
+    expect(waveformBarsFor('note-abc', 16)).toHaveLength(16)
+    expect(biscuitEmptyCopy('mailbox', 4)).toBeTruthy()
+    expect(isBigHug({ type: 'hug', item: 'big-hug' })).toBe(true)
+    expect(isBigHug({ type: 'hug', item: null })).toBe(false)
   })
 })

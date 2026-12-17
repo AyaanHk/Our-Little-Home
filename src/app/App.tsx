@@ -1,5 +1,5 @@
-import { Suspense, lazy } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { Suspense, lazy, useEffect } from 'react'
+import { BrowserRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { useAuth } from './AuthProvider'
 import { Layout } from './Layout'
 import { Login } from '../components/Login'
@@ -14,6 +14,23 @@ const ModuleRoute = lazy(() => import('./ModuleRoute').then((m) => ({ default: m
 const NotFound = lazy(() => import('./ModuleRoute').then((m) => ({ default: m.NotFound })))
 
 const ROUTE_FALLBACK = <div aria-hidden="true" className="h-64 animate-pulse rounded-card bg-card" />
+
+function SwNavigateListener() {
+  const navigate = useNavigate()
+  useEffect(() => {
+    const sw = typeof navigator !== 'undefined' && 'serviceWorker' in navigator ? navigator.serviceWorker : null
+    if (!sw?.addEventListener) return
+    const onMessage = (ev: MessageEvent) => {
+      const msg = ev.data as { type?: unknown; url?: unknown } | null
+      if (msg?.type === 'olc-navigate' && typeof msg.url === 'string' && msg.url.startsWith('/') && !msg.url.startsWith('//')) {
+        navigate(msg.url)
+      }
+    }
+    sw.addEventListener('message', onMessage)
+    return () => sw.removeEventListener('message', onMessage)
+  }, [navigate])
+  return null
+}
 
 export function App() {
   const { status } = useAuth()
@@ -31,6 +48,7 @@ export function App() {
 
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL}>
+      <SwNavigateListener />
       <Suspense fallback={ROUTE_FALLBACK}>
         <Routes>
           <Route element={<Layout />}>
