@@ -13,7 +13,7 @@ select cron.schedule(
   '0 * * * *',
   $$
   select net.http_post(
-    url := 'https://jysqxlqpqdpliwtpjmrk.supabase.co/functions/v1/cleanup-selfies',
+    url := 'YOUR_PROJECT_URL/functions/v1/cleanup-selfies',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
       'Authorization', 'Bearer YOUR_ANON_KEY',

@@ -3,6 +3,7 @@ import { useAuth } from './AuthProvider'
 import { useCornerData } from './CornerData'
 import { MODULES } from './modules'
 import { buildBadges } from '../lib/badges'
+import { PATHS } from '../lib/paths'
 import { DayMilestoneBanner } from '../components/DayMilestoneBanner'
 import { RightNow } from '../components/RightNow'
 import { TodayRibbon } from '../components/TodayRibbon'
@@ -23,6 +24,34 @@ export function HomePage() {
       <TownHero />
       <DayMilestoneBanner />
       <TodayRibbon />
+
+      {(data?.onThisDayCount ?? 0) > 0 && (
+        <Link
+          to={PATHS.onThisDay}
+          data-testid="on-this-day-home-card"
+          className="on-this-day-card card flex min-h-[68px] items-center justify-between gap-3 transition-transform active:scale-[0.99]"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-peach text-2xl"
+            >
+              🌅
+            </span>
+            <div className="min-w-0">
+              <p className="font-heading text-lg font-semibold leading-tight text-ink">On This Day</p>
+              <p className="text-sm text-ink-soft">
+                {(data?.onThisDayCount ?? 0) === 1
+                  ? '1 memory from an earlier month or year'
+                  : `${data?.onThisDayCount} memories from earlier months or years`}
+              </p>
+            </div>
+          </div>
+          <span className="shrink-0 rounded-full bg-bg px-3 py-1.5 text-sm font-semibold text-primary">
+            Look back →
+          </span>
+        </Link>
+      )}
 
       {/* Phones: bubble cards. Bigger screens open places by tapping the buildings above. */}
       <section aria-label="Places in our corner" className="grid grid-cols-2 gap-3 md:hidden">

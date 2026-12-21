@@ -215,6 +215,22 @@ describe('"Right now" feed', () => {
       { key: 'event-vn1', emoji: '🎙️', text: 'Moonie left you a voice note', to: PATHS.voiceNotes },
     ])
   })
+  it('renders Phase 6 capsule, timeline, corkboard, and upcoming capsule events with links', () => {
+    const d = empty({
+      events: [
+        { id: 'c1', type: 'capsule_unlocked', actor_id: OTHER, payload: { title: 'Summer trip' }, created_at: NOW.toISOString() },
+        { id: 't1', type: 'timeline_event', actor_id: ME, payload: { title: 'First tea', emoji: '☕' }, created_at: NOW.toISOString() },
+        { id: 'p1', type: 'corkboard_pin', actor_id: OTHER, payload: { corkboard_id: 'cb-1' }, created_at: NOW.toISOString() },
+      ],
+      upcomingCapsules: [{ id: 'uc1', author_id: OTHER, unlock_at: '2026-12-13T09:00:00Z' }],
+    })
+    expect(buildFeed(d, names, ME, 'UTC', NOW)).toEqual([
+      { key: 'event-c1', emoji: '🔮', text: 'Moonie opened a time capsule: Summer trip', to: PATHS.capsules },
+      { key: 'event-t1', emoji: '☕', text: 'You added a milestone: First tea', to: PATHS.timeline },
+      { key: 'event-p1', emoji: '📌', text: 'Moonie pinned a photo to the corkboard', to: PATHS.corkboard },
+      { key: 'capsule-uc1', emoji: '🔮', text: 'New capsule unlocks in 3 days', to: PATHS.capsules },
+    ])
+  })
 })
 
 describe('mood orbs', () => {

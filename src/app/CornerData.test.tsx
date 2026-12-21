@@ -106,7 +106,7 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     vi.useRealTimers()
   })
 
-  it('subscribes to all 16 tables, debounces burst events, dismisses local notifications on delete, and polls when disconnected', async () => {
+  it('subscribes to all 19 tables, debounces burst events, dismisses local notifications on delete, and polls when disconnected', async () => {
     function Probe() {
       const { realtimeConnected, realtimeTick } = useCornerData()
       return <div data-testid="probe">{`${realtimeConnected}|${realtimeTick}`}</div>
@@ -121,7 +121,7 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     })
 
     expect(loadMock).toHaveBeenCalledTimes(1)
-    expect(channelState.handlers.length).toBe(16)
+    expect(channelState.handlers.length).toBe(19)
 
     // Subscribe succeeds -> connected = true, safety poll is 60s
     await act(async () => {
@@ -137,13 +137,22 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     // Burst of 3 realtime events within 400ms -> debounced to 1 refresh + tick = 1
     // Deleting a note also dismisses its local notification immediately when keepDeletedNotifications is false
     const notesHandler = channelState.handlers.find((h) => h.table === 'notes')!
+    const capsulesHandler = channelState.handlers.find((h) => h.table === 'capsules')!
+    const timelineHandler = channelState.handlers.find((h) => h.table === 'timeline_events')!
+    const corkboardHandler = channelState.handlers.find((h) => h.table === 'corkboard_items')!
     await act(async () => {
       channelState.handlers[0].cb()
       notesHandler.cb({ eventType: 'DELETE', old: { id: 'n-42' } })
+      capsulesHandler.cb({ eventType: 'DELETE', old: { id: 'c-7' } })
+      timelineHandler.cb({ eventType: 'UPDATE', new: { id: 'tl-9', deleted_at: '2026-12-16T10:00:00Z' } })
+      corkboardHandler.cb({ eventType: 'UPDATE', new: { id: 'cb-3', deleted_at: '2026-12-16T10:00:00Z' } })
       channelState.handlers[2].cb()
       vi.advanceTimersByTime(450)
     })
     expect(dismissLocalMock).toHaveBeenCalledWith('note-n-42')
+    expect(dismissLocalMock).toHaveBeenCalledWith('capsule-c-7')
+    expect(dismissLocalMock).toHaveBeenCalledWith('timeline-tl-9')
+    expect(dismissLocalMock).toHaveBeenCalledWith('corkboard-cb-3')
     expect(loadMock).toHaveBeenCalledTimes(2)
     expect(container.textContent).toBe('true|1')
 

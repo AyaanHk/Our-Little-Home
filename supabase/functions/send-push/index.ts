@@ -23,10 +23,10 @@ const DEFAULT_ITEM_BY_TYPE: Record<string, boolean> = {
   carePackages: true,
   pet: true,
   room: true,
-  capsules: false,
-  timeline: false,
-  corkboard: false,
-  onThisDay: false,
+  capsules: true,
+  timeline: true,
+  corkboard: true,
+  onThisDay: true,
   quiz: false,
   puzzles: false,
   thisOrThat: false,
@@ -60,7 +60,7 @@ const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {
   capsules: false,
   timeline: false,
   corkboard: false,
-  onThisDay: false,
+  onThisDay: true,
   quiz: false,
   puzzles: false,
   thisOrThat: false,
@@ -87,7 +87,7 @@ const LEGACY_GROUP_FALLBACK: Record<string, string> = {
 
 const ALLOWED_TYPES = new Set(Object.keys(DEFAULT_ITEM_BY_TYPE))
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/
-const TAG_RE = /^(note|promise|voice|letter|capsule|feeling)-[a-zA-Z0-9-]{1,64}$/
+const TAG_RE = /^(note|promise|voice|letter|capsule|feeling|timeline|corkboard)-[a-zA-Z0-9-]{1,64}$/
 const ALLOWED_PUSH_HOST_RE =
   /^(fcm\.googleapis\.com|[a-z0-9-]+\.push\.services\.mozilla\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/i
 

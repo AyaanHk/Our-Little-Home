@@ -4,6 +4,8 @@
 //   - memories/notes/ (notes.photo_path)
 //   - voice bucket (voice_notes.storage_path)
 //   - memories/letters/ (letters.photo_path)
+//   - memories/timeline/ (timeline_events.photo_path)
+//   - memories/corkboard/ (corkboard_items.photo_path)
 // Runs every hour from the database scheduler (see supabase/cron.sql).
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 
@@ -20,10 +22,16 @@ interface StorageListItem {
 }
 
 interface OrphanTarget {
-  resultKey: 'orphanedSelfies' | 'orphanedNotePhotos' | 'orphanedVoiceNotes' | 'orphanedLetterPhotos'
+  resultKey:
+    | 'orphanedSelfies'
+    | 'orphanedNotePhotos'
+    | 'orphanedVoiceNotes'
+    | 'orphanedLetterPhotos'
+    | 'orphanedTimelinePhotos'
+    | 'orphanedCorkboardPhotos'
   bucket: 'selfies' | 'memories' | 'voice'
   prefix: string
-  table: 'selfies' | 'notes' | 'voice_notes' | 'letters'
+  table: 'selfies' | 'notes' | 'voice_notes' | 'letters' | 'timeline_events' | 'corkboard_items'
   column: 'storage_path' | 'photo_path'
 }
 
@@ -32,7 +40,8 @@ const ORPHAN_TARGETS: readonly OrphanTarget[] = [
   { resultKey: 'orphanedNotePhotos', bucket: 'memories', prefix: 'notes', table: 'notes', column: 'photo_path' },
   { resultKey: 'orphanedVoiceNotes', bucket: 'voice', prefix: '', table: 'voice_notes', column: 'storage_path' },
   { resultKey: 'orphanedLetterPhotos', bucket: 'memories', prefix: 'letters', table: 'letters', column: 'photo_path' },
-  // Phase 6 ready: { resultKey: 'orphanedCapsuleMedia', bucket: 'memories', prefix: 'capsules', table: 'capsules', column: 'photo_path' }
+  { resultKey: 'orphanedTimelinePhotos', bucket: 'memories', prefix: 'timeline', table: 'timeline_events', column: 'photo_path' },
+  { resultKey: 'orphanedCorkboardPhotos', bucket: 'memories', prefix: 'corkboard', table: 'corkboard_items', column: 'photo_path' },
 ]
 
 async function listBucketFiles(
@@ -159,12 +168,14 @@ Deno.serve(async (req) => {
     // Safe if 0006 has not been applied yet.
   }
 
-  // 3. Table-driven orphan sweep across selfies, note photos, voice notes, and letter photos.
+  // 3. Table-driven orphan sweep across selfies, note photos, voice notes, letter photos, timeline & corkboard photos.
   const counts: Record<OrphanTarget['resultKey'], number> = {
     orphanedSelfies: 0,
     orphanedNotePhotos: 0,
     orphanedVoiceNotes: 0,
     orphanedLetterPhotos: 0,
+    orphanedTimelinePhotos: 0,
+    orphanedCorkboardPhotos: 0,
   }
 
   for (const target of ORPHAN_TARGETS) {

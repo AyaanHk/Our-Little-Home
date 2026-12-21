@@ -8,6 +8,7 @@ import {
   buildNotifications,
   formatPushTitle,
   getBellLastOpenedAt,
+  isDeletableNotificationKey,
   isWithinQuietHours,
   parseNotificationPrefs,
   setBellLastOpenedAt,
@@ -49,7 +50,10 @@ describe('notification preferences and quiet hours', () => {
     expect(DEFAULT_ITEM_PREFS.notes).toBe(true)
     expect(DEFAULT_ITEM_PREFS.moodOrb).toBe(true)
     expect(DEFAULT_ITEM_PREFS.pet).toBe(true)
-    expect(DEFAULT_ITEM_PREFS.capsules).toBe(false)
+    expect(DEFAULT_ITEM_PREFS.capsules).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.timeline).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.corkboard).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.onThisDay).toBe(true)
     expect(DEFAULT_ITEM_PREFS.quiz).toBe(false)
     expect(DEFAULT_ITEM_PREFS.bucketList).toBe(false)
     expect(DEFAULT_ITEM_PREFS.badges).toBe(false)
@@ -59,6 +63,9 @@ describe('notification preferences and quiet hours', () => {
     expect(DEFAULT_PUSH_PREFS.moodOrb).toBe(true)
     expect(DEFAULT_PUSH_PREFS.pet).toBe(false)
     expect(DEFAULT_PUSH_PREFS.capsules).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.timeline).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.corkboard).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.onThisDay).toBe(true)
   })
 
   it('parses defaults safely and stays backward-compatible with older flat prefs', () => {
@@ -158,6 +165,49 @@ describe('buildNotifications', () => {
 
     const evening = buildNotifications(corner, names, 'me', 'UTC', new Date('2026-12-16T19:30:00Z'))
     expect(evening.some((i) => i.key.startsWith('notif-streak-risk') && i.title.includes('5-day streak'))).toBe(true)
+  })
+
+  it('includes unlocked/upcoming capsules, timeline milestones, corkboard pins, and On This Day when enabled and marks deletable keys', () => {
+    const corner = emptyCorner({
+      onThisDayCount: 2,
+      unlockedCapsulesWaiting: [
+        { id: 'c1', author_id: 'other', title: 'Winter note', to: 'both', unlock_at: NOW.toISOString() },
+      ],
+      upcomingCapsules: [{ id: 'c2', author_id: 'other', unlock_at: '2026-12-19T09:00:00Z' }],
+      events: [
+        {
+          id: 'e-tl',
+          type: 'timeline_event',
+          actor_id: 'other',
+          payload: { timeline_id: 'tl-1', title: 'First hike', emoji: '⛰️' },
+          created_at: NOW.toISOString(),
+        },
+        {
+          id: 'e-cb',
+          type: 'corkboard_pin',
+          actor_id: 'other',
+          payload: { corkboard_id: 'cb-1' },
+          created_at: NOW.toISOString(),
+        },
+      ],
+    })
+    const prefs = parseNotificationPrefs({
+      items: { capsules: true, timeline: true, corkboard: true, onThisDay: true },
+    })
+    const list = buildNotifications(corner, names, 'me', 'UTC', NOW, prefs)
+    expect(list.map((i) => ({ key: i.key, to: i.to, unread: i.unread }))).toEqual([
+      { key: 'notif-capsule-c1', to: PATHS.capsules, unread: true },
+      { key: 'notif-on-this-day-2026-12-16', to: PATHS.onThisDay, unread: false },
+      { key: 'notif-upcoming-capsule-c2', to: PATHS.capsules, unread: false },
+      { key: 'notif-timeline-tl-1', to: PATHS.timeline, unread: false },
+      { key: 'notif-corkboard-cb-1', to: PATHS.corkboard, unread: false },
+    ])
+    expect(list[0].title).toContain('Winter note')
+    expect(list[3].emoji).toBe('⛰️')
+    expect(isDeletableNotificationKey('notif-capsule-c1')).toBe(true)
+    expect(isDeletableNotificationKey('notif-timeline-tl-1')).toBe(true)
+    expect(isDeletableNotificationKey('notif-corkboard-cb-1')).toBe(true)
+    expect(isDeletableNotificationKey('notif-upcoming-capsule-c2')).toBe(false)
   })
 
   it('decodes url-safe base64 VAPID keys into Uint8Array', () => {

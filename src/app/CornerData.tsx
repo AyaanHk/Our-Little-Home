@@ -48,6 +48,9 @@ const REALTIME_TABLES = [
   'comfort_items',
   'profiles',
   'star_ledger',
+  'capsules',
+  'timeline_events',
+  'corkboard_items',
 ] as const
 
 interface RealtimeChangePayload {
@@ -71,6 +74,21 @@ function dismissTagForChange(table: string, payload?: RealtimeChangePayload): st
   }
   if (table === 'voice_notes' && payload.eventType === 'DELETE') {
     return `voice-${id}`
+  }
+  if (table === 'capsules' && payload.eventType === 'DELETE') {
+    return `capsule-${id}`
+  }
+  if (
+    table === 'timeline_events' &&
+    (payload.eventType === 'DELETE' || (payload.eventType === 'UPDATE' && payload.new?.deleted_at != null))
+  ) {
+    return `timeline-${id}`
+  }
+  if (
+    table === 'corkboard_items' &&
+    (payload.eventType === 'DELETE' || (payload.eventType === 'UPDATE' && payload.new?.deleted_at != null))
+  ) {
+    return `corkboard-${id}`
   }
   return null
 }

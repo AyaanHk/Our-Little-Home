@@ -1,0 +1,547 @@
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useAuth } from '../../app/AuthProvider'
+import { useCornerData, useRealtimeTables } from '../../app/CornerData'
+import { useToast } from '../../app/Toast'
+import { CozyDatePicker } from '../../components/CozyDateTimePicker'
+import { EmptyState } from '../../components/EmptyState'
+import { LoadError } from '../../components/LoadError'
+import { Sheet } from '../../components/Sheet'
+import { SignedImage } from '../../components/SignedImage'
+import { SAVE_PROBLEM } from '../../lib/errors'
+import { ImageError, compressImage } from '../../lib/image'
+import {
+  TIMELINE_EMOJIS,
+  buildAnniversaries,
+  type AnniversaryMilestone,
+  type TimelineEventRow,
+} from '../../lib/memories'
+import {
+  cancelMemoryHardDelete,
+  hardDeleteTimelineEvent,
+  scheduleMemoryHardDelete,
+  sweepExpiredSoftDeletedMemories,
+} from '../../lib/memoryCleanup'
+import { preferredName } from '../../lib/names'
+import { dismissLocalNotification, sendPushNotice } from '../../lib/notifications'
+import { PATHS } from '../../lib/paths'
+import { supabase } from '../../lib/supabase'
+import { formatShortDate, todayIn } from '../../lib/time'
+import { useLoad } from '../../lib/useLoad'
+import { softHaptic } from '../../lib/world'
+
+const TIMELINE_COLUMNS = 'id, created_at, created_by, title, event_date, emoji, description, photo_path, deleted_at'
+
+type MergedEntry =
+  | (TimelineEventRow & { isAnniversary?: false })
+  | AnniversaryMilestone
+
+function makeUuid(): string {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+export function TimelinePathTab() {
+  const { profile, other, settings } = useAuth()
+  const { refresh } = useCornerData()
+  const { show } = useToast()
+
+  const meId = profile?.id ?? ''
+  const timeZone = profile?.timezone ?? 'UTC'
+  const todayStr = todayIn(timeZone)
+
+  const [yearFilter, setYearFilter] = useState<string>('all')
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [editing, setEditing] = useState<TimelineEventRow | null>(null)
+  const [title, setTitle] = useState('')
+  const [eventDate, setEventDate] = useState(todayStr)
+  const [emoji, setEmoji] = useState<string>('✨')
+  const [description, setDescription] = useState('')
+  const [photoFile, setPhotoFile] = useState<File | null>(null)
+  const [formError, setFormError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!meId) return
+    void sweepExpiredSoftDeletedMemories(meId)
+  }, [meId])
+
+  const loaded = useLoad<TimelineEventRow[]>(
+    async () => {
+      if (!meId) return []
+      const { data, error } = await supabase
+        .from('timeline_events')
+        .select(TIMELINE_COLUMNS)
+        .is('deleted_at', null)
+        .order('event_date', { ascending: false })
+        .limit(200)
+      if (error) throw error
+      return (data ?? []) as TimelineEventRow[]
+    },
+    `timeline|${meId}`,
+  )
+
+  useRealtimeTables(['timeline_events'], () => {
+    void loaded.reload()
+  })
+
+  const anniversaries = useMemo(
+    () => buildAnniversaries(settings?.start_date, todayStr),
+    [settings?.start_date, todayStr],
+  )
+
+  const mergedEntries = useMemo<MergedEntry[]>(() => {
+    const list: MergedEntry[] = [...(loaded.data ?? []), ...anniversaries]
+    return list.sort((a, b) => b.event_date.localeCompare(a.event_date))
+  }, [loaded.data, anniversaries])
+
+  const years = useMemo(() => {
+    const set = new Set<string>()
+    for (const entry of mergedEntries) {
+      const yr = entry.event_date.slice(0, 4)
+      if (/^\d{4}$/.test(yr)) set.add(yr)
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a))
+  }, [mergedEntries])
+
+  const visibleEntries = yearFilter === 'all'
+    ? mergedEntries
+    : mergedEntries.filter((e) => e.event_date.startsWith(yearFilter))
+
+  if (!profile) return null
+  if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />
+
+  const myName = preferredName(profile, 'You')
+  const otherName = preferredName(other, 'the other person')
+
+  function openAdd() {
+    setEditing(null)
+    setTitle('')
+    setEventDate(todayStr)
+    setEmoji('✨')
+    setDescription('')
+    setPhotoFile(null)
+    setFormError('')
+    setSheetOpen(true)
+  }
+
+  function openEdit(row: TimelineEventRow) {
+    setEditing(row)
+    setTitle(row.title)
+    setEventDate(row.event_date)
+    setEmoji(row.emoji || '✨')
+    setDescription(row.description || '')
+    setPhotoFile(null)
+    setFormError('')
+    setSheetOpen(true)
+  }
+
+  function onPickPhoto(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0] ?? null
+    setFormError('')
+    if (!file) {
+      setPhotoFile(null)
+      return
+    }
+    if (!file.type.startsWith('image/') && !/\.(heic|heif)$/i.test(file.name)) {
+      setFormError('Please pick a photo file.')
+      return
+    }
+    setPhotoFile(file)
+  }
+
+  async function saveMilestone(e: FormEvent) {
+    e.preventDefault()
+    if (!profile || busy) return
+    const trimmedTitle = title.trim()
+    const trimmedDesc = description.trim()
+    if (!trimmedTitle) {
+      setFormError('Give this milestone a short title.')
+      return
+    }
+    if (trimmedTitle.length > 80) {
+      setFormError('Please keep the title under 80 characters.')
+      return
+    }
+    if (trimmedDesc.length > 1000) {
+      setFormError('Please keep the story under 1,000 characters.')
+      return
+    }
+    if (!eventDate) {
+      setFormError('Pick a date for this milestone.')
+      return
+    }
+
+    setBusy(true)
+    setFormError('')
+    let uploadedPhotoPath: string | null = null
+
+    try {
+      if (photoFile) {
+        const compressed = await compressImage(photoFile)
+        const path = `timeline/${profile.id}/${makeUuid()}.webp`
+        const { error: upErr } = await supabase.storage.from('memories').upload(path, compressed, {
+          contentType: 'image/webp',
+          upsert: false,
+        })
+        if (upErr) throw upErr
+        uploadedPhotoPath = path
+      }
+
+      if (editing) {
+        const patch: Record<string, unknown> = {
+          title: trimmedTitle,
+          event_date: eventDate,
+          emoji: emoji || null,
+          description: trimmedDesc || null,
+        }
+        if (uploadedPhotoPath) patch.photo_path = uploadedPhotoPath
+        const { error: updErr } = await supabase
+          .from('timeline_events')
+          .update(patch)
+          .eq('id', editing.id)
+        if (updErr) throw updErr
+        show({ message: 'Milestone updated ✨' })
+      } else {
+        const { data: inserted, error: insErr } = await supabase
+          .from('timeline_events')
+          .insert({
+            title: trimmedTitle,
+            event_date: eventDate,
+            emoji: emoji || null,
+            description: trimmedDesc || null,
+            photo_path: uploadedPhotoPath,
+          })
+          .select('id')
+          .single()
+        if (insErr) throw insErr
+        softHaptic()
+        show({ message: 'Added to our timeline ✨' })
+
+        const createdId = (inserted as { id?: string } | null)?.id
+        if (createdId && other) {
+          void sendPushNotice({
+            type: 'timeline',
+            tag: `timeline-${createdId}`,
+            title: `${emoji || '✨'} ${myName} added a milestone`,
+            body: trimmedTitle,
+            url: PATHS.timeline,
+          })
+        }
+      }
+
+      setSheetOpen(false)
+      setPhotoFile(null)
+      await Promise.all([loaded.reload(), refresh()])
+    } catch (err) {
+      if (uploadedPhotoPath) {
+        await supabase.storage.from('memories').remove([uploadedPhotoPath]).catch(() => undefined)
+      }
+      setFormError(err instanceof ImageError ? err.message : SAVE_PROBLEM)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function softDeleteMilestone(row: TimelineEventRow) {
+    if (busy) return
+    setBusy(true)
+    const { error } = await supabase
+      .from('timeline_events')
+      .update({ deleted_at: new Date().toISOString() })
+      .eq('id', row.id)
+    setBusy(false)
+    if (error) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+
+    void dismissLocalNotification(`timeline-${row.id}`)
+    scheduleMemoryHardDelete(
+      'timeline',
+      row.id,
+      async () => {
+        await hardDeleteTimelineEvent(row.id, row.photo_path)
+        if (other) {
+          void sendPushNotice({
+            type: 'timeline',
+            tag: `timeline-${row.id}`,
+            title: 'Our Little Home',
+            body: 'A timeline milestone was removed.',
+            url: PATHS.timeline,
+            renotify: false,
+            replace: true,
+            keepDeletedSkip: true,
+          })
+        }
+        await Promise.all([loaded.reload(), refresh()])
+      },
+      10_500,
+      row.photo_path,
+    )
+
+    show({
+      message: 'Milestone removed',
+      actionLabel: 'Undo',
+      durationMs: 10_000,
+      onAction: () => {
+        cancelMemoryHardDelete('timeline', row.id)
+        void (async () => {
+          const { error: undoErr } = await supabase
+            .from('timeline_events')
+            .update({ deleted_at: null })
+            .eq('id', row.id)
+          if (undoErr) {
+            show({ message: SAVE_PROBLEM })
+            return
+          }
+          show({ message: 'Milestone restored ✨' })
+          await Promise.all([loaded.reload(), refresh()])
+        })()
+      },
+    })
+
+    await Promise.all([loaded.reload(), refresh()])
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="card flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-heading text-xl font-semibold text-ink">✨ Timeline Path</h2>
+          <p className="text-sm text-ink-soft">
+            Our milestones, tiny moments, and auto-appearing anniversaries.
+          </p>
+        </div>
+        <button type="button" className="btn-primary min-h-[44px]" onClick={openAdd}>
+          Add milestone
+        </button>
+      </div>
+
+      {years.length > 0 && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter milestones by year">
+          <button
+            type="button"
+            aria-pressed={yearFilter === 'all'}
+            onClick={() => setYearFilter('all')}
+            className={`min-h-[44px] rounded-full px-4 text-sm font-semibold ${
+              yearFilter === 'all' ? 'bg-primary text-on-primary shadow-soft' : 'bg-card text-ink'
+            }`}
+          >
+            All years
+          </button>
+          {years.map((yr) => (
+            <button
+              key={yr}
+              type="button"
+              aria-pressed={yearFilter === yr}
+              onClick={() => setYearFilter(yr)}
+              className={`min-h-[44px] rounded-full px-4 text-sm font-semibold ${
+                yearFilter === yr ? 'bg-primary text-on-primary shadow-soft' : 'bg-card text-ink'
+              }`}
+            >
+              {yr}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {visibleEntries.length === 0 && !loaded.loading && (
+        <EmptyState title="No milestones on the path yet">
+          Add your first chat, favourite trip, or any tiny moment worth remembering.
+        </EmptyState>
+      )}
+
+      {visibleEntries.length > 0 && (
+        <div className="timeline-constellation flex flex-col gap-4 py-2">
+          <div className="timeline-spine" aria-hidden="true" />
+          {visibleEntries.map((entry, idx) => {
+            const sideClass = idx % 2 === 0 ? 'timeline-item-left' : 'timeline-item-right'
+            const isAnniv = entry.isAnniversary === true
+            const userEntry = isAnniv ? null : entry
+            const mine = Boolean(userEntry && userEntry.created_by === meId)
+            return (
+              <div key={entry.id} className={`relative ${sideClass}`}>
+                <span className="timeline-node" aria-hidden="true" />
+                <article
+                  className={`card flex flex-col gap-2.5 ${isAnniv ? 'timeline-anniversary' : ''}`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        aria-hidden="true"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-bg text-xl"
+                      >
+                        {entry.emoji || '✨'}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-ink-soft">
+                          {formatShortDate(entry.event_date)} {entry.event_date.slice(0, 4)}
+                        </p>
+                        <h3 className="font-heading text-lg font-semibold leading-snug text-ink">
+                          {entry.title}
+                        </h3>
+                      </div>
+                    </div>
+                    {isAnniv ? (
+                      <span className="chip shrink-0 text-xs font-semibold text-primary">
+                        Anniversary ✨
+                      </span>
+                    ) : (
+                      <span className="text-xs text-ink-soft">
+                        {mine ? 'Added by you' : `Added by ${otherName}`}
+                      </span>
+                    )}
+                  </div>
+
+                  {entry.description && (
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-soft">
+                      {entry.description}
+                    </p>
+                  )}
+
+                  {userEntry && userEntry.photo_path && (
+                    <SignedImage
+                      bucket="memories"
+                      path={userEntry.photo_path}
+                      alt={userEntry.title}
+                      fit="contain"
+                      expandable
+                      downloadName={`timeline-${userEntry.event_date}.webp`}
+                    />
+                  )}
+
+                  {userEntry && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => openEdit(userEntry)}
+                        className="btn-soft !min-h-[44px] !px-3.5 text-xs"
+                      >
+                        Edit
+                      </button>
+                      {mine && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void softDeleteMilestone(userEntry)}
+                          className="btn-soft !min-h-[44px] !px-3.5 text-xs"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </article>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      <Sheet
+        open={sheetOpen}
+        onClose={() => {
+          if (!busy) setSheetOpen(false)
+        }}
+        title={editing ? 'Edit milestone' : 'Add a milestone'}
+        autoFocusField={false}
+      >
+        <form onSubmit={(e) => void saveMilestone(e)} className="flex flex-col gap-4" data-typing-box="true">
+          <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
+            Title
+            <input
+              type="text"
+              maxLength={80}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="First rainy walk, first call..."
+              className="field min-h-[44px] text-base"
+            />
+          </label>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-semibold text-ink">Date</span>
+            <CozyDatePicker
+              value={eventDate}
+              allowPast
+              today={todayStr}
+              placeholder="📅 Pick milestone date"
+              clearable={false}
+              onChange={setEventDate}
+            />
+          </div>
+
+          <fieldset className="flex flex-col gap-2">
+            <legend className="text-sm font-semibold text-ink">Little icon</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {TIMELINE_EMOJIS.map((em) => (
+                <button
+                  key={em}
+                  type="button"
+                  aria-label={`Choose ${em}`}
+                  aria-pressed={emoji === em}
+                  onClick={() => setEmoji(em)}
+                  className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-xl transition-transform active:scale-95 ${
+                    emoji === em ? 'bg-primary text-on-primary shadow-soft' : 'bg-bg text-ink'
+                  }`}
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
+            Story (optional)
+            <textarea
+              rows={3}
+              maxLength={1000}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Write a few lines about this day…"
+              className="field resize-y text-base"
+            />
+          </label>
+
+          <div className="flex flex-col gap-2">
+            <label htmlFor="timeline-photo" className="text-sm font-semibold text-ink">
+              Photo (optional)
+            </label>
+            <input
+              id="timeline-photo"
+              type="file"
+              accept="image/*,.heic,.heif"
+              onChange={onPickPhoto}
+              className="text-sm text-ink-soft file:mr-3 file:min-h-[44px] file:rounded-full file:border-0 file:bg-card2 file:px-4 file:text-sm file:font-semibold file:text-ink"
+            />
+            {photoFile && (
+              <p className="text-xs text-ink-soft">📷 Selected: {photoFile.name}</p>
+            )}
+          </div>
+
+          {formError && (
+            <p role="alert" className="text-sm font-semibold text-berry">
+              {formError}
+            </p>
+          )}
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            <button type="submit" disabled={busy} className="btn-primary min-h-[44px]">
+              {busy ? 'Saving…' : editing ? 'Save changes' : 'Add milestone ✨'}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setSheetOpen(false)}
+              className="btn-soft min-h-[44px]"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      </Sheet>
+    </div>
+  )
+}

@@ -904,3 +904,205 @@ textarea {
   .seasonal-garnish { display: none; }
   .letter-postmark { transform: none; }
 }
+
+/* Phase 6: Time Capsule & Memories (v0.6.0) */
+
+.on-this-day-card {
+  border: 1.5px solid color-mix(in srgb, var(--peach) 65%, var(--line));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--peach) 32%, var(--card)) 0%,
+    color-mix(in srgb, var(--butter) 28%, var(--card)) 100%
+  );
+}
+:root[data-theme='night'] .on-this-day-card {
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--line));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--card2) 90%, var(--primary)) 0%,
+    color-mix(in srgb, var(--card) 94%, var(--butter)) 100%
+  );
+}
+.on-this-day-strip {
+  border-left: 3px solid color-mix(in srgb, var(--primary) 55%, var(--line));
+  background: color-mix(in srgb, var(--card2) 45%, var(--card));
+}
+
+/* Capsule Vault glow & unseal celebration */
+@keyframes capsule-glow {
+  0%, 100% {
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--primary) 28%, transparent),
+      0 10px 26px color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 5px color-mix(in srgb, var(--primary) 20%, transparent),
+      0 14px 32px color-mix(in srgb, var(--primary) 28%, transparent);
+  }
+}
+@keyframes capsule-unseal {
+  0% { opacity: 0; transform: translateY(14px) scale(0.95); }
+  65% { opacity: 1; transform: translateY(-3px) scale(1.015); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.capsule-ready {
+  border: 1.5px solid color-mix(in srgb, var(--primary) 58%, transparent);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--lavender) 46%, var(--card)) 0%,
+    color-mix(in srgb, var(--blush) 34%, var(--card)) 100%
+  );
+  animation: capsule-glow 2.8s ease-in-out infinite;
+}
+:root[data-theme='night'] .capsule-ready {
+  border-color: color-mix(in srgb, var(--primary) 62%, transparent);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--card2) 86%, var(--lavender)) 0%,
+    color-mix(in srgb, var(--card) 92%, var(--primary)) 100%
+  );
+}
+.capsule-reveal {
+  animation: capsule-unseal 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Timeline Path constellation line */
+.timeline-constellation {
+  position: relative;
+  padding-left: 2rem;
+}
+.timeline-spine {
+  position: absolute;
+  top: 0.75rem;
+  bottom: 0.75rem;
+  left: 0.6875rem;
+  width: 2px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--primary) 55%, transparent) 0%,
+    color-mix(in srgb, var(--lavender) 70%, var(--line)) 50%,
+    color-mix(in srgb, var(--primary) 30%, transparent) 100%
+  );
+}
+.timeline-node {
+  position: absolute;
+  left: -1.875rem;
+  top: 1.25rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 9999px;
+  background: var(--card);
+  border: 2.5px solid var(--primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 16%, transparent);
+}
+.timeline-anniversary {
+  border: 1.5px dashed color-mix(in srgb, var(--primary) 52%, var(--line));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--butter) 36%, var(--card)) 0%,
+    color-mix(in srgb, var(--lavender) 24%, var(--card)) 100%
+  );
+}
+:root[data-theme='night'] .timeline-anniversary {
+  border-color: color-mix(in srgb, var(--primary) 48%, var(--line));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--card2) 92%, var(--butter)) 0%,
+    color-mix(in srgb, var(--card) 94%, var(--lavender)) 100%
+  );
+}
+@media (min-width: 768px) {
+  .timeline-constellation {
+    padding-left: 0;
+  }
+  .timeline-spine {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .timeline-item-left {
+    padding-right: calc(50% + 1.75rem);
+  }
+  .timeline-item-right {
+    padding-left: calc(50% + 1.75rem);
+  }
+  .timeline-node {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+
+/* Photo Corkboard surface & Polaroid pins */
+.corkboard-surface {
+  position: relative;
+  min-height: 460px;
+  border-radius: 28px;
+  border: 6px solid color-mix(in srgb, #9c6b43 72%, var(--card2));
+  background-color: color-mix(in srgb, #d7ae82 78%, var(--peach));
+  background-image:
+    radial-gradient(color-mix(in srgb, #7c4f2b 16%, transparent) 1px, transparent 1.2px),
+    radial-gradient(color-mix(in srgb, #fff4e0 22%, transparent) 1px, transparent 1.2px);
+  background-size: 20px 20px, 31px 31px;
+  background-position: 0 0, 9px 11px;
+  box-shadow:
+    inset 0 8px 24px color-mix(in srgb, #4f3119 22%, transparent),
+    0 12px 28px color-mix(in srgb, var(--plum) 12%, transparent);
+  overflow: hidden;
+}
+:root[data-theme='night'] .corkboard-surface {
+  border-color: color-mix(in srgb, #4b382c 88%, var(--line));
+  background-color: color-mix(in srgb, #3a2b22 92%, var(--card));
+  background-image:
+    radial-gradient(color-mix(in srgb, #000000 28%, transparent) 1px, transparent 1.2px),
+    radial-gradient(color-mix(in srgb, #c9a88a 10%, transparent) 1px, transparent 1.2px);
+  box-shadow:
+    inset 0 8px 24px rgba(0, 0, 0, 0.38),
+    0 12px 28px rgba(0, 0, 0, 0.28);
+}
+.cork-pin {
+  position: absolute;
+  width: clamp(132px, 34vw, 188px);
+  padding: 0.5rem 0.5rem 0.9rem;
+  border-radius: 10px;
+  background: var(--cream);
+  color: #3f2b3a;
+  border: 1px solid color-mix(in srgb, #8c6954 22%, transparent);
+  box-shadow: 0 10px 22px color-mix(in srgb, #382112 26%, transparent);
+  transition: box-shadow 0.16s ease;
+  user-select: none;
+}
+:root[data-theme='night'] .cork-pin {
+  background: color-mix(in srgb, #f5eee6 94%, var(--card));
+  color: #352432;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.42);
+}
+.cork-pin-dragging {
+  box-shadow: 0 20px 36px color-mix(in srgb, #382112 36%, transparent);
+  cursor: grabbing;
+}
+.cork-pin-handle {
+  touch-action: none;
+  cursor: grab;
+}
+.cork-pin-handle:active {
+  cursor: grabbing;
+}
+.cork-pushpin {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--primary) 75%, #ffffff), var(--primary));
+  box-shadow: 0 3px 6px color-mix(in srgb, #2e1a12 35%, transparent);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .capsule-ready { animation: none; }
+  .capsule-reveal { animation: none; }
+  .cork-pin { transition: none; }
+}

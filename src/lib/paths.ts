@@ -10,5 +10,9 @@ export const PATHS = {
   voiceNotes: '/reach-out/voice-note-drawer',
   addNote: '/daily-notes/sweet-things-little-wishes',
   comfort: '/mood-weather/comfort-menu',
+  capsules: '/memories/capsule-vault',
+  timeline: '/memories/timeline-path',
+  corkboard: '/memories/photo-corkboard',
+  onThisDay: '/memories/on-this-day',
   notifications: '/settings/notifications',
 } as const

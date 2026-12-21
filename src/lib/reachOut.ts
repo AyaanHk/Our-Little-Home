@@ -48,10 +48,10 @@ export interface FeelingButtonMeta {
 export const FEELING_BUTTONS: readonly FeelingButtonMeta[] = [
   {
     type: 'hug',
-    emoji: '💗',
+    emoji: '🫶',
     label: 'Hug',
     sentPhrase: 'a hug',
-    receivedPhrase: 'sent you a big hug',
+    receivedPhrase: 'sent you a tight warm hug',
     overlayTheme: 'blush',
     particles: ['🤗', '💗', '✨', '💞'],
   },

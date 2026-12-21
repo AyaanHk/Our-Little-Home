@@ -203,13 +203,14 @@ describe('loadCornerData single-RPC snapshot fast path', () => {
       ],
       voiceNotes: [{ id: 'v1', from_id: 'other', duration_s: 12, caption: 'hi', created_at: '2026-12-10T09:30:00Z' }],
       capsules: [
-        { id: 'c1', author_id: 'other', unlock_at: '2026-12-10T01:00:00Z', opened_at: null },
-        { id: 'c2', author_id: 'me', unlock_at: '2026-12-10T01:00:00Z', opened_at: null },
+        { id: 'c1', author_id: 'other', title: 'Winter note', to: 'both', unlock_at: '2026-12-10T01:00:00Z', opened_at: null },
+        { id: 'c2', author_id: 'me', title: 'Self note', to: 'self', unlock_at: '2026-12-10T01:00:00Z', opened_at: null },
       ],
       recentNotes: 3,
       events: [{ id: 'e1', type: 'feeling', actor_id: 'other', payload: { type: 'hug' }, created_at: '2026-12-10T09:05:00Z' }],
       upcomingLetters: [{ id: 'ul1', from_id: 'other', deliver_at: '2026-12-15T00:00:00Z' }],
       upcomingCapsules: [{ id: 'uc1', author_id: 'other', unlock_at: '2027-01-01T00:00:00Z' }],
+      onThisDayCount: 2,
     }
 
     rpcMock.mockResolvedValueOnce({ data: baseSnapshot, error: null })
@@ -237,6 +238,10 @@ describe('loadCornerData single-RPC snapshot fast path', () => {
     expect(weekday.activePromisesForMe?.map((p) => p.id)).toEqual(['pr1'])
     expect(weekday.lettersWaiting).toBe(1)
     expect(weekday.capsulesWaiting).toBe(1)
+    expect(weekday.unlockedCapsulesWaiting).toEqual([
+      { id: 'c1', author_id: 'other', title: 'Winter note', to: 'both', unlock_at: '2026-12-10T01:00:00Z' },
+    ])
+    expect(weekday.onThisDayCount).toBe(2)
     expect(weekday.recentNotes).toBe(3)
     expect(weekday.weeklyRecap).toBeNull()
 
@@ -283,11 +288,25 @@ describe('loadCornerData single-RPC snapshot fast path', () => {
       if (name === 'star_total') return Promise.resolve({ data: 50, error: null })
       return Promise.resolve({ data: [], error: null })
     })
-    fromMock.mockImplementation(() => makeQuery({ data: [], error: null }))
+    fromMock.mockImplementation((table: string) => {
+      if (table === 'timeline_events') {
+        return makeQuery({ data: [{ event_date: '2025-12-10' }], error: null })
+      }
+      if (table === 'capsules') {
+        return makeQuery({
+          data: [{ id: 'c-leg', author_id: 'other', title: 'Legacy cap', to: 'both', unlock_at: '2026-12-10T01:00:00Z', opened_at: null }],
+          error: null,
+        })
+      }
+      return makeQuery({ data: [], error: null })
+    })
 
     const res = await loadCornerData('me', 'UTC', new Date('2026-12-10T10:00:00Z'))
     expect(res.totalStars).toBe(50)
     expect(res.usedLegacyFallback).toBe(true)
+    expect(res.onThisDayCount).toBe(1)
+    expect(res.capsulesWaiting).toBe(1)
+    expect(res.unlockedCapsulesWaiting?.[0]?.title).toBe('Legacy cap')
     expect(fromMock).toHaveBeenCalled()
   })
 

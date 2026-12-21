@@ -321,7 +321,11 @@ export function CozyDateTimePicker({ value, timeZone, now, onChange }: CozyDateT
 
 interface CozyDatePickerProps {
   value: string // YYYY-MM-DD or ''
-  minDate: string // YYYY-MM-DD
+  minDate?: string // YYYY-MM-DD (defaults to 1900-01-01 when allowPast is true)
+  allowPast?: boolean
+  placeholder?: string
+  clearable?: boolean
+  today?: string // YYYY-MM-DD highlight override
   disabled?: boolean
   onChange: (next: string) => void
 }
@@ -331,12 +335,24 @@ function formatYmdShort(dateStr: string): string {
   return `${MONTH_NAMES[month - 1]?.slice(0, 3) ?? ''} ${day}, ${year}`
 }
 
-/** Optional date-only cozy calendar picker matching the Mailbox calendar theme (blocks all past dates). */
-export function CozyDatePicker({ value, minDate, disabled = false, onChange }: CozyDatePickerProps) {
+/** Optional date-only cozy calendar picker matching the Mailbox calendar theme. */
+export function CozyDatePicker({
+  value,
+  minDate,
+  allowPast = false,
+  placeholder,
+  clearable = true,
+  today,
+  disabled = false,
+  onChange,
+}: CozyDatePickerProps) {
   const [open, setOpen] = useState(false)
   const calRef = useRef<HTMLDivElement>(null)
-  const minParts = useMemo(() => parseYmd(minDate), [minDate])
-  const initialParts = value ? parseYmd(value) : minParts
+  const effectiveMin = allowPast ? (minDate ?? '1900-01-01') : (minDate ?? '1900-01-01')
+  const todayStr = today ?? (allowPast ? new Date().toISOString().slice(0, 10) : (minDate ?? ''))
+  const minParts = useMemo(() => parseYmd(effectiveMin), [effectiveMin])
+  const todayParts = useMemo(() => parseYmd(todayStr || effectiveMin), [todayStr, effectiveMin])
+  const initialParts = value ? parseYmd(value) : allowPast ? todayParts : minParts
   const [viewYear, setViewYear] = useState(initialParts.year)
   const [viewMonth, setViewMonth] = useState(initialParts.month)
 
@@ -346,6 +362,14 @@ export function CozyDatePicker({ value, minDate, disabled = false, onChange }: C
   }, [open])
 
   const canGoPrev = viewYear > minParts.year || (viewYear === minParts.year && viewMonth > minParts.month)
+  const canGoPrevYear = viewYear > minParts.year
+  const maxYear = Math.max(todayParts.year + 10, viewYear + 2)
+  const yearOptions = useMemo(() => {
+    const startYear = allowPast ? Math.max(minParts.year, Math.min(todayParts.year - 60, viewYear - 5)) : minParts.year
+    const years: number[] = []
+    for (let y = maxYear; y >= startYear; y -= 1) years.push(y)
+    return years
+  }, [allowPast, minParts.year, todayParts.year, viewYear, maxYear])
 
   function prevMonth() {
     if (!canGoPrev) return
@@ -366,12 +390,28 @@ export function CozyDatePicker({ value, minDate, disabled = false, onChange }: C
     }
   }
 
+  function prevYear() {
+    if (!canGoPrevYear) return
+    const nextY = Math.max(minParts.year, viewYear - 1)
+    setViewYear(nextY)
+    if (nextY === minParts.year && viewMonth < minParts.month) {
+      setViewMonth(minParts.month)
+    }
+  }
+
+  function nextYear() {
+    setViewYear((y) => y + 1)
+  }
+
   const firstWeekday = new Date(Date.UTC(viewYear, viewMonth - 1, 1)).getUTCDay()
   const totalDays = daysInMonth(viewYear, viewMonth)
   const cells: Array<number | null> = [
     ...Array.from({ length: firstWeekday }, () => null),
     ...Array.from({ length: totalDays }, (_, i) => i + 1),
   ]
+
+  const emptyLabel = placeholder ?? '📅 Pick an expiry date (optional)'
+  const selectedLabel = allowPast ? `📅 ${formatYmdShort(value)}` : `📅 Expires ${formatYmdShort(value)}`
 
   return (
     <div className="flex flex-col gap-2" data-testid="cozy-date-picker">
@@ -382,7 +422,7 @@ export function CozyDatePicker({ value, minDate, disabled = false, onChange }: C
           aria-expanded={open}
           onClick={() => {
             if (!open) {
-              const target = value ? parseYmd(value) : minParts
+              const target = value ? parseYmd(value) : allowPast ? todayParts : minParts
               setViewYear(target.year)
               setViewMonth(target.month)
             }
@@ -390,9 +430,9 @@ export function CozyDatePicker({ value, minDate, disabled = false, onChange }: C
           }}
           className="btn-soft !min-h-[44px] !px-4 text-sm"
         >
-          {value ? `📅 Expires ${formatYmdShort(value)}` : '📅 Pick an expiry date (optional)'}
+          {value ? selectedLabel : emptyLabel}
         </button>
-        {value && (
+        {clearable && value && (
           <button
             type="button"
             disabled={disabled}
@@ -409,13 +449,57 @@ export function CozyDatePicker({ value, minDate, disabled = false, onChange }: C
 
       {open && (
         <div ref={calRef} className="cozy-cal-card scroll-panel flex max-w-sm flex-col gap-3 rounded-2xl p-4">
+          {allowPast && (
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                aria-label="Previous year"
+                disabled={!canGoPrevYear}
+                onClick={prevYear}
+                className="btn-soft !min-h-[44px] !px-3 text-xs disabled:opacity-35"
+              >
+                ◀◀
+              </button>
+              <label className="sr-only" htmlFor="cozy-date-year-select">
+                Jump to year
+              </label>
+              <select
+                id="cozy-date-year-select"
+                aria-label="Jump to year"
+                value={viewYear}
+                onChange={(e) => {
+                  const nextY = Number(e.target.value)
+                  setViewYear(nextY)
+                  if (nextY === minParts.year && viewMonth < minParts.month) {
+                    setViewMonth(minParts.month)
+                  }
+                }}
+                className="field !min-h-[44px] !w-auto !px-3 text-base font-semibold"
+              >
+                {yearOptions.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                aria-label="Next year"
+                onClick={nextYear}
+                className="btn-soft !min-h-[44px] !px-3 text-xs"
+              >
+                ▶▶
+              </button>
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               aria-label="Previous month"
               disabled={!canGoPrev}
               onClick={prevMonth}
-              className="btn-soft !min-h-[40px] !px-3 text-sm disabled:opacity-35"
+              className="btn-soft !min-h-[44px] !px-3 text-sm disabled:opacity-35"
             >
               ◀
             </button>
@@ -426,7 +510,7 @@ export function CozyDatePicker({ value, minDate, disabled = false, onChange }: C
               type="button"
               aria-label="Next month"
               onClick={nextMonth}
-              className="btn-soft !min-h-[40px] !px-3 text-sm"
+              className="btn-soft !min-h-[44px] !px-3 text-sm"
             >
               ▶
             </button>
@@ -443,9 +527,9 @@ export function CozyDatePicker({ value, minDate, disabled = false, onChange }: C
                 return <span key={`empty-${idx}`} aria-hidden="true" />
               }
               const dateStr = toYmd(viewYear, viewMonth, day)
-              const isPastDay = dateStr < minDate
+              const isPastDay = dateStr < effectiveMin
               const isSelected = dateStr === value
-              const isToday = dateStr === minDate
+              const isToday = dateStr === todayStr
               return (
                 <button
                   key={dateStr}

@@ -34,6 +34,8 @@ declare a uuid; b uuid; c uuid; q uuid; n bigint; tbl text; sid uuid; exp timest
   -- Phase 5 (section 22-27): Reach Out, notifications, realtime & audit polish (0009-0015)
   p_id uuid; p_exp uuid; p_del uuid; l_id uuid; v_id uuid; stars_before int;
   snap_json jsonb; play_json jsonb; first_login_before timestamptz;
+  -- Phase 6 (section 29 / 24a-24d): Time Capsule & Memories (0017)
+  cap_id uuid; cap_self uuid; cap_del uuid; tl_id uuid; cb_id uuid;
   d0 date := (now() at time zone 'utc')::date;
   mon date := date_trunc('week', (now() at time zone 'utc')::date)::date;
 begin
@@ -1049,6 +1051,317 @@ begin
        and payload->>'type' = 'flower'
        and payload->>'item' = 'rose'
   ), 'flower feeling did not emit events_feed payload with item';
+
+  -- 29. Phase 6 (0017 / Section 24a-24d): Capsules, Timeline Events, Photo Corkboard & On This Day
+  -- 24a. Capsules: content/title/date checks, storage sealing (photo + voice), open finality, delete before unlock, cleanup, 2/day cap
+  perform t.login('A');
+  assert t.fails('insert into public.capsules("to", unlock_at) values (''b'', now() + interval ''1 hour'')'),
+    'empty capsule accepted';
+  assert t.fails('insert into public.capsules("to", body, unlock_at) values (''b'', ''   '', now() + interval ''1 hour'')'),
+    'whitespace-only capsule accepted';
+  assert t.fails('insert into public.capsules("to", title, body, unlock_at) values (''b'', repeat(''x'', 81), ''hi'', now() + interval ''1 hour'')'),
+    'overlong capsule title accepted';
+  assert t.fails('insert into public.capsules("to", title, body, unlock_at) values (''b'', ''   '', ''hi'', now() + interval ''1 hour'')'),
+    'blank capsule title accepted';
+  assert t.fails('insert into public.capsules("to", body, unlock_at) values (''b'', ''backdated'', now() - interval ''1 hour'')'),
+    'past non-self capsule accepted';
+  assert t.fails(format('insert into storage.objects(bucket_id, name, owner_id) values (''memories'', %L, %L)', 'capsules/' || b || '/hijack.webp', a)),
+    'A uploaded capsule photo to B folder';
+  assert t.fails(format('insert into storage.objects(bucket_id, name, owner_id) values (''voice'', %L, %L)', 'capsules/' || b || '/hijack.webm', a)),
+    'A uploaded capsule voice to B folder';
+  insert into storage.objects(bucket_id, name, owner_id) values ('memories', 'capsules/' || a || '/secret.webp', a);
+  insert into storage.objects(bucket_id, name, owner_id) values ('voice', 'capsules/' || a || '/secret.webm', a);
+  assert t.fails(format('insert into public.capsules("to", photo_path, unlock_at) values (''b'', %L, now() + interval ''1 hour'')', 'capsules/' || b || '/x.webp')),
+    'other folder capsule photo_path accepted';
+  assert t.fails(format('insert into public.capsules("to", voice_path, unlock_at) values (''b'', %L, now() + interval ''1 hour'')', 'capsules/' || b || '/x.webm')),
+    'other folder capsule voice_path accepted';
+
+  insert into public.capsules("to", title, body, photo_path, voice_path, unlock_at, opened_at)
+    values ('b', 'Future surprise', 'Super secret capsule text', 'capsules/' || a || '/secret.webp', 'capsules/' || a || '/secret.webm', now() + interval '2 hours', now())
+    returning id into cap_id;
+  insert into public.capsules("to", body, unlock_at)
+    values ('both', 'Removable sealed capsule', now() + interval '2 hours')
+    returning id into cap_del;
+  insert into public.capsules("to", title, body, unlock_at)
+    values ('self', 'Note to self', 'Private future me note', now() - interval '1 minute')
+    returning id into cap_self;
+  assert t.fails(format('update public.capsules set opened_at = now() where id = %L', cap_id)),
+    'author opened sealed capsule before unlock_at';
+  perform t.logout();
+
+  assert (select opened_at is null from public.capsules where id = cap_id), 'new capsule must start unopened';
+  assert (select count(*) from public.events_feed where payload::text like '%Super secret capsule text%' or payload::text like '%Future surprise%') = 0,
+    'sealed capsule content leaked to events_feed';
+
+  perform t.login('B');
+  assert t.n(format('select count(*) from public.capsules where id = %L', cap_id)) = 0, 'B read sealed capsule early';
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'capsules/' || a || '/secret.webp')) = 0,
+    'B opened sealed capsule photo early';
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''voice'' and name = %L', 'capsules/' || a || '/secret.webm')) = 0,
+    'B opened sealed capsule voice note early';
+  perform t.logout();
+
+  -- A can delete own sealed capsule before unlock
+  perform t.login('A');
+  delete from public.capsules where id = cap_del;
+  perform t.logout();
+  assert (select count(*) from public.capsules where id = cap_del) = 0, 'A could not delete own sealed capsule before unlock';
+
+  -- Unlock cap_id -> B can read row, photo, and voice, open it once, and cannot clear opened_at
+  update public.capsules set unlock_at = now() - interval '1 minute' where id = cap_id;
+  perform t.login('B');
+  assert t.n(format('select count(*) from public.capsules where id = %L', cap_id)) = 1, 'B could not read unlocked capsule';
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'capsules/' || a || '/secret.webp')) = 1,
+    'B could not open unlocked capsule photo';
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''voice'' and name = %L', 'capsules/' || a || '/secret.webm')) = 1,
+    'B could not open unlocked capsule voice note';
+  update public.capsules set opened_at = now() where id = cap_id;
+  assert t.fails(format('update public.capsules set opened_at = null where id = %L', cap_id)),
+    'opened capsule was re-sealed';
+  update public.capsules set opened_at = now() + interval '5 minutes' where id = cap_id;
+  perform t.logout();
+
+  assert (select opened_at is not null from public.capsules where id = cap_id), 'capsule open failed';
+  assert (select count(*) from public.events_feed where type = 'capsule_unlocked' and payload->>'capsule_id' = cap_id::text) = 1,
+    'capsule_unlocked event must emit exactly once on first open';
+
+  -- A cannot delete own capsule after unlock; opening a self capsule emits no feed event
+  perform t.login('A');
+  delete from public.capsules where id = cap_id;
+  update public.capsules set opened_at = now() where id = cap_self;
+  perform t.logout();
+  assert (select count(*) from public.capsules where id = cap_id) = 1, 'A deleted own capsule after unlock';
+  assert (select count(*) from public.events_feed where type = 'capsule_unlocked' and payload->>'capsule_id' = cap_self::text) = 0,
+    'self capsule must not emit capsule_unlocked event';
+
+  -- Deleting a capsule cleans up its capsule_unlocked event
+  perform t.login('B');
+  insert into public.capsules("to", title, body, unlock_at) values ('a', 'Cleanup cap', 'hello', now() + interval '1 hour') returning id into cap_del;
+  insert into public.capsules("to", body, unlock_at) values ('a', 'B cap 2', now() + interval '2 hours');
+  insert into public.capsules("to", body, unlock_at) values ('a', 'B cap 3', now() + interval '3 hours');
+  perform t.logout();
+  assert (select count(*) from public.star_ledger where user_id = b and reason = 'capsule_sealed') = 2,
+    'capsule_sealed stars must cap at 2 per local day';
+  update public.capsules set unlock_at = now() - interval '1 minute' where id = cap_del;
+  perform t.login('A');
+  update public.capsules set opened_at = now() where id = cap_del;
+  perform t.logout();
+  assert (select count(*) from public.events_feed where type = 'capsule_unlocked' and payload->>'capsule_id' = cap_del::text) = 1,
+    'expected capsule_unlocked before delete cleanup';
+  delete from public.capsules where id = cap_del;
+  assert (select count(*) from public.events_feed where type = 'capsule_unlocked' and payload->>'capsule_id' = cap_del::text) = 0,
+    'deleting a capsule must clean up its capsule_unlocked event';
+
+  -- 24b. Timeline events: checks, own-folder photo, soft-delete privacy + Undo, events cleanup, 3/day cap
+  perform t.login('A');
+  assert t.fails('insert into public.timeline_events(title, event_date) values (''   '', ''2025-05-01'')'), 'blank timeline title accepted';
+  assert t.fails('insert into public.timeline_events(title, event_date) values (repeat(''x'', 81), ''2025-05-01'')'), 'overlong timeline title accepted';
+  assert t.fails('insert into public.timeline_events(title, event_date, emoji) values (''Trip'', ''2025-05-01'', repeat(''a'', 17))'), 'overlong timeline emoji accepted';
+  assert t.fails('insert into public.timeline_events(title, event_date, description) values (''Trip'', ''2025-05-01'', repeat(''a'', 1001))'), 'overlong timeline description accepted';
+  assert t.fails('insert into public.timeline_events(title, event_date) values (''Old'', ''1899-12-31'')'), 'pre-1900 timeline date accepted';
+  assert t.fails(format('insert into storage.objects(bucket_id, name, owner_id) values (''memories'', %L, %L)', 'timeline/' || b || '/hijack.webp', a)),
+    'A uploaded timeline photo to B folder';
+  insert into storage.objects(bucket_id, name, owner_id) values ('memories', 'timeline/' || a || '/trip.webp', a);
+  assert t.fails(format('insert into public.timeline_events(title, event_date, photo_path) values (''Trip'', ''2025-05-01'', %L)', 'timeline/' || b || '/x.webp')),
+    'other folder timeline photo_path accepted';
+  insert into public.timeline_events(title, event_date, emoji, description, photo_path)
+    values ('First trip', '2025-05-01', '✈️', 'Sunny weekend', 'timeline/' || a || '/trip.webp')
+    returning id into tl_id;
+  perform t.logout();
+  assert (select count(*) from public.events_feed where type = 'timeline_event' and payload->>'timeline_id' = tl_id::text) = 1,
+    'timeline_event missing from events_feed';
+
+  perform t.login('B');
+  assert t.n(format('select count(*) from public.timeline_events where id = %L', tl_id)) = 1, 'B could not read active timeline event';
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'timeline/' || a || '/trip.webp')) = 1,
+    'B could not open active timeline photo';
+  update public.timeline_events set description = 'Sunny weekend together' where id = tl_id;
+  assert t.fails(format('update public.timeline_events set deleted_at = now() where id = %L', tl_id)),
+    'B soft-deleted A timeline milestone';
+  delete from public.timeline_events where id = tl_id;
+  perform t.logout();
+  assert (select count(*) from public.timeline_events where id = tl_id) = 1, 'B hard-deleted A timeline milestone';
+
+  perform t.login('A');
+  update public.timeline_events set deleted_at = now() where id = tl_id;
+  assert t.n(format('select count(*) from public.timeline_events where id = %L', tl_id)) = 1, 'A lost Undo access to soft-deleted milestone';
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'timeline/' || a || '/trip.webp')) = 1,
+    'A lost Undo access to soft-deleted timeline photo';
+  perform t.logout();
+  assert (select count(*) from public.events_feed where type = 'timeline_event' and payload->>'timeline_id' = tl_id::text) = 0,
+    'soft-deleting timeline event must remove its events_feed row';
+
+  perform t.login('B');
+  assert t.n(format('select count(*) from public.timeline_events where id = %L', tl_id)) = 0, 'B saw soft-deleted timeline milestone';
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'timeline/' || a || '/trip.webp')) = 0,
+    'B opened soft-deleted timeline photo';
+  perform t.logout();
+
+  perform t.login('A');
+  update public.timeline_events set deleted_at = null where id = tl_id;
+  perform t.logout();
+  perform t.login('B');
+  assert t.n(format('select count(*) from public.timeline_events where id = %L', tl_id)) = 1, 'B did not see restored timeline milestone';
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'timeline/' || a || '/trip.webp')) = 1,
+    'B did not see restored timeline photo';
+  perform t.logout();
+
+  perform t.login('A');
+  delete from public.timeline_events where id = tl_id;
+  perform t.logout();
+  assert (select count(*) from public.timeline_events where id = tl_id) = 0, 'A could not hard-delete own timeline milestone';
+
+  perform t.login('B');
+  insert into public.timeline_events(title, event_date) values ('M1', '2025-01-01');
+  insert into public.timeline_events(title, event_date) values ('M2', '2025-02-01');
+  insert into public.timeline_events(title, event_date) values ('M3', '2025-03-01');
+  insert into public.timeline_events(title, event_date) values ('M4', '2025-04-01');
+  perform t.logout();
+  assert (select count(*) from public.star_ledger where user_id = b and reason = 'timeline_event') = 3,
+    'timeline_event stars must cap at 3 per local day';
+
+  -- 24c. Photo Corkboard: bounds checks, own-folder photo, collaborative arrange without hijacking path/owner/delete, soft-delete privacy, 5/day cap
+  perform t.login('A');
+  assert t.fails(format('insert into storage.objects(bucket_id, name, owner_id) values (''memories'', %L, %L)', 'corkboard/' || b || '/hijack.webp', a)),
+    'A uploaded corkboard photo to B folder';
+  insert into storage.objects(bucket_id, name, owner_id) values ('memories', 'corkboard/' || a || '/pin1.webp', a);
+  assert t.fails(format('insert into public.corkboard_items(photo_path) values (%L)', 'corkboard/' || b || '/x.webp')),
+    'other folder corkboard photo_path accepted';
+  assert t.fails(format('insert into public.corkboard_items(photo_path, caption) values (%L, repeat(''x'', 141))', 'corkboard/' || a || '/pin1.webp')),
+    'overlong corkboard caption accepted';
+  assert t.fails(format('insert into public.corkboard_items(photo_path, x) values (%L, -1)', 'corkboard/' || a || '/pin1.webp')), 'x < 0 accepted';
+  assert t.fails(format('insert into public.corkboard_items(photo_path, x) values (%L, 101)', 'corkboard/' || a || '/pin1.webp')), 'x > 100 accepted';
+  assert t.fails(format('insert into public.corkboard_items(photo_path, y) values (%L, 101)', 'corkboard/' || a || '/pin1.webp')), 'y > 100 accepted';
+  assert t.fails(format('insert into public.corkboard_items(photo_path, rotation) values (%L, 46)', 'corkboard/' || a || '/pin1.webp')), 'rotation > 45 accepted';
+  assert t.fails(format('insert into public.corkboard_items(photo_path, z) values (%L, 1001)', 'corkboard/' || a || '/pin1.webp')), 'z > 1000 accepted';
+  assert t.fails(format('insert into public.corkboard_items(photo_path, stickers) values (%L, ''{}''::jsonb)', 'corkboard/' || a || '/pin1.webp')), 'non-array stickers accepted';
+
+  insert into public.corkboard_items(photo_path, caption, x, y, rotation, z, stickers)
+    values ('corkboard/' || a || '/pin1.webp', 'Coffee walk', 20, 30, -5, 1, '["sparkle"]'::jsonb)
+    returning id into cb_id;
+  perform t.logout();
+  assert (select count(*) from public.events_feed where type = 'corkboard_pin' and payload->>'corkboard_id' = cb_id::text) = 1,
+    'corkboard_pin missing from events_feed';
+
+  perform t.login('B');
+  update public.corkboard_items
+     set x = 55, y = 45, rotation = 8, z = 4, stickers = '["sparkle","heart"]'::jsonb,
+         photo_path = 'corkboard/' || b || '/hijack.webp', created_by = b
+   where id = cb_id;
+  assert t.fails(format('update public.corkboard_items set deleted_at = now() where id = %L', cb_id)),
+    'B soft-deleted A corkboard pin';
+  delete from public.corkboard_items where id = cb_id;
+  perform t.logout();
+  assert (select x = 55 and y = 45 and rotation = 8 and z = 4 and created_by = a and photo_path = 'corkboard/' || a || '/pin1.webp' from public.corkboard_items where id = cb_id),
+    'B collaborative corkboard update failed or tampered with owner/photo_path';
+
+  perform t.login('A');
+  update public.corkboard_items set deleted_at = now() where id = cb_id;
+  assert t.n(format('select count(*) from public.corkboard_items where id = %L', cb_id)) = 1, 'A lost Undo access to soft-deleted pin';
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'corkboard/' || a || '/pin1.webp')) = 1,
+    'A lost Undo access to soft-deleted corkboard photo';
+  perform t.logout();
+  assert (select count(*) from public.events_feed where type = 'corkboard_pin' and payload->>'corkboard_id' = cb_id::text) = 0,
+    'soft-deleting corkboard pin must remove its events_feed row';
+
+  perform t.login('B');
+  assert t.n(format('select count(*) from public.corkboard_items where id = %L', cb_id)) = 0, 'B saw soft-deleted corkboard pin';
+  assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'corkboard/' || a || '/pin1.webp')) = 0,
+    'B opened soft-deleted corkboard photo';
+  perform t.logout();
+
+  perform t.login('B');
+  for expected in 1..6 loop
+    insert into public.corkboard_items(photo_path, x, y)
+      values ('corkboard/' || b || '/p' || expected || '.webp', expected * 10, expected * 10);
+  end loop;
+  perform t.logout();
+  assert (select count(*) from public.star_ledger where user_id = b and reason = 'corkboard_pin') = 5,
+    'corkboard_pin stars must cap at 5 per local day';
+
+  -- 24d. get_corner_snapshot (onThisDayCount + capsule title/to), Realtime replica identity & internal triggers
+  perform t.login('A');
+  insert into public.timeline_events(title, event_date)
+    values ('Four years ago today', (d0 - interval '4 years')::date);
+  perform t.logout();
+
+  perform t.login('B');
+  snap_json := public.get_corner_snapshot(d0);
+  assert (snap_json ? 'onThisDayCount') and (snap_json->>'onThisDayCount')::int >= 1,
+    'get_corner_snapshot missing or zero onThisDayCount';
+  assert exists (
+    select 1 from jsonb_array_elements(snap_json->'capsules') e
+     where e->>'id' = cap_id::text
+       and e->>'title' = 'Future surprise'
+       and e->>'to' = 'b'
+  ), 'get_corner_snapshot capsules missing title or to';
+  perform t.logout();
+
+  perform t.login('C');
+  assert t.fails(format('select public.get_corner_snapshot(%L::date)', d0)), 'stranger called updated get_corner_snapshot';
+  perform t.logout();
+
+  assert (select relreplident from pg_class where oid = 'public.capsules'::regclass) = 'f', 'capsules missing REPLICA IDENTITY FULL';
+  assert (select relreplident from pg_class where oid = 'public.timeline_events'::regclass) = 'f', 'timeline_events missing REPLICA IDENTITY FULL';
+  assert (select relreplident from pg_class where oid = 'public.corkboard_items'::regclass) = 'f', 'corkboard_items missing REPLICA IDENTITY FULL';
+
+  perform t.login('A');
+  assert t.fails('select public.capsules_guard()'), 'authenticated called capsules_guard';
+  assert t.fails('select public.capsules_events_trg()'), 'authenticated called capsules_events_trg';
+  assert t.fails('select public.capsules_cleanup_events_trg()'), 'authenticated called capsules_cleanup_events_trg';
+  assert t.fails('select public.timeline_events_guard()'), 'authenticated called timeline_events_guard';
+  assert t.fails('select public.timeline_events_events_trg()'), 'authenticated called timeline_events_events_trg';
+  assert t.fails('select public.timeline_events_cleanup_events_trg()'), 'authenticated called timeline_events_cleanup_events_trg';
+  assert t.fails('select public.corkboard_items_guard()'), 'authenticated called corkboard_items_guard';
+  assert t.fails('select public.corkboard_items_events_trg()'), 'authenticated called corkboard_items_events_trg';
+  assert t.fails('select public.corkboard_items_cleanup_events_trg()'), 'authenticated called corkboard_items_cleanup_events_trg';
+  perform t.logout();
+
+  perform set_config('role', 'anon', true);
+  assert t.fails('select public.capsules_guard()'), 'anon called capsules_guard';
+  assert t.fails('select public.capsules_events_trg()'), 'anon called capsules_events_trg';
+  assert t.fails('select public.capsules_cleanup_events_trg()'), 'anon called capsules_cleanup_events_trg';
+  assert t.fails('select public.timeline_events_guard()'), 'anon called timeline_events_guard';
+  assert t.fails('select public.timeline_events_events_trg()'), 'anon called timeline_events_events_trg';
+  assert t.fails('select public.timeline_events_cleanup_events_trg()'), 'anon called timeline_events_cleanup_events_trg';
+  assert t.fails('select public.corkboard_items_guard()'), 'anon called corkboard_items_guard';
+  assert t.fails('select public.corkboard_items_events_trg()'), 'anon called corkboard_items_events_trg';
+  assert t.fails('select public.corkboard_items_cleanup_events_trg()'), 'anon called corkboard_items_cleanup_events_trg';
+  assert t.fails(format('select public.get_corner_snapshot(%L::date)', d0)), 'anon called updated get_corner_snapshot';
+  perform t.logout();
+
+  -- 30. Migration 0018: 30-minute edit & delete window on sealed capsules
+  perform t.login('A');
+  insert into public.capsules("to", title, body, photo_path, voice_path, unlock_at)
+    values ('b', 'Initial cap', 'First draft', 'capsules/' || a || '/edit-pic.webp', 'capsules/' || a || '/edit-voice.webm', now() + interval '2 days')
+    returning id into cap_del;
+  update public.capsules
+     set title = 'Edited cap',
+         body = 'Updated words',
+         photo_path = null,
+         voice_path = null,
+         unlock_at = now() + interval '3 days'
+   where id = cap_del;
+  perform t.logout();
+  assert (select title = 'Edited cap' and body = 'Updated words' and photo_path is null and voice_path is null from public.capsules where id = cap_del),
+    'author must be able to edit sealed capsule and clear attachments within 30 minutes';
+
+  -- B cannot edit A sealed capsule
+  perform t.login('B');
+  update public.capsules set title = 'Hijack' where id = cap_del;
+  perform t.logout();
+  assert (select title = 'Edited cap' from public.capsules where id = cap_del),
+    'non-author must not edit another person sealed capsule';
+
+  -- After 30 minutes, author can neither edit nor delete the sealed capsule
+  update public.capsules set created_at = now() - interval '31 minutes' where id = cap_del;
+  perform t.login('A');
+  assert t.fails(format('update public.capsules set body = ''Too late'' where id = %L', cap_del)),
+    'author must not edit sealed capsule after 30 minutes';
+  delete from public.capsules where id = cap_del;
+  perform t.logout();
+  assert (select count(*) from public.capsules where id = cap_del) = 1,
+    'author must not delete sealed capsule after 30 minutes';
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

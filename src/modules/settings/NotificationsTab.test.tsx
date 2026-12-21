@@ -68,9 +68,17 @@ describe('NotificationsTab', () => {
     expect(container.textContent).toContain('Asia/Karachi')
     expect(container.textContent).toContain('In-app notifications and live updates are already working!')
 
-    // All 9 modules are present; upcoming modules start OFF by default
+    // All 9 modules are present; Time Capsule & Memories starts ON (with On This Day push ON), Play Together starts OFF
     const memoriesSwitch = container.querySelector('button[role="switch"][aria-label="Time Capsule & Memories"]') as HTMLButtonElement
-    expect(memoriesSwitch.getAttribute('aria-checked')).toBe('false')
+    expect(memoriesSwitch.getAttribute('aria-checked')).toBe('true')
+    const memoriesExpand = container.querySelector('button[aria-label="Expand Time Capsule & Memories options"]') as HTMLButtonElement
+    await act(async () => {
+      memoriesExpand.click()
+    })
+    const onThisDayPush = container.querySelector('button[role="switch"][aria-label="Push notification for On This Day"]') as HTMLButtonElement
+    expect(onThisDayPush.getAttribute('aria-checked')).toBe('true')
+    const playSwitch = container.querySelector('button[role="switch"][aria-label="Play Together"]') as HTMLButtonElement
+    expect(playSwitch.getAttribute('aria-checked')).toBe('false')
     const worldPush = container.querySelector('button[role="switch"][aria-label="Push notification for Our Little World"]') as HTMLButtonElement
     expect(worldPush.getAttribute('aria-checked')).toBe('false')
 

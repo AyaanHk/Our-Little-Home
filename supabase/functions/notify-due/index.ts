@@ -8,7 +8,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 
 const DEFAULT_ITEM_BY_TYPE: Record<string, boolean> = {
   letters: true,
-  capsules: false,
+  capsules: true,
 }
 
 const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {

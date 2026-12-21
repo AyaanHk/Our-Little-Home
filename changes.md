@@ -1,3 +1,23 @@
+# Changes — Version 0.6.0 (Phase 6: Time Capsule & Memories)
+
+## 1. Database, Edge Functions & Core Data (`0017_time_capsule_memories.sql`)
+- Note: Migration is named `0017_time_capsule_memories.sql` because `0015_phase5_audit_polish.sql` and `0016_flower_feeling.sql` already existed on `v0.5.10`.
+- Hardened `capsules` (`title`, length/content checks, `capsules_guard()`, 2/local-day star cap, zero sealed-content leaks, delete-sync trigger), `timeline_events` (soft-delete RLS, length/date checks, 3/local-day star cap, delete-sync trigger), and `corkboard_items` (coordinate/rotation/z/stickers bounds, soft-delete RLS, collaborative arrange without hijacking owner/photo, 5/local-day star cap, delete-sync trigger).
+- Updated `storage.objects` policies to seal `voice/capsules/<uid>/...`, hide soft-deleted `timeline/` and `corkboard/` photos, and enforce own-folder paths.
+- Extended `get_corner_snapshot()` backwards-compatibly with `onThisDayCount` and capsule `title`/`"to"`, added all 3 tables to `supabase_realtime` with `REPLICA IDENTITY FULL`, synced `supabase/reset_before_launch.sql`, and added **Section 29 (`24a`–`24d`)** to `supabase/tests/rls_test.sql`.
+- Extended `send-push` (`TAG_RE` with `timeline` and `corkboard`) and `cleanup-selfies` (>24h orphan sweep for `memories/timeline/` and `memories/corkboard/`), plus `functions.test.ts`.
+- Added `src/lib/memories.ts`, `src/lib/memoryCleanup.ts`, `src/lib/memories.test.ts`, and wired `paths.ts`, `cornerData.ts`, `feed.ts`, `notifications.ts`, and `CornerData.tsx` (19 Realtime tables).
+
+## 2. UI, Styling & Tests
+- **HomePage:** Conditional **"On This Day 🌅"** card linking to `/memories/on-this-day` when `onThisDayCount > 0`.
+- **CozyDatePicker:** Added optional `allowPast`, `placeholder`, `clearable`, `today`, and quick year navigation (`◀◀`, year `<select>`, `▶▶`).
+- **Memories module (`src/modules/memories/`):** Lazy-loaded `CapsuleVaultTab`, `TimelinePathTab`, `CorkboardTab`, and `OnThisDayTab` (`index.tsx`), replacing the old stub.
+- **Styles (`src/styles/globals.css`):** Added token-only / `color-mix()` styles for `.on-this-day-card`, `.capsule-ready`/`.capsule-reveal`, `.timeline-constellation`/`.timeline-anniversary`, and `.corkboard-surface`/`.cork-pin` with light/night support and `prefers-reduced-motion`.
+- **Tests:** Added `CapsuleVaultTab.test.tsx`, `TimelinePathTab.test.tsx`, `CorkboardTab.test.tsx`, `OnThisDayTab.test.tsx`, and extended `CozyDateTimePicker.test.tsx`.
+- **Version sync:** Bumped to `0.6.0` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.5.10 (Phase 5 Audit, Polish & Experience Upgrades)
 
 ## 1. Critical Fixes (C1–C4)

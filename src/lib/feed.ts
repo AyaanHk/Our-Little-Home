@@ -156,6 +156,44 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
       const who = (e.actor_id && names[e.actor_id]) || 'Someone'
       const text = e.actor_id === meId ? 'You left a voice note' : `${who} left you a voice note`
       items.push({ key: `event-${e.id}`, emoji: '🎙️', text, to: PATHS.voiceNotes })
+      continue
+    }
+
+    if (e.type === 'capsule_unlocked') {
+      const who = (e.actor_id && names[e.actor_id]) || 'Someone'
+      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
+      const text =
+        e.actor_id === meId
+          ? title
+            ? `You opened a time capsule: ${title}`
+            : 'You opened a time capsule'
+          : title
+            ? `${who} opened a time capsule: ${title}`
+            : `${who} opened a time capsule`
+      items.push({ key: `event-${e.id}`, emoji: '🔮', text, to: PATHS.capsules })
+      continue
+    }
+
+    if (e.type === 'timeline_event') {
+      const who = (e.actor_id && names[e.actor_id]) || 'Someone'
+      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
+      const emoji = typeof e.payload?.emoji === 'string' && e.payload.emoji.trim() ? e.payload.emoji.trim() : '✨'
+      const text =
+        e.actor_id === meId
+          ? title
+            ? `You added a milestone: ${title}`
+            : 'You added a timeline milestone'
+          : title
+            ? `${who} added a milestone: ${title}`
+            : `${who} added a timeline milestone`
+      items.push({ key: `event-${e.id}`, emoji, text, to: PATHS.timeline })
+      continue
+    }
+
+    if (e.type === 'corkboard_pin') {
+      const who = (e.actor_id && names[e.actor_id]) || 'Someone'
+      const text = e.actor_id === meId ? 'You pinned a photo to the corkboard' : `${who} pinned a photo to the corkboard`
+      items.push({ key: `event-${e.id}`, emoji: '📌', text, to: PATHS.corkboard })
     }
   }
 
@@ -185,7 +223,12 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
     items.push({ key: `letter-${l.id}`, emoji: '✉️', text: `A letter arrives ${whenPhrase(l.deliver_at, timeZone, now)}` })
   }
   for (const c of d.upcomingCapsules) {
-    items.push({ key: `capsule-${c.id}`, emoji: '🔮', text: `New capsule unlocks ${whenPhrase(c.unlock_at, timeZone, now)}` })
+    items.push({
+      key: `capsule-${c.id}`,
+      emoji: '🔮',
+      text: `New capsule unlocks ${whenPhrase(c.unlock_at, timeZone, now)}`,
+      to: PATHS.capsules,
+    })
   }
   return items.slice(0, 6)
 }

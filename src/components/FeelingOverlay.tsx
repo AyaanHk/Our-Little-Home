@@ -70,7 +70,6 @@ export function FeelingOverlay() {
   const showFullModal = Boolean(active) && !isUiBusy
 
   useFocusTrap(dialogRef, showFullModal, {
-    onEscape: () => setActive(null),
     autoFocusField: true,
     lockScroll: true,
   })
@@ -85,7 +84,7 @@ export function FeelingOverlay() {
   const headline = flower
     ? `${senderName} picked ${flower.articleLabel} for you`
     : bigHug
-      ? `${senderName} wrapped you in a HUGE hug`
+      ? `${senderName} Squeezed the literal soul outta you (with love)`
       : `${senderName} ${meta.receivedPhrase}`
 
   async function markSeen() {
@@ -171,7 +170,7 @@ export function FeelingOverlay() {
         }`}
       >
         <span aria-hidden="true" className={bigHug ? 'text-7xl leading-none' : 'text-6xl leading-none'}>
-          {flower ? flower.emoji : bigHug ? '🤗' : meta.emoji}
+          {flower ? flower.emoji : bigHug ? '💞' : meta.emoji}
         </span>
         <div className="flex flex-col gap-1">
           <p className="font-heading text-2xl font-semibold">{headline}</p>
@@ -191,14 +190,6 @@ export function FeelingOverlay() {
             className="btn-primary w-full sm:w-auto"
           >
             Got it 💗
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setActive(null)}
-            className="btn-soft w-full sm:w-auto"
-          >
-            Later
           </button>
         </div>
       </div>

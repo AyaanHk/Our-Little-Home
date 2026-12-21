@@ -32,6 +32,8 @@ const h = vi.hoisted(() => {
     activeNotePaths: [] as string[],
     activeVoicePaths: [] as string[],
     activeLetterPaths: [] as string[],
+    activeTimelinePaths: [] as string[],
+    activeCorkboardPaths: [] as string[],
     bucketTree: {} as Record<string, Record<string, MockStorageEntry[]>>,
     removeError: null as { message: string } | null,
     removed: [] as Array<{ bucket: string; paths: string[] }>,
@@ -113,6 +115,10 @@ const h = vi.hoisted(() => {
         resolve({ data: state.activeVoicePaths.map((storage_path) => ({ storage_path })), error: null })
       } else if (table === 'letters' && isRangeQuery) {
         resolve({ data: state.activeLetterPaths.map((photo_path) => ({ photo_path })), error: null })
+      } else if (table === 'timeline_events' && isRangeQuery) {
+        resolve({ data: state.activeTimelinePaths.map((photo_path) => ({ photo_path })), error: null })
+      } else if (table === 'corkboard_items' && isRangeQuery) {
+        resolve({ data: state.activeCorkboardPaths.map((photo_path) => ({ photo_path })), error: null })
       } else if (table === 'letters') {
         resolve({ data: patch ? null : state.dueLetters, error: null })
       } else if (table === 'capsules') {
@@ -248,6 +254,8 @@ beforeEach(async () => {
     activeNotePaths: [],
     activeVoicePaths: [],
     activeLetterPaths: [],
+    activeTimelinePaths: [],
+    activeCorkboardPaths: [],
     bucketTree: {},
     removeError: null,
     removed: [],
@@ -326,6 +334,8 @@ describe('cleanup-selfies', () => {
       orphanedNotePhotos: 0,
       orphanedVoiceNotes: 0,
       orphanedLetterPhotos: 0,
+      orphanedTimelinePhotos: 0,
+      orphanedCorkboardPhotos: 0,
     })
     expect(h.state.removed).toEqual([])
     expect(h.state.rpcCalls).toContain('purge_deleted_notes')
@@ -342,6 +352,8 @@ describe('cleanup-selfies', () => {
       orphanedNotePhotos: 0,
       orphanedVoiceNotes: 0,
       orphanedLetterPhotos: 0,
+      orphanedTimelinePhotos: 0,
+      orphanedCorkboardPhotos: 0,
     })
     expect(h.state.removed).toEqual([{ bucket: 'selfies', paths: ['A/d/a.jpg', 'B/d/b.jpg'] }])
     const pending = h.state.updates.find((u) => u.ids.includes('1'))!
@@ -356,7 +368,7 @@ describe('cleanup-selfies', () => {
     expect((await cleanupHandler(req({ secret: 'open-sesame' }))).status).toBe(500)
     expect(h.state.updates).toEqual([])
   })
-  it('sweeps orphaned selfies, note photos, voice clips, and letter photos >24h while keeping recent and referenced files', async () => {
+  it('sweeps orphaned selfies, note photos, voice clips, letter, timeline, and corkboard photos >24h while keeping recent and referenced files', async () => {
     const oldIso = new Date(Date.now() - 30 * 3_600_000).toISOString()
     const freshIso = new Date(Date.now() - 2 * 3_600_000).toISOString()
 
@@ -364,6 +376,8 @@ describe('cleanup-selfies', () => {
     h.state.activeNotePaths = ['notes/A/kept-note.webp']
     h.state.activeVoicePaths = ['A/kept-voice.webm']
     h.state.activeLetterPaths = ['letters/A/kept-letter.webp']
+    h.state.activeTimelinePaths = ['timeline/A/kept-trip.webp']
+    h.state.activeCorkboardPaths = ['corkboard/A/kept-pin.webp']
     h.state.bucketTree = {
       selfies: {
         '': [{ id: null, name: 'A' }],
@@ -386,6 +400,18 @@ describe('cleanup-selfies', () => {
           { id: 'l1', name: 'kept-letter.webp', created_at: oldIso },
           { id: 'l2', name: 'orphan-letter.webp', created_at: oldIso },
         ],
+        timeline: [{ id: null, name: 'A' }],
+        'timeline/A': [
+          { id: 't1', name: 'kept-trip.webp', created_at: oldIso },
+          { id: 't2', name: 'orphan-trip.webp', created_at: oldIso },
+          { id: 't3', name: 'fresh-trip.webp', created_at: freshIso },
+        ],
+        corkboard: [{ id: null, name: 'A' }],
+        'corkboard/A': [
+          { id: 'c1', name: 'kept-pin.webp', created_at: oldIso },
+          { id: 'c2', name: 'orphan-pin.webp', created_at: oldIso },
+          { id: 'c3', name: 'fresh-pin.webp', created_at: freshIso },
+        ],
       },
       voice: {
         '': [{ id: null, name: 'A' }],
@@ -403,12 +429,16 @@ describe('cleanup-selfies', () => {
       orphanedNotePhotos: 1,
       orphanedVoiceNotes: 1,
       orphanedLetterPhotos: 1,
+      orphanedTimelinePhotos: 1,
+      orphanedCorkboardPhotos: 1,
     })
     expect(h.state.removed).toEqual([
       { bucket: 'selfies', paths: ['A/2026-12-10/orphan-old.jpg'] },
       { bucket: 'memories', paths: ['notes/A/purged-note.webp'] },
       { bucket: 'voice', paths: ['A/orphan-voice.webm'] },
       { bucket: 'memories', paths: ['letters/A/orphan-letter.webp'] },
+      { bucket: 'memories', paths: ['timeline/A/orphan-trip.webp'] },
+      { bucket: 'memories', paths: ['corkboard/A/orphan-pin.webp'] },
     ])
   })
 })
@@ -482,6 +512,10 @@ describe('send-push', () => {
     expect(await (await send({ type: 'capsules', title: 'Capsule', body: 'Unlocked!' })).json()).toEqual({
       ok: true,
       skipped: 'disabled',
+    })
+    expect(await (await send({ type: 'onThisDay', title: 'On This Day', body: 'Look back!' })).json()).toEqual({
+      ok: true,
+      skipped: 'unconfigured',
     })
 
     // Legacy group fallback: mood: false disables moodOrb
@@ -568,6 +602,35 @@ describe('send-push', () => {
       })
       expect(takenBackRes.status).toBe(200)
       expect(await takenBackRes.json()).toEqual({ ok: true, sent: 1, pruned: 1 })
+
+      // Accepts Phase 6 dismiss/replace tags (capsule-, timeline-, corkboard-)
+      h.state.profileRows = [
+        { id: 'A', timezone: 'UTC', notification_prefs: {} },
+        {
+          id: 'B',
+          timezone: 'UTC',
+          notification_prefs: {
+            keepDeletedNotifications: false,
+            items: { capsules: true, timeline: true, corkboard: true },
+            push: { capsules: true, timeline: true, corkboard: true },
+          },
+        },
+      ]
+      for (const [type, tag] of [
+        ['capsules', 'capsule-c-1'],
+        ['timeline', 'timeline-t-1'],
+        ['corkboard', 'corkboard-cb-1'],
+      ] as const) {
+        const phase6Res = await send({
+          type,
+          tag,
+          title: 'Our Little Home',
+          body: 'An item was removed.',
+          renotify: false,
+          keepDeletedSkip: true,
+        })
+        expect(phase6Res.status).toBe(200)
+      }
     } finally {
       fetchSpy.mockRestore()
     }

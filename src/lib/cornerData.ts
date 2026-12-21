@@ -1,3 +1,4 @@
+import { matchOnThisDay } from './memories'
 import { reviewWeek, weekStartFor } from './review'
 import { buildWeeklyRecap, type SelfieRow, type ServerStreakSummary, type WeeklyRecap } from './showUp'
 import { supabase } from './supabase'
@@ -89,6 +90,8 @@ export interface CornerData {
   totalFeelingsCount?: number
   usedLegacyFallback?: boolean
   capsulesWaiting: number
+  unlockedCapsulesWaiting?: { id: string; author_id: string; title?: string | null; to?: string | null; unlock_at: string }[]
+  onThisDayCount?: number
   recentNotes: number
   events: FeedEvent[]
   upcomingLetters: { id: string; from_id: string; deliver_at: string }[]
@@ -232,7 +235,8 @@ interface AssembleInput {
     listened_at?: string | null
     play_count?: number
   }[]
-  capsules: { id: string; author_id: string; unlock_at: string; opened_at: string | null }[]
+  capsules: { id: string; author_id: string; title?: string | null; to?: string | null; unlock_at: string; opened_at: string | null }[]
+  onThisDayCount?: number
   recentNotes: number
   events: FeedEvent[]
   upcomingLetters: CornerData['upcomingLetters']
@@ -258,6 +262,15 @@ function assembleCornerData(input: AssembleInput): CornerData {
     : null
   const unlockedItems = input.roomUnlocks.map((u) => u.item_key).filter((k): k is string => typeof k === 'string')
   const selfies = input.todaySelfies.map((s) => ({ author_id: s.author_id, status: s.status }))
+  const unlockedCapsulesWaiting = input.capsules
+    .filter((c) => c.author_id !== input.meId && !c.opened_at)
+    .map((c) => ({
+      id: c.id,
+      author_id: c.author_id,
+      title: c.title ?? null,
+      to: c.to ?? null,
+      unlock_at: c.unlock_at,
+    }))
 
   return {
     day: input.day,
@@ -286,7 +299,9 @@ function assembleCornerData(input: AssembleInput): CornerData {
     latestUnseenFeeling,
     totalFeelingsCount: input.totalFeelingsCount ?? input.recentFeelings.filter((f) => f.type !== 'care-package').length,
     usedLegacyFallback: input.usedLegacyFallback ?? false,
-    capsulesWaiting: input.capsules.filter((c) => c.author_id !== input.meId && !c.opened_at).length,
+    capsulesWaiting: unlockedCapsulesWaiting.length,
+    unlockedCapsulesWaiting,
+    onThisDayCount: input.onThisDayCount ?? 0,
     recentNotes: input.recentNotes,
     events: input.events,
     upcomingLetters: input.upcomingLetters,
@@ -306,8 +321,39 @@ function asArray<T>(val: unknown): T[] {
   return Array.isArray(val) ? (val as T[]) : []
 }
 
+async function loadOnThisDayCountLegacy(day: string, timeZone: string): Promise<number> {
+  const [pastSelfies, pastNotes, pastTimeline, pastAnswers] = await Promise.all([
+    rows<{ day?: string | null }>(supabase.from('selfies').select('day').eq('status', 'confirmed')),
+    rows<{ created_at?: string | null }>(supabase.from('notes').select('created_at').eq('is_draft', false).is('deleted_at', null)),
+    rows<{ event_date?: string | null }>(supabase.from('timeline_events').select('event_date').is('deleted_at', null)),
+    rows<{ created_at?: string | null }>(supabase.from('question_answers').select('created_at')),
+  ])
+
+  let count = 0
+  for (const s of pastSelfies) {
+    if (typeof s.day === 'string' && matchOnThisDay(day, s.day)) count += 1
+  }
+  for (const n of pastNotes) {
+    if (typeof n.created_at === 'string') {
+      const ms = Date.parse(n.created_at)
+      if (Number.isFinite(ms) && matchOnThisDay(day, todayIn(timeZone, new Date(ms)))) count += 1
+    }
+  }
+  for (const te of pastTimeline) {
+    if (typeof te.event_date === 'string' && matchOnThisDay(day, te.event_date)) count += 1
+  }
+  for (const qa of pastAnswers) {
+    if (typeof qa.created_at === 'string') {
+      const ms = Date.parse(qa.created_at)
+      if (Number.isFinite(ms) && matchOnThisDay(day, todayIn(timeZone, new Date(ms)))) count += 1
+    }
+  }
+  return count
+}
+
 async function loadCornerDataLegacy(
   meId: string,
+  timeZone: string,
   day: string,
   now: Date,
   nowIso: string,
@@ -334,6 +380,7 @@ async function loadCornerDataLegacy(
     events,
     upLetters,
     upCapsules,
+    onThisDayCount,
   ] = await Promise.all([
     rows<CornerMood>(
       supabase
@@ -390,13 +437,14 @@ async function loadCornerDataLegacy(
         .order('created_at', { ascending: false })
         .limit(5),
     ),
-    rows<{ id: string; author_id: string; unlock_at: string; opened_at: string | null }>(
-      supabase.from('capsules').select('id, author_id, unlock_at, opened_at').lte('unlock_at', nowIso),
+    rows<{ id: string; author_id: string; title?: string | null; to?: string | null; unlock_at: string; opened_at: string | null }>(
+      supabase.from('capsules').select('id, author_id, title, to, unlock_at, opened_at').lte('unlock_at', nowIso),
     ),
     rows<{ id: string }>(supabase.from('notes').select('id').neq('author_id', meId).eq('is_draft', false).is('deleted_at', null).gte('created_at', since)),
     rows<FeedEvent>(supabase.from('events_feed').select('id, type, actor_id, payload, created_at').order('created_at', { ascending: false }).limit(8)),
     rows<CornerData['upcomingLetters'][number]>(supabase.rpc('upcoming_letters')),
     rows<CornerData['upcomingCapsules'][number]>(supabase.rpc('upcoming_capsules')),
+    loadOnThisDayCountLegacy(day, timeZone),
   ])
 
   return assembleCornerData({
@@ -421,6 +469,7 @@ async function loadCornerDataLegacy(
     promises,
     voiceNotes,
     capsules,
+    onThisDayCount,
     recentNotes: notes.length,
     events,
     upcomingLetters: upLetters,
@@ -453,7 +502,7 @@ export async function loadCornerData(
 
   if (error) {
     if (isMissingRpcError(error)) {
-      return loadCornerDataLegacy(meId, day, now, nowIso, since, cachedQuestion)
+      return loadCornerDataLegacy(meId, timeZone, day, now, nowIso, since, cachedQuestion)
     }
     throw error
   }
@@ -500,7 +549,18 @@ export async function loadCornerData(
         listened_at?: string | null
         play_count?: number
       }>(snap.voiceNotes),
-      capsules: asArray<{ id: string; author_id: string; unlock_at: string; opened_at: string | null }>(snap.capsules),
+      capsules: asArray<{
+        id: string
+        author_id: string
+        title?: string | null
+        to?: string | null
+        unlock_at: string
+        opened_at: string | null
+      }>(snap.capsules),
+      onThisDayCount:
+        typeof snap.onThisDayCount === 'number' && Number.isFinite(snap.onThisDayCount)
+          ? Math.max(0, Math.floor(snap.onThisDayCount))
+          : 0,
       recentNotes: Number(snap.recentNotes) || 0,
       events: asArray<FeedEvent>(snap.events),
       upcomingLetters: asArray<CornerData['upcomingLetters'][number]>(snap.upcomingLetters),
@@ -508,5 +568,5 @@ export async function loadCornerData(
     })
   }
 
-  return loadCornerDataLegacy(meId, day, now, nowIso, since, cachedQuestion)
+  return loadCornerDataLegacy(meId, timeZone, day, now, nowIso, since, cachedQuestion)
 }

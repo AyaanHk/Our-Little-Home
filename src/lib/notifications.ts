@@ -120,10 +120,10 @@ export const NOTIFICATION_MODULES: readonly NotificationModuleDef[] = [
     emoji: '🔮',
     label: 'Time Capsule & Memories',
     submodules: [
-      { key: 'capsules', label: 'Capsule Vault', defaultEnabled: false, defaultPush: false },
-      { key: 'timeline', label: 'Timeline Path', defaultEnabled: false, defaultPush: false },
-      { key: 'corkboard', label: 'Photo Corkboard', defaultEnabled: false, defaultPush: false },
-      { key: 'onThisDay', label: 'On This Day', defaultEnabled: false, defaultPush: false },
+      { key: 'capsules', label: 'Capsule Vault', defaultEnabled: true, defaultPush: false },
+      { key: 'timeline', label: 'Timeline Path', defaultEnabled: true, defaultPush: false },
+      { key: 'corkboard', label: 'Photo Corkboard', defaultEnabled: true, defaultPush: false },
+      { key: 'onThisDay', label: 'On This Day', defaultEnabled: true, defaultPush: true },
     ],
   },
   {
@@ -483,6 +483,38 @@ export function buildNotifications(
     })
   }
 
+  // 6b. Unlocked unopened time capsules waiting to be opened
+  if (prefs.items.capsules) {
+    for (const c of corner.unlockedCapsulesWaiting ?? []) {
+      const who = names[c.author_id] ?? 'Someone'
+      const title = c.title?.trim()
+      items.push({
+        key: `notif-capsule-${c.id}`,
+        emoji: '🔮',
+        title: title ? `A time capsule is ready to open: ${title}` : 'A time capsule is ready to open!',
+        subtitle: `Sealed by ${who} — tap to open in Capsule Vault`,
+        to: PATHS.capsules,
+        unread: true,
+        createdAt: c.unlock_at,
+      })
+    }
+  }
+
+  // 6c. On This Day echoes available for today
+  if (prefs.items.onThisDay && (corner.onThisDayCount ?? 0) > 0) {
+    items.push({
+      key: `notif-on-this-day-${corner.day}`,
+      emoji: '🌅',
+      title:
+        corner.onThisDayCount === 1
+          ? '1 memory to look back on today'
+          : `${corner.onThisDayCount} memories to look back on today`,
+      subtitle: 'Open On This Day to peek at past months and years',
+      to: PATHS.onThisDay,
+      unread: false,
+    })
+  }
+
   // 7. Sealed letters on the way (non-unread info)
   if (prefs.items.letters) {
     for (const u of corner.upcomingLetters) {
@@ -495,6 +527,22 @@ export function buildNotifications(
         to: PATHS.mailbox,
         unread: false,
         createdAt: u.deliver_at,
+      })
+    }
+  }
+
+  // 7b. Sealed time capsules on the way (non-unread info)
+  if (prefs.items.capsules) {
+    for (const u of corner.upcomingCapsules) {
+      const who = names[u.author_id] ?? 'Someone'
+      items.push({
+        key: `notif-upcoming-capsule-${u.id}`,
+        emoji: '🔮',
+        title: `A time capsule from ${who} is sealed`,
+        subtitle: `Unlocks ${whenPhrase(u.unlock_at, timeZone, now)}`,
+        to: PATHS.capsules,
+        unread: false,
+        createdAt: u.unlock_at,
       })
     }
   }
@@ -533,6 +581,30 @@ export function buildNotifications(
         title: `Unlocked ${label} for the room!`,
         subtitle: 'Visit Our Little World',
         to: '/our-little-world/the-room',
+        unread: false,
+        createdAt: e.created_at,
+      })
+    } else if (e.type === 'timeline_event' && e.actor_id !== meId && prefs.items.timeline) {
+      const tlId = typeof e.payload?.timeline_id === 'string' ? e.payload.timeline_id : e.id
+      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
+      const emoji = typeof e.payload?.emoji === 'string' && e.payload.emoji.trim() ? e.payload.emoji.trim() : '✨'
+      items.push({
+        key: `notif-timeline-${tlId}`,
+        emoji,
+        title: title ? `${who} added a milestone: ${title}` : `${who} added a timeline milestone`,
+        subtitle: 'Open Timeline Path',
+        to: PATHS.timeline,
+        unread: false,
+        createdAt: e.created_at,
+      })
+    } else if (e.type === 'corkboard_pin' && e.actor_id !== meId && prefs.items.corkboard) {
+      const cbId = typeof e.payload?.corkboard_id === 'string' ? e.payload.corkboard_id : e.id
+      items.push({
+        key: `notif-corkboard-${cbId}`,
+        emoji: '📌',
+        title: `${who} pinned a photo to the corkboard`,
+        subtitle: 'Open Photo Corkboard',
+        to: PATHS.corkboard,
         unread: false,
         createdAt: e.created_at,
       })
@@ -607,9 +679,16 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuf
   return out
 }
 
-/** Returns true for bell notification keys backed by deletable items (notes, promises, voice notes). */
+/** Returns true for bell notification keys backed by deletable items (notes, promises, voice notes, capsules, timeline, corkboard). */
 export function isDeletableNotificationKey(key: string): boolean {
-  return key.startsWith('notif-promise-') || key.startsWith('notif-voice-') || key.startsWith('notif-notes-')
+  return (
+    key.startsWith('notif-promise-') ||
+    key.startsWith('notif-voice-') ||
+    key.startsWith('notif-notes-') ||
+    key.startsWith('notif-capsule-') ||
+    key.startsWith('notif-timeline-') ||
+    key.startsWith('notif-corkboard-')
+  )
 }
 
 /** Per-device timestamp of when the user last opened the Notification Bell (for notes/promises read state). */

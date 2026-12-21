@@ -9,3 +9,5 @@ _test_tools/
 .DS_Store
 Thumbs.db
 .antigravityignore
+README.personal.md
+supabase/cron.personal.sql

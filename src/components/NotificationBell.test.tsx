@@ -135,7 +135,7 @@ describe('NotificationBell', () => {
     expect(container.querySelector('[role="dialog"]')).toBeNull()
     expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
 
-    expect(document.body.textContent).toContain('Moonbeam sent you a big hug')
+    expect(document.body.textContent).toContain('Moonbeam sent you a tight warm hug')
     expect(document.body.textContent).toContain('A letter from Moonbeam has arrived!')
 
     const markBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>

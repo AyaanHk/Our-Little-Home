@@ -141,4 +141,61 @@ describe('CozyDateTimePicker', () => {
     })
     expect(picked).toBe('')
   })
+
+  it('CozyDatePicker supports allowPast, custom placeholder, and quick year navigation', async () => {
+    let picked = ''
+    function HistoricalHarness() {
+      const [val, setVal] = useState('2024-06-10')
+      return (
+        <CozyDatePicker
+          value={val}
+          allowPast
+          today="2026-12-20"
+          placeholder="Pick milestone date"
+          clearable={false}
+          onChange={(next) => {
+            picked = next
+            setVal(next)
+          }}
+        />
+      )
+    }
+
+    await act(async () => {
+      root.render(<HistoricalHarness />)
+    })
+
+    const openBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Jun 10, 2024'),
+    )!
+    await act(async () => {
+      openBtn.click()
+    })
+
+    const prevYearBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Previous year"]')!
+    expect(prevYearBtn.disabled).toBe(false)
+    await act(async () => {
+      prevYearBtn.click()
+    })
+    expect(container.textContent).toContain('June 2023')
+
+    const june15 = container.querySelector<HTMLButtonElement>('button[aria-label="June 15, 2023"]')!
+    expect(june15.disabled).toBe(false)
+    await act(async () => {
+      june15.click()
+    })
+    expect(picked).toBe('2023-06-15')
+
+    // Re-open and jump using year select
+    await act(async () => {
+      openBtn.click()
+    })
+    const yearSelect = container.querySelector<HTMLSelectElement>('select[aria-label="Jump to year"]')!
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!
+      setter.call(yearSelect, '2021')
+      yearSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(container.textContent).toContain('June 2021')
+  })
 })
