@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { fromMock } = vi.hoisted(() => ({ fromMock: vi.fn() }))
+const { fromMock, rpcMock, toastShowMock, pushMock } = vi.hoisted(() => ({
+  fromMock: vi.fn(),
+  rpcMock: vi.fn(),
+  toastShowMock: vi.fn(),
+  pushMock: vi.fn(async () => undefined),
+}))
 
 vi.mock('../../app/AuthProvider', () => ({
   useAuth: () => ({
@@ -17,9 +22,15 @@ vi.mock('../../app/CornerData', () => ({
   useCornerData: () => ({ refresh: vi.fn(), tableTicks: {} }),
   useRealtimeTables: () => undefined,
 }))
+vi.mock('../../app/Toast', () => ({ useToast: () => ({ show: toastShowMock }) }))
+vi.mock('../../lib/notifications', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/notifications')>()
+  return { ...actual, sendPushNotice: pushMock }
+})
 vi.mock('../../lib/supabase', () => ({
   supabase: {
     from: fromMock,
+    rpc: rpcMock,
     storage: {
       from: () => ({
         createSignedUrl: vi.fn(async () => ({ data: { signedUrl: 'https://example.test/mem.webp' }, error: null })),
@@ -51,6 +62,10 @@ describe('OnThisDayTab', () => {
     document.body.appendChild(container)
     root = createRoot(container)
     fromMock.mockReset()
+    rpcMock.mockReset()
+    toastShowMock.mockClear()
+    pushMock.mockClear()
+    rpcMock.mockResolvedValue({ data: null, error: { code: 'PGRST202', message: 'missing rpc' } })
   })
 
   afterEach(() => {
@@ -179,8 +194,71 @@ describe('OnThisDayTab', () => {
       root.render(<OnThisDayTab />)
     })
 
-    expect(container.textContent).toContain("Quiet skies for today's date")
-    expect(container.textContent).toContain('Biscuit checked every past 20th')
+    expect(container.textContent).toContain('Our first echo is still growing 🌱')
+    expect(container.textContent).toContain('Check back next month')
     expect(container.textContent).not.toContain('selfie')
+  })
+
+  it('uses the unified on_this_day_memories RPC when deployed (S1) and sends a hug from a memory (#7)', async () => {
+    const inserts: Array<Record<string, unknown>> = []
+    rpcMock.mockResolvedValueOnce({
+      data: [
+        {
+          id: 'timeline-rpc-1',
+          kind: 'timeline',
+          note_kind: null,
+          memory_date: '2025-12-20',
+          author_id: 'other',
+          title: 'First snow walk',
+          body: 'Cold hands, warm tea',
+          emoji: '❄️',
+          photo_path: null,
+        },
+        {
+          id: 'note-rpc-2',
+          kind: 'note',
+          note_kind: 'wish',
+          memory_date: '2026-11-20',
+          author_id: 'me',
+          title: 'Little wish',
+          body: 'Bake brownies together',
+          emoji: null,
+          photo_path: null,
+        },
+      ],
+      error: null,
+    })
+    fromMock.mockImplementation((table: string) => ({
+      insert: async (payload: Record<string, unknown>) => {
+        if (table === 'feelings') inserts.push(payload)
+        return { error: null }
+      },
+    }))
+
+    await act(async () => {
+      root.render(<OnThisDayTab />)
+    })
+
+    expect(rpcMock).toHaveBeenCalledWith('on_this_day_memories', { p_day: '2026-12-20', p_tz: 'UTC' })
+    expect(fromMock).not.toHaveBeenCalled()
+    expect(container.textContent).toContain('First snow walk')
+    expect(container.textContent).toContain('Bake brownies together')
+    expect(container.textContent).toContain('1 year ago')
+    expect(container.textContent).toContain('1 month ago')
+
+    const hugBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Send a hug from this memory'),
+    )!
+    await act(async () => {
+      hugBtn.click()
+    })
+
+    expect(inserts).toEqual([
+      { to_id: 'other', type: 'thinking-of-you', note: 'Remembering: First snow walk' },
+    ])
+    expect(pushMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'feelings', tag: 'feeling-otd-timeline-rpc-1' }))
+    expect(toastShowMock).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('Sent Moonie a warm hug') }),
+    )
   })
 })

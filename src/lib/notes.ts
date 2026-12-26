@@ -294,6 +294,12 @@ export function scheduleNoteHardDelete(
   pendingHardDeletes.set(noteId, timer)
 }
 
+/** True when a note is currently inside the active client-side Undo window. */
+export function isPendingNoteDelete(noteId: string): boolean {
+  if (pendingHardDeletes.has(noteId)) return true
+  return readPendingDeletes().some((e) => e.id === noteId && e.purgeAt > Date.now())
+}
+
 /** Cancels a scheduled permanent note deletion (called immediately when Undo is tapped). */
 export function cancelNoteHardDelete(noteId: string): boolean {
   const existing = pendingHardDeletes.get(noteId)

@@ -1176,7 +1176,8 @@ begin
   assert t.n(format('select count(*) from public.timeline_events where id = %L', tl_id)) = 1, 'B could not read active timeline event';
   assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'timeline/' || a || '/trip.webp')) = 1,
     'B could not open active timeline photo';
-  update public.timeline_events set description = 'Sunny weekend together' where id = tl_id;
+  assert t.fails(format('update public.timeline_events set description = ''Sunny weekend together'' where id = %L', tl_id)),
+    'B edited A timeline milestone';
   assert t.fails(format('update public.timeline_events set deleted_at = now() where id = %L', tl_id)),
     'B soft-deleted A timeline milestone';
   delete from public.timeline_events where id = tl_id;
@@ -1249,6 +1250,8 @@ begin
      set x = 55, y = 45, rotation = 8, z = 4, stickers = '["sparkle","heart"]'::jsonb,
          photo_path = 'corkboard/' || b || '/hijack.webp', created_by = b
    where id = cb_id;
+  assert t.fails(format('update public.corkboard_items set caption = ''Hijacked caption'' where id = %L', cb_id)),
+    'B edited A corkboard caption';
   assert t.fails(format('update public.corkboard_items set deleted_at = now() where id = %L', cb_id)),
     'B soft-deleted A corkboard pin';
   delete from public.corkboard_items where id = cb_id;
@@ -1470,6 +1473,146 @@ begin
     perform set_config('role', 'anon', true);
     assert t.fails(format('select public.get_corner_snapshot(%L::date)', d0)),
       'anon called 0021 get_corner_snapshot';
+    perform t.logout();
+  end;
+
+  -- 34. Migration 0022: C4 recipient-only & per-person unseal, S7 capsule_sealed, storage lock, creator-only edits + S8, S1 RPC, S4 purge
+  declare
+    v_cap_b uuid;
+    v_cap_both uuid;
+    v_cap_lock uuid;
+    v_tl_sync uuid;
+    v_tl_old uuid;
+    v_tl_fresh uuid;
+    v_purged_cnt int;
+    v_otd_rpc int;
+    v_otd_snap int;
+  begin
+    -- C4 + S7: A seals capsule for B -> content-free capsule_sealed emitted, A cannot unseal B's capsule
+    perform t.login('A');
+    insert into public.capsules("to", title, body, photo_path, voice_path, unlock_at)
+      values ('b', 'Top secret title', 'Top secret body', 'capsules/' || a || '/lockpic.webp', 'capsules/' || a || '/lockvoice.webm', now() + interval '1 hour')
+      returning id into v_cap_b;
+    insert into storage.objects(bucket_id, name, owner_id) values ('memories', 'capsules/' || a || '/lockpic.webp', a);
+    insert into storage.objects(bucket_id, name, owner_id) values ('voice', 'capsules/' || a || '/lockvoice.webm', a);
+    perform t.logout();
+
+    assert exists (
+      select 1 from public.events_feed
+       where type = 'capsule_sealed'
+         and payload->>'capsule_id' = v_cap_b::text
+         and payload::text not like '%Top secret%'
+    ), 'capsule_sealed event missing or leaked content';
+
+    -- Unlock v_cap_b -> A (sender) must NOT be able to unseal it; B can
+    update public.capsules set unlock_at = now() - interval '1 minute' where id = v_cap_b;
+    perform t.login('A');
+    assert t.fails(format('update public.capsules set opened_at = now() where id = %L', v_cap_b)),
+      'sender must not unseal capsule addressed to other person';
+    -- Locked/unlocked storage delete must be blocked via API
+    delete from storage.objects where bucket_id = 'memories' and name = 'capsules/' || a || '/lockpic.webp';
+    delete from storage.objects where bucket_id = 'voice' and name = 'capsules/' || a || '/lockvoice.webm';
+    perform t.logout();
+    assert (select count(*) from storage.objects where name in ('capsules/' || a || '/lockpic.webp', 'capsules/' || a || '/lockvoice.webm')) = 2,
+      'sender deleted unlocked capsule files via storage API';
+
+    perform t.login('B');
+    update public.capsules set opened_b_at = now() where id = v_cap_b;
+    perform t.logout();
+    assert (select opened_b_at is not null and opened_at is not null from public.capsules where id = v_cap_b),
+      'recipient B failed to unseal capsule';
+
+    -- Storage delete blocked after 30-minute window even while still sealed
+    perform t.login('A');
+    insert into public.capsules("to", body, photo_path, unlock_at)
+      values ('b', 'Past window', 'capsules/' || a || '/past30.webp', now() + interval '2 days')
+      returning id into v_cap_lock;
+    insert into storage.objects(bucket_id, name, owner_id) values ('memories', 'capsules/' || a || '/past30.webp', a);
+    perform t.logout();
+    update public.capsules set created_at = now() - interval '35 minutes' where id = v_cap_lock;
+    perform t.login('A');
+    delete from storage.objects where bucket_id = 'memories' and name = 'capsules/' || a || '/past30.webp';
+    perform t.logout();
+    assert (select count(*) from storage.objects where bucket_id = 'memories' and name = 'capsules/' || a || '/past30.webp') = 1,
+      'sender deleted sealed capsule photo after 30m window';
+
+    -- Cleanup deletes capsule_sealed event too
+    delete from public.capsules where id = v_cap_lock;
+    assert (select count(*) from public.events_feed where type = 'capsule_sealed' and payload->>'capsule_id' = v_cap_lock::text) = 0,
+      'deleting capsule must remove its capsule_sealed event';
+
+    -- Per-person reveal on 'both' capsule
+    perform t.login('A');
+    insert into public.capsules("to", title, body, unlock_at)
+      values ('both', 'Shared surprise', 'For both of us', now() + interval '1 hour')
+      returning id into v_cap_both;
+    perform t.logout();
+    update public.capsules set unlock_at = now() - interval '1 minute' where id = v_cap_both;
+
+    perform t.login('A');
+    update public.capsules set opened_a_at = now() where id = v_cap_both;
+    perform t.logout();
+    assert (select opened_a_at is not null and opened_b_at is null and opened_at is null from public.capsules where id = v_cap_both),
+      'opening both capsule as A must not mark B or shared opened_at';
+
+    perform t.login('B');
+    update public.capsules set opened_b_at = now() where id = v_cap_both;
+    perform t.logout();
+    assert (select opened_a_at is not null and opened_b_at is not null and opened_at is not null from public.capsules where id = v_cap_both),
+      'opening both capsule as B must complete shared opened_at';
+
+    -- S8: editing timeline title updates events_feed payload
+    perform t.login('A');
+    insert into public.timeline_events(title, event_date, emoji)
+      values ('Original title', d0, '🌱')
+      returning id into v_tl_sync;
+    update public.timeline_events set title = 'Updated title', emoji = '🌸' where id = v_tl_sync;
+    perform t.logout();
+    assert exists (
+      select 1 from public.events_feed
+       where type = 'timeline_event'
+         and payload->>'timeline_id' = v_tl_sync::text
+         and payload->>'title' = 'Updated title'
+         and payload->>'emoji' = '🌸'
+    ), 'timeline title/emoji edit must sync events_feed';
+
+    -- S1: on_this_day_count matches get_corner_snapshot
+    perform t.login('B');
+    v_otd_rpc := public.on_this_day_count(d0, 'UTC');
+    v_otd_snap := (public.get_corner_snapshot(d0)->>'onThisDayCount')::int;
+    perform t.logout();
+    assert v_otd_rpc = v_otd_snap, 'on_this_day_count must match get_corner_snapshot';
+
+    -- S4: server-clock purge deletes only expired soft-deleted rows
+    perform t.login('A');
+    insert into public.timeline_events(title, event_date) values ('Old del', d0) returning id into v_tl_old;
+    insert into public.timeline_events(title, event_date) values ('Fresh del', d0) returning id into v_tl_fresh;
+    update public.timeline_events set deleted_at = now() where id in (v_tl_old, v_tl_fresh);
+    perform t.logout();
+    update public.timeline_events set deleted_at = now() - interval '30 seconds' where id = v_tl_old;
+
+    perform t.login('A');
+    select count(*) into v_purged_cnt from public.purge_expired_soft_deleted_memories(12);
+    perform t.logout();
+    assert v_purged_cnt >= 1, 'purge_expired_soft_deleted_memories did not purge expired row';
+    assert (select count(*) from public.timeline_events where id = v_tl_old) = 0, 'expired soft-deleted row survived purge';
+    assert (select count(*) from public.timeline_events where id = v_tl_fresh) = 1, 'fresh soft-deleted row was purged early';
+
+    -- Privilege hygiene for 0022 functions
+    perform t.login('A');
+    assert t.fails('select public.timeline_events_sync_events_trg()'), 'authenticated called timeline_events_sync_events_trg';
+    perform t.logout();
+
+    perform t.login('C');
+    assert t.fails(format('select public.on_this_day_count(%L::date, ''UTC'')', d0)), 'stranger called on_this_day_count';
+    assert t.fails('select * from public.purge_expired_soft_deleted_memories(12)'), 'stranger called purge_expired_soft_deleted_memories';
+    perform t.logout();
+
+    perform set_config('role', 'anon', true);
+    assert t.fails(format('select public.on_this_day_count(%L::date, ''UTC'')', d0)), 'anon called on_this_day_count';
+    assert t.fails(format('select * from public.on_this_day_memories(%L::date, ''UTC'')', d0)), 'anon called on_this_day_memories';
+    assert t.fails('select * from public.purge_expired_soft_deleted_memories(12)'), 'anon called purge_expired_soft_deleted_memories';
+    assert t.fails('select public.timeline_events_sync_events_trg()'), 'anon called timeline_events_sync_events_trg';
     perform t.logout();
   end;
 

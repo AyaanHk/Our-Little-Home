@@ -1,8 +1,9 @@
-// Deletes selfie photos that are older than 24 hours, purges expired soft-deleted notes,
+// Deletes selfie photos that are older than 24 hours, purges expired soft-deleted notes & memories,
 // and sweeps orphaned storage objects (>24h old and unreferenced in Postgres) across:
 //   - selfies bucket (selfies.storage_path)
 //   - memories/notes/ (notes.photo_path)
-//   - voice bucket (voice_notes.storage_path)
+//   - voice bucket (voice_notes.storage_path AND capsules.voice_path)
+//   - memories/capsules/ (capsules.photo_path)
 //   - memories/letters/ (letters.photo_path)
 //   - memories/timeline/ (timeline_events.photo_path)
 //   - memories/corkboard/ (corkboard_items.photo_path)
@@ -21,27 +22,71 @@ interface StorageListItem {
   updated_at?: string | null
 }
 
+interface OrphanSource {
+  table: 'selfies' | 'notes' | 'voice_notes' | 'letters' | 'capsules' | 'timeline_events' | 'corkboard_items'
+  column: 'storage_path' | 'photo_path' | 'voice_path'
+}
+
 interface OrphanTarget {
   resultKey:
     | 'orphanedSelfies'
     | 'orphanedNotePhotos'
     | 'orphanedVoiceNotes'
+    | 'orphanedCapsulePhotos'
     | 'orphanedLetterPhotos'
     | 'orphanedTimelinePhotos'
     | 'orphanedCorkboardPhotos'
   bucket: 'selfies' | 'memories' | 'voice'
   prefix: string
-  table: 'selfies' | 'notes' | 'voice_notes' | 'letters' | 'timeline_events' | 'corkboard_items'
-  column: 'storage_path' | 'photo_path'
+  sources: readonly OrphanSource[]
 }
 
 const ORPHAN_TARGETS: readonly OrphanTarget[] = [
-  { resultKey: 'orphanedSelfies', bucket: 'selfies', prefix: '', table: 'selfies', column: 'storage_path' },
-  { resultKey: 'orphanedNotePhotos', bucket: 'memories', prefix: 'notes', table: 'notes', column: 'photo_path' },
-  { resultKey: 'orphanedVoiceNotes', bucket: 'voice', prefix: '', table: 'voice_notes', column: 'storage_path' },
-  { resultKey: 'orphanedLetterPhotos', bucket: 'memories', prefix: 'letters', table: 'letters', column: 'photo_path' },
-  { resultKey: 'orphanedTimelinePhotos', bucket: 'memories', prefix: 'timeline', table: 'timeline_events', column: 'photo_path' },
-  { resultKey: 'orphanedCorkboardPhotos', bucket: 'memories', prefix: 'corkboard', table: 'corkboard_items', column: 'photo_path' },
+  {
+    resultKey: 'orphanedSelfies',
+    bucket: 'selfies',
+    prefix: '',
+    sources: [{ table: 'selfies', column: 'storage_path' }],
+  },
+  {
+    resultKey: 'orphanedNotePhotos',
+    bucket: 'memories',
+    prefix: 'notes',
+    sources: [{ table: 'notes', column: 'photo_path' }],
+  },
+  {
+    resultKey: 'orphanedVoiceNotes',
+    bucket: 'voice',
+    prefix: '',
+    sources: [
+      { table: 'voice_notes', column: 'storage_path' },
+      { table: 'capsules', column: 'voice_path' },
+    ],
+  },
+  {
+    resultKey: 'orphanedCapsulePhotos',
+    bucket: 'memories',
+    prefix: 'capsules',
+    sources: [{ table: 'capsules', column: 'photo_path' }],
+  },
+  {
+    resultKey: 'orphanedLetterPhotos',
+    bucket: 'memories',
+    prefix: 'letters',
+    sources: [{ table: 'letters', column: 'photo_path' }],
+  },
+  {
+    resultKey: 'orphanedTimelinePhotos',
+    bucket: 'memories',
+    prefix: 'timeline',
+    sources: [{ table: 'timeline_events', column: 'photo_path' }],
+  },
+  {
+    resultKey: 'orphanedCorkboardPhotos',
+    bucket: 'memories',
+    prefix: 'corkboard',
+    sources: [{ table: 'corkboard_items', column: 'photo_path' }],
+  },
 ]
 
 async function listBucketFiles(
@@ -77,26 +122,28 @@ async function listBucketFiles(
 
 async function fetchAllReferencedPaths(
   supabase: SupabaseClient,
-  table: OrphanTarget['table'],
-  column: OrphanTarget['column'],
+  sources: readonly OrphanSource[],
 ): Promise<Set<string> | null> {
   const paths = new Set<string>()
-  let offset = 0
 
-  while (true) {
-    const { data, error } = await supabase
-      .from(table)
-      .select(column)
-      .not(column, 'is', null)
-      .range(offset, offset + LIST_LIMIT - 1)
-    if (error) return null
-    const rows = (data ?? []) as Record<string, unknown>[]
-    for (const r of rows) {
-      const val = r[column]
-      if (typeof val === 'string' && val.length > 0) paths.add(val)
+  for (const src of sources) {
+    let offset = 0
+    while (true) {
+      const { data, error } = await supabase
+        .from(src.table)
+        .select(src.column)
+        .not(src.column, 'is', null)
+        .range(offset, offset + LIST_LIMIT - 1)
+      // If ANY lookup fails, return null so we skip sweeping this bucket/prefix safely.
+      if (error) return null
+      const rows = (data ?? []) as Record<string, unknown>[]
+      for (const r of rows) {
+        const val = r[src.column]
+        if (typeof val === 'string' && val.length > 0) paths.add(val)
+      }
+      if (rows.length < LIST_LIMIT) break
+      offset += rows.length
     }
-    if (rows.length < LIST_LIMIT) break
-    offset += rows.length
   }
 
   return paths
@@ -161,25 +208,31 @@ Deno.serve(async (req) => {
     deleted = rows.length
   }
 
-  // 2. Purge expired soft-deleted notes before sweeping note photos.
+  // 2. Purge expired soft-deleted notes & memories (server clock) before sweeping photos.
   try {
     await supabase.rpc('purge_deleted_notes')
   } catch {
     // Safe if 0006 has not been applied yet.
   }
+  try {
+    await supabase.rpc('purge_expired_soft_deleted_memories', { p_grace_seconds: 12 })
+  } catch {
+    // Safe if 0022 has not been applied yet.
+  }
 
-  // 3. Table-driven orphan sweep across selfies, note photos, voice notes, letter photos, timeline & corkboard photos.
+  // 3. Table-driven orphan sweep across selfies, notes, voice (+ capsule voice), capsule/letter/timeline/corkboard photos.
   const counts: Record<OrphanTarget['resultKey'], number> = {
     orphanedSelfies: 0,
     orphanedNotePhotos: 0,
     orphanedVoiceNotes: 0,
+    orphanedCapsulePhotos: 0,
     orphanedLetterPhotos: 0,
     orphanedTimelinePhotos: 0,
     orphanedCorkboardPhotos: 0,
   }
 
   for (const target of ORPHAN_TARGETS) {
-    const referenced = await fetchAllReferencedPaths(supabase, target.table, target.column)
+    const referenced = await fetchAllReferencedPaths(supabase, target.sources)
     if (referenced === null) continue
     const files = await listBucketFiles(supabase, target.bucket, target.prefix)
     const staleOrphans = files

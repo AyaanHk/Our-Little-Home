@@ -1,4 +1,4 @@
-import { flushPendingNoteHardDeletes } from './notes'
+import { isPendingNoteDelete, flushPendingNoteHardDeletes } from './notes'
 import { supabase } from './supabase'
 
 const UNDO_GRACE_MS = 12_000
@@ -25,23 +25,17 @@ export async function sweepExpiredSoftDeletedNotes(authorId: string): Promise<vo
   })
 
   try {
-    const q = supabase.from('notes').select('id, photo_path, deleted_at') as unknown as {
-      eq?: (col: string, val: string) => {
-        not?: (
-          col: string,
-          op: string,
-          val: null,
-        ) => Promise<{ data: Array<{ id: string; photo_path: string | null; deleted_at: string | null }> | null; error: unknown }>
-      }
-    }
-    if (typeof q?.eq !== 'function') return
-    const eqRes = q.eq('author_id', authorId)
-    if (typeof eqRes?.not !== 'function') return
-    const { data, error } = await eqRes.not('deleted_at', 'is', null)
+    const query = supabase.from('notes').select('id, photo_path, deleted_at')
+    if (typeof query.eq !== 'function') return
+    const scoped = query.eq('author_id', authorId)
+    if (typeof scoped.not !== 'function') return
+    const { data, error } = await scoped.not('deleted_at', 'is', null)
     if (error || !Array.isArray(data)) return
     const now = Date.now()
-    for (const row of data) {
+    for (const row of data as Array<{ id: string; photo_path: string | null; deleted_at: string | null }>) {
       if (!row?.id || !row.deleted_at) continue
+      // S4: never race an item still inside the local Undo window.
+      if (isPendingNoteDelete(row.id)) continue
       const deletedMs = Date.parse(row.deleted_at)
       if (!Number.isFinite(deletedMs)) continue
       if (now - deletedMs >= UNDO_GRACE_MS) {

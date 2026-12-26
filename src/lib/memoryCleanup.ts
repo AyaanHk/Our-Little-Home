@@ -83,6 +83,13 @@ export function scheduleMemoryHardDelete(
   pendingHardDeletes.set(key, timer)
 }
 
+/** True when a memory delete is currently inside the active client-side Undo window (S4). */
+export function isPendingMemoryDelete(kind: MemoryDeleteKind, id: string): boolean {
+  const key = entryKey(kind, id)
+  if (pendingHardDeletes.has(key)) return true
+  return readPendingDeletes().some((e) => entryKey(e.kind, e.id) === key && e.purgeAt > Date.now())
+}
+
 /** Cancels a scheduled permanent memory deletion (called immediately when Undo is tapped). */
 export function cancelMemoryHardDelete(kind: MemoryDeleteKind, id: string): boolean {
   const key = entryKey(kind, id)
@@ -170,27 +177,22 @@ export async function hardDeleteCorkboardItem(id: string, photoPath: string | nu
 
 async function sweepTable(
   table: 'timeline_events' | 'corkboard_items',
+  kind: MemoryDeleteKind,
   meId: string,
   hardDelete: (id: string, photoPath: string | null) => Promise<boolean>,
 ): Promise<void> {
   try {
-    const q = supabase.from(table).select('id, photo_path, deleted_at') as unknown as {
-      eq?: (col: string, val: string) => {
-        not?: (
-          col: string,
-          op: string,
-          val: null,
-        ) => Promise<{ data: Array<{ id: string; photo_path: string | null; deleted_at: string | null }> | null; error: unknown }>
-      }
-    }
-    if (typeof q?.eq !== 'function') return
-    const eqRes = q.eq('created_by', meId)
-    if (typeof eqRes?.not !== 'function') return
-    const { data, error } = await eqRes.not('deleted_at', 'is', null)
+    const query = supabase.from(table).select('id, photo_path, deleted_at')
+    if (typeof query.eq !== 'function') return
+    const scoped = query.eq('created_by', meId)
+    if (typeof scoped.not !== 'function') return
+    const { data, error } = await scoped.not('deleted_at', 'is', null)
     if (error || !Array.isArray(data)) return
     const now = Date.now()
-    for (const row of data) {
+    for (const row of data as Array<{ id: string; photo_path: string | null; deleted_at: string | null }>) {
       if (!row?.id || !row.deleted_at) continue
+      // S4: skip rows still inside the local Undo window.
+      if (isPendingMemoryDelete(kind, row.id)) continue
       const deletedMs = Date.parse(row.deleted_at)
       if (!Number.isFinite(deletedMs)) continue
       if (now - deletedMs >= UNDO_GRACE_MS) {
@@ -213,8 +215,26 @@ export async function sweepExpiredSoftDeletedMemories(meId: string): Promise<voi
     }
   })
 
+  // S4: prefer server-clock purge RPC when available so a fast phone clock can't race Undo.
+  try {
+    if (typeof supabase.rpc === 'function') {
+      const rpcRes = await supabase.rpc('purge_expired_soft_deleted_memories', { p_grace_seconds: 12 })
+      if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+        const photos = (rpcRes.data as Array<{ photo_path?: string | null }>)
+          .map((r) => r.photo_path)
+          .filter((p): p is string => typeof p === 'string' && p.length > 0)
+        if (photos.length > 0 && supabase.storage && typeof supabase.storage.from === 'function') {
+          await supabase.storage.from('memories').remove(photos).catch(() => undefined)
+        }
+        return
+      }
+    }
+  } catch {
+    // Fall back to client sweep if RPC is unavailable (older DB or unit test mock).
+  }
+
   await Promise.all([
-    sweepTable('timeline_events', meId, hardDeleteTimelineEvent),
-    sweepTable('corkboard_items', meId, hardDeleteCorkboardItem),
+    sweepTable('timeline_events', 'timeline', meId, hardDeleteTimelineEvent),
+    sweepTable('corkboard_items', 'corkboard', meId, hardDeleteCorkboardItem),
   ])
 }

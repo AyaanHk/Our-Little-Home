@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { fitWithin, ImageError, prepareSelfie, SELFIE_MAX_BYTES } from './image'
+import { compressImage, fitWithin, imageExtensionFor, ImageError, isPhotoFile, prepareSelfie, SELFIE_MAX_BYTES } from './image'
 
 vi.mock('heic2any', () => ({
   default: vi.fn(async () => new Blob(['converted'], { type: 'image/jpeg' })),
@@ -39,5 +39,52 @@ describe('fitWithin', () => {
   })
   it('never scales up', () => {
     expect(fitWithin(800, 600, 1600)).toEqual({ width: 800, height: 600 })
+  })
+})
+
+describe('photo helpers and C6 Safari WebP->PNG fallback', () => {
+  it('detects photo files and chooses real extensions', () => {
+    expect(isPhotoFile(file('a.jpg', 'image/jpeg'))).toBe(true)
+    expect(isPhotoFile(file('IMG.HEIC', ''))).toBe(true)
+    expect(isPhotoFile(file('doc.pdf', 'application/pdf'))).toBe(false)
+    expect(imageExtensionFor(file('a.jpg', 'image/jpeg'))).toBe('jpg')
+    expect(imageExtensionFor(file('b.png', 'image/png'))).toBe('png')
+    expect(imageExtensionFor(file('c.webp', 'image/webp'))).toBe('webp')
+  })
+
+  it('switches immediately to JPEG when canvas.toBlob returns PNG for WebP (C6)', async () => {
+    const requestedMimes: string[] = []
+    const origCreateImageBitmap = globalThis.createImageBitmap
+    const origGetContext = HTMLCanvasElement.prototype.getContext
+    const origToBlob = HTMLCanvasElement.prototype.toBlob
+
+    globalThis.createImageBitmap = vi.fn(async () => ({
+      width: 1200,
+      height: 800,
+      close: vi.fn(),
+    })) as unknown as typeof createImageBitmap
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
+      drawImage: vi.fn(),
+    })) as unknown as typeof HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.toBlob = function (cb: BlobCallback, type?: string) {
+      requestedMimes.push(type ?? '')
+      if (type === 'image/webp') {
+        cb(new Blob(['png'], { type: 'image/png' }))
+      } else {
+        cb(new Blob(['jpg'], { type: 'image/jpeg' }))
+      }
+    }
+
+    try {
+      const out = await compressImage(file('holiday.png', 'image/png', 1000))
+      expect(requestedMimes[0]).toBe('image/webp')
+      expect(requestedMimes[1]).toBe('image/jpeg')
+      expect(out.type).toBe('image/jpeg')
+      expect(out.name).toBe('holiday.jpg')
+    } finally {
+      globalThis.createImageBitmap = origCreateImageBitmap
+      HTMLCanvasElement.prototype.getContext = origGetContext
+      HTMLCanvasElement.prototype.toBlob = origToBlob
+    }
   })
 })

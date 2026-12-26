@@ -65,3 +65,55 @@ export function weekLabel(weekStart: string): string {
   const endMs = startMs + 6 * DAY_MS
   return `${formatShortDate(weekStart, 'UTC')} to ${formatShortDate(new Date(endMs), 'UTC')}`
 }
+
+/** Shows the year only when the target date falls in a different calendar year than `now` in `timeZone` (S10). */
+export function formatShortDateWithYearIfDifferent(
+  input: string | Date,
+  timeZone: string = 'UTC',
+  now: Date = new Date(),
+): string {
+  const nowYear = todayIn(timeZone, now).slice(0, 4)
+  if (typeof input === 'string' && DATE_ONLY.test(input)) {
+    const targetYear = input.slice(0, 4)
+    const base = formatShortDate(input, 'UTC')
+    return targetYear !== nowYear ? `${base} ${targetYear}` : base
+  }
+  const date = input instanceof Date ? input : new Date(input)
+  const targetYear = todayIn(timeZone, date).slice(0, 4)
+  const base = formatShortDate(date, timeZone)
+  return targetYear !== nowYear ? `${base} ${targetYear}` : base
+}
+
+/** Returns "Day N of us" number for a given date/timestamp relative to `startDate`, or null if before startDate. */
+export function dayOfUsForDate(
+  startDate: string | null | undefined,
+  target: string | Date,
+  timeZone: string = 'UTC',
+): number | null {
+  if (!startDate || !DATE_ONLY.test(startDate)) return null
+  const targetDay =
+    typeof target === 'string' && DATE_ONLY.test(target)
+      ? target
+      : todayIn(timeZone, target instanceof Date ? target : new Date(target))
+  const startMs = Date.parse(`${startDate}T00:00:00Z`)
+  const targetMs = Date.parse(`${targetDay}T00:00:00Z`)
+  if (!Number.isFinite(startMs) || !Number.isFinite(targetMs) || targetMs < startMs) return null
+  return Math.round((targetMs - startMs) / DAY_MS) + 1
+}
+
+/** Milliseconds until the next local 12:00 AM rollover in `timeZone` (plus 1s buffer, S5). */
+export function msUntilNextLocalMidnight(timeZone: string, now: Date = new Date()): number {
+  const tz = timeZone || 'UTC'
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: tz,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(now)
+  const h = Number(parts.find((p) => p.type === 'hour')?.value ?? 0) % 24
+  const m = Number(parts.find((p) => p.type === 'minute')?.value ?? 0)
+  const s = Number(parts.find((p) => p.type === 'second')?.value ?? 0)
+  const elapsedMs = (h * 3600 + m * 60 + s) * 1000 + now.getMilliseconds()
+  return Math.max(1000, DAY_MS - elapsedMs + 1000)
+}

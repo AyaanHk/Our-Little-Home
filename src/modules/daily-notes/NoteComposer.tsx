@@ -1,7 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useToast } from '../../app/Toast'
-import { ImageError, compressImage } from '../../lib/image'
+import { ImageError, compressImage, imageExtensionFor } from '../../lib/image'
+import { makeUuid } from '../../lib/id'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { formatPushTitle, sendPushNotice } from '../../lib/notifications'
@@ -80,11 +81,11 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
     let uploadedPath: string | null = null
     if (file) {
       try {
-        const webp = await compressImage(file)
-        const path = `notes/${profile.id}/${crypto.randomUUID()}.webp`
+        const compressed = await compressImage(file)
+        const path = `notes/${profile.id}/${makeUuid()}.${imageExtensionFor(compressed)}`
         const { error: upErr } = await supabase.storage
           .from('memories')
-          .upload(path, webp, { contentType: 'image/webp' })
+          .upload(path, compressed, { contentType: compressed.type || 'image/webp' })
         if (upErr) {
           setBusy(false)
           show({ message: SAVE_PROBLEM })
@@ -262,7 +263,7 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
 
       <div className="flex flex-wrap gap-2">
         <button type="submit" className="btn-primary" disabled={busy}>
-          {busy ? 'Saving…' : editing ? 'Save changes' : isWish && isDraft ? 'Save draft' : 'Save note'}
+          {busy ? 'Tucking it in…' : editing ? 'Save changes' : isWish && isDraft ? 'Save draft' : 'Save note'}
         </button>
         {onCancel && (
           <button type="button" className="btn-soft" disabled={busy} onClick={onCancel}>

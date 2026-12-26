@@ -53,6 +53,8 @@ interface DueCapsule {
   author_id: string
   to: 'a' | 'b' | 'both' | 'self'
   unlock_at: string
+  notified_a_at?: string | null
+  notified_b_at?: string | null
 }
 
 function isAllowedPushEndpoint(raw: string): boolean {
@@ -294,6 +296,18 @@ function localDayIn(timeZone: string, now = new Date()): string {
   }).format(now)
 }
 
+function localHourIn(timeZone: string, now = new Date()): number {
+  return (
+    Number(
+      new Intl.DateTimeFormat('en-GB', {
+        timeZone: timeZone || 'UTC',
+        hour: '2-digit',
+        hour12: false,
+      }).format(now),
+    ) % 24
+  )
+}
+
 function isOnThisDayMatch(targetDay: string, candidateDay: string | null | undefined): boolean {
   if (!candidateDay || !/^\d{4}-\d{2}-\d{2}$/.test(candidateDay)) return false
   if (candidateDay >= targetDay) return false
@@ -394,16 +408,31 @@ Deno.serve(async (req) => {
     lettersNotified += 1
   }
 
-  // 2. Due capsules (Phase 6 ready)
-  const { data: dueCapsules } = await admin
+  // 2. Due capsules (C3: per-recipient notified_a_at / notified_b_at stops quiet-hour repeat spam)
+  let hasPerRoleNotified = true
+  let dueCapsules: DueCapsule[] = []
+  const firstCapRes = await admin
     .from('capsules')
-    .select('id, author_id, to, unlock_at')
+    .select('id, author_id, to, unlock_at, notified_a_at, notified_b_at')
     .lte('unlock_at', nowIso)
     .is('notified_at', null)
     .is('opened_at', null)
     .limit(50)
+  if (!firstCapRes.error) {
+    dueCapsules = (firstCapRes.data ?? []) as DueCapsule[]
+  } else {
+    hasPerRoleNotified = false
+    const legacyCapRes = await admin
+      .from('capsules')
+      .select('id, author_id, to, unlock_at')
+      .lte('unlock_at', nowIso)
+      .is('notified_at', null)
+      .is('opened_at', null)
+      .limit(50)
+    dueCapsules = (legacyCapRes.data ?? []) as DueCapsule[]
+  }
 
-  for (const cap of (dueCapsules ?? []) as DueCapsule[]) {
+  for (const cap of dueCapsules) {
     const recipients: ProfileRow[] =
       cap.to === 'self'
         ? ([byId.get(cap.author_id)].filter(Boolean) as ProfileRow[])
@@ -411,46 +440,97 @@ Deno.serve(async (req) => {
           ? profiles
           : ([byRole.get(cap.to)].filter(Boolean) as ProfileRow[])
 
+    const patch: Record<string, string> = {}
     let anyQuiet = false
-    for (const recipient of recipients) {
-      const prefs =
-        recipient.notification_prefs &&
-        typeof recipient.notification_prefs === 'object' &&
-        !Array.isArray(recipient.notification_prefs)
-          ? recipient.notification_prefs
-          : {}
-      const allowed = isPushAllowedForType(prefs, 'capsules')
-      if (allowed && isQuietNow(prefs, recipient.timezone || 'UTC')) {
-        anyQuiet = true
+
+    if (hasPerRoleNotified) {
+      // Per-recipient tracking: awake recipient is pushed ONCE and stamped immediately,
+      // while a sleeping recipient waits without spamming the awake person.
+      for (const recipient of recipients) {
+        const alreadyStamp = recipient.role === 'a' ? cap.notified_a_at : cap.notified_b_at
+        if (alreadyStamp) continue
+        const prefs =
+          recipient.notification_prefs &&
+          typeof recipient.notification_prefs === 'object' &&
+          !Array.isArray(recipient.notification_prefs)
+            ? recipient.notification_prefs
+            : {}
+        const allowed = isPushAllowedForType(prefs, 'capsules')
+        if (allowed && isQuietNow(prefs, recipient.timezone || 'UTC', nowDate)) {
+          anyQuiet = true
+          continue
+        }
+        const subs = subsByUser.get(recipient.id) ?? []
+        if (vapidConfigured && allowed && subs.length > 0) {
+          const res = await deliverWebPush(
+            subs,
+            {
+              title: '🔮 A time capsule just unlocked',
+              body: 'Open Memories to peek inside together.',
+              url: '/memories/capsule-vault',
+              type: 'capsules',
+              tag: `capsule-${cap.id}`,
+            },
+            { publicKey: vapidPublic, privateKey: vapidPrivate, subject: vapidSubject },
+          )
+          res.expiredIds.forEach((id) => expiredSubIds.add(id))
+        }
+        patch[recipient.role === 'a' ? 'notified_a_at' : 'notified_b_at'] = nowIso
+      }
+      if (anyQuiet) deferredQuiet += 1
+      else patch.notified_at = nowIso
+
+      if (Object.keys(patch).length > 0) {
+        await admin.from('capsules').update(patch).eq('id', cap.id)
+        if (patch.notified_at) capsulesNotified += 1
+      }
+    } else {
+      // Legacy fallback before 0022: check all recipients FIRST so nobody is pushed repeatedly during quiet hours.
+      for (const recipient of recipients) {
+        const prefs =
+          recipient.notification_prefs &&
+          typeof recipient.notification_prefs === 'object' &&
+          !Array.isArray(recipient.notification_prefs)
+            ? recipient.notification_prefs
+            : {}
+        if (isPushAllowedForType(prefs, 'capsules') && isQuietNow(prefs, recipient.timezone || 'UTC', nowDate)) {
+          anyQuiet = true
+        }
+      }
+      if (anyQuiet) {
+        deferredQuiet += 1
         continue
       }
-      const subs = subsByUser.get(recipient.id) ?? []
-      if (vapidConfigured && allowed && subs.length > 0) {
-        const res = await deliverWebPush(
-          subs,
-          {
-            title: '🔮 A time capsule just unlocked',
-            body: 'Open Memories to peek inside together.',
-            url: '/memories/capsule-vault',
-            type: 'capsules',
-            tag: `capsule-${cap.id}`,
-          },
-          { publicKey: vapidPublic, privateKey: vapidPrivate, subject: vapidSubject },
-        )
-        res.expiredIds.forEach((id) => expiredSubIds.add(id))
+      for (const recipient of recipients) {
+        const prefs =
+          recipient.notification_prefs &&
+          typeof recipient.notification_prefs === 'object' &&
+          !Array.isArray(recipient.notification_prefs)
+            ? recipient.notification_prefs
+            : {}
+        const allowed = isPushAllowedForType(prefs, 'capsules')
+        const subs = subsByUser.get(recipient.id) ?? []
+        if (vapidConfigured && allowed && subs.length > 0) {
+          const res = await deliverWebPush(
+            subs,
+            {
+              title: '🔮 A time capsule just unlocked',
+              body: 'Open Memories to peek inside together.',
+              url: '/memories/capsule-vault',
+              type: 'capsules',
+              tag: `capsule-${cap.id}`,
+            },
+            { publicKey: vapidPublic, privateKey: vapidPrivate, subject: vapidSubject },
+          )
+          res.expiredIds.forEach((id) => expiredSubIds.add(id))
+        }
       }
+      await admin.from('capsules').update({ notified_at: nowIso }).eq('id', cap.id)
+      capsulesNotified += 1
     }
-
-    if (anyQuiet) {
-      deferredQuiet += 1
-      continue
-    }
-
-    await admin.from('capsules').update({ notified_at: nowIso }).eq('id', cap.id)
-    capsulesNotified += 1
   }
 
-  // 3. Once-per-local-day "On This Day" push notification
+  // 3. Once-per-local-day "On This Day" push notification (S1: DB RPC, S16: wait until 9:00 AM local)
   if (hasOnThisDayCol) {
     const dueForOtd = profiles.filter((p) => {
       const prefs =
@@ -460,22 +540,16 @@ Deno.serve(async (req) => {
           ? p.notification_prefs
           : {}
       if (!isPushAllowedForType(prefs, 'onThisDay')) return false
-      const todayStr = localDayIn(p.timezone || 'UTC', nowDate)
-      return p.on_this_day_notified_day !== todayStr
+      const tz = p.timezone || 'UTC'
+      const todayStr = localDayIn(tz, nowDate)
+      if (p.on_this_day_notified_day === todayStr) return false
+      return localHourIn(tz, nowDate) >= 9
     })
 
     if (dueForOtd.length > 0) {
-      const [notesRes, timelineRes] = await Promise.all([
-        admin.from('notes').select('created_at').eq('is_draft', false).is('deleted_at', null).limit(400),
-        admin.from('timeline_events').select('event_date').is('deleted_at', null).limit(400),
-      ])
-
-      const noteStamps = ((notesRes.data ?? []) as Array<{ created_at?: string | null }>)
-        .map((r) => r.created_at)
-        .filter((s): s is string => typeof s === 'string')
-      const timelineDays = ((timelineRes.data ?? []) as Array<{ event_date?: string | null }>)
-        .map((r) => r.event_date)
-        .filter((d): d is string => typeof d === 'string')
+      let useFallback = false
+      let noteStamps: string[] = []
+      let timelineDays: string[] = []
 
       for (const recipient of dueForOtd) {
         const tz = recipient.timezone || 'UTC'
@@ -488,10 +562,30 @@ Deno.serve(async (req) => {
             : {}
 
         let count = 0
-        for (const d of timelineDays) if (isOnThisDayMatch(todayStr, d)) count += 1
-        for (const ts of noteStamps) {
-          const ms = Date.parse(ts)
-          if (Number.isFinite(ms) && isOnThisDayMatch(todayStr, localDayIn(tz, new Date(ms)))) count += 1
+        if (!useFallback) {
+          const rpcRes = await admin.rpc('on_this_day_count', { p_day: todayStr, p_tz: tz })
+          if (!rpcRes.error && typeof rpcRes.data === 'number') {
+            count = rpcRes.data
+          } else {
+            useFallback = true
+            const [notesRes, timelineRes] = await Promise.all([
+              admin.from('notes').select('created_at').eq('is_draft', false).is('deleted_at', null).limit(400),
+              admin.from('timeline_events').select('event_date').is('deleted_at', null).limit(400),
+            ])
+            noteStamps = ((notesRes.data ?? []) as Array<{ created_at?: string | null }>)
+              .map((r) => r.created_at)
+              .filter((s): s is string => typeof s === 'string')
+            timelineDays = ((timelineRes.data ?? []) as Array<{ event_date?: string | null }>)
+              .map((r) => r.event_date)
+              .filter((d): d is string => typeof d === 'string')
+          }
+        }
+        if (useFallback) {
+          for (const d of timelineDays) if (isOnThisDayMatch(todayStr, d)) count += 1
+          for (const ts of noteStamps) {
+            const ms = Date.parse(ts)
+            if (Number.isFinite(ms) && isOnThisDayMatch(todayStr, localDayIn(tz, new Date(ms)))) count += 1
+          }
         }
 
         if (count === 0) continue

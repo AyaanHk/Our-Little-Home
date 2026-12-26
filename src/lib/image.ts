@@ -55,9 +55,29 @@ export function fitWithin(width: number, height: number, max: number): { width: 
   return { width: Math.round(width * scale), height: Math.round(height * scale) }
 }
 
-/** For all non-selfie photos: WebP, long edge at most 1600 px, aiming for under 300 KB. */
+export function isPhotoFile(file: File): boolean {
+  return file.type.startsWith('image/') || /\.(heic|heif)$/i.test(file.name)
+}
+
+export function imageExtensionFor(file: File): 'webp' | 'jpg' | 'png' {
+  const t = file.type.toLowerCase()
+  if (t === 'image/jpeg' || t === 'image/jpg') return 'jpg'
+  if (t === 'image/png') return 'png'
+  if (/\.jpe?g$/i.test(file.name)) return 'jpg'
+  if (/\.png$/i.test(file.name)) return 'png'
+  return 'webp'
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement, mime: string, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, mime, quality))
+}
+
+/**
+ * For all non-selfie photos: long edge at most 1600 px, aiming for under 300 KB.
+ * Prefers WebP, and falls back to JPEG when Safari/iOS silently returns PNG for WebP requests (C6).
+ */
 export async function compressImage(file: File, maxEdge = 1600, targetBytes = 300 * 1024): Promise<File> {
-  if (!file.type.startsWith('image/')) throw new ImageError('Please pick a photo.')
+  if (!isPhotoFile(file)) throw new ImageError('Please pick a photo.')
   const source = isHeic(file) ? await prepareSelfie(file) : file
   const bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' })
   const { width, height } = fitWithin(bitmap.width, bitmap.height, maxEdge)
@@ -70,10 +90,18 @@ export async function compressImage(file: File, maxEdge = 1600, targetBytes = 30
   bitmap.close()
 
   let blob: Blob | null = null
+  let mime = 'image/webp'
   for (const quality of [0.82, 0.72, 0.62, 0.5]) {
-    blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality))
+    blob = await canvasToBlob(canvas, mime, quality)
+    // Safari cannot encode WebP from canvas and silently returns image/png; switch immediately to JPEG.
+    if (blob && mime === 'image/webp' && blob.type !== 'image/webp') {
+      mime = 'image/jpeg'
+      blob = await canvasToBlob(canvas, mime, quality)
+    }
     if (blob && blob.size <= targetBytes) break
   }
   if (!blob) throw new ImageError("Your browser couldn't prepare that photo.")
-  return new File([blob], source.name.replace(/\.[^.]+$/, '') + '.webp', { type: 'image/webp' })
+  const realType = blob.type === 'image/jpeg' || blob.type === 'image/png' || blob.type === 'image/webp' ? blob.type : mime
+  const ext = realType === 'image/jpeg' ? 'jpg' : realType === 'image/png' ? 'png' : 'webp'
+  return new File([blob], source.name.replace(/\.[^.]+$/, '') + `.${ext}`, { type: realType })
 }

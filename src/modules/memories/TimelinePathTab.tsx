@@ -8,12 +8,14 @@ import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
-import { ImageError, compressImage } from '../../lib/image'
+import { makeUuid } from '../../lib/id'
+import { ImageError, compressImage, imageExtensionFor, isPhotoFile } from '../../lib/image'
 import {
   TIMELINE_EMOJIS,
   buildAnniversaries,
   canDeleteTimelineEvent,
   canEditTimelineEvent,
+  nextUpcomingAnniversary,
   type AnniversaryMilestone,
   type TimelineEventRow,
 } from '../../lib/memories'
@@ -27,7 +29,7 @@ import { preferredName } from '../../lib/names'
 import { dismissLocalNotification, sendPushNotice } from '../../lib/notifications'
 import { PATHS } from '../../lib/paths'
 import { supabase } from '../../lib/supabase'
-import { formatShortDate, todayIn } from '../../lib/time'
+import { dayOfUsForDate, formatShortDate, todayIn } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
 import { softHaptic } from '../../lib/world'
 
@@ -36,12 +38,6 @@ const TIMELINE_COLUMNS = 'id, created_at, created_by, title, event_date, emoji, 
 type MergedEntry =
   | (TimelineEventRow & { isAnniversary?: false })
   | AnniversaryMilestone
-
-function makeUuid(): string {
-  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(16).slice(2)}`
-}
 
 export function TimelinePathTab() {
   const { profile, other, settings } = useAuth()
@@ -62,6 +58,7 @@ export function TimelinePathTab() {
   const [emoji, setEmoji] = useState<string>(() => TIMELINE_EMOJIS[0] ?? '✨')
   const [description, setDescription] = useState('')
   const [photoFile, setPhotoFile] = useState<File | null>(null)
+  const [removeExistingPhoto, setRemoveExistingPhoto] = useState(false)
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -96,6 +93,11 @@ export function TimelinePathTab() {
 
   const anniversaries = useMemo(
     () => buildAnniversaries(settings?.start_date, todayStr),
+    [settings?.start_date, todayStr],
+  )
+
+  const nextStar = useMemo(
+    () => nextUpcomingAnniversary(settings?.start_date, todayStr),
     [settings?.start_date, todayStr],
   )
 
@@ -135,11 +137,16 @@ export function TimelinePathTab() {
     setEmoji(TIMELINE_EMOJIS[0] ?? '✨')
     setDescription('')
     setPhotoFile(null)
+    setRemoveExistingPhoto(false)
     setFormError('')
     setSheetOpen(true)
   }
 
   function openEdit(row: TimelineEventRow) {
+    if (row.created_by !== meId) {
+      show({ message: 'Only the person who added this milestone can edit it.' })
+      return
+    }
     if (!canEditTimelineEvent(row, new Date())) {
       show({ message: 'Milestones can only be edited within 24 hours of adding.' })
       return
@@ -150,6 +157,7 @@ export function TimelinePathTab() {
     setEmoji(row.emoji || TIMELINE_EMOJIS[0] || '✨')
     setDescription(row.description || '')
     setPhotoFile(null)
+    setRemoveExistingPhoto(false)
     setFormError('')
     setSheetOpen(true)
   }
@@ -161,11 +169,12 @@ export function TimelinePathTab() {
       setPhotoFile(null)
       return
     }
-    if (!file.type.startsWith('image/') && !/\.(heic|heif)$/i.test(file.name)) {
+    if (!isPhotoFile(file)) {
       setFormError('Please pick a photo file.')
       return
     }
     setPhotoFile(file)
+    setRemoveExistingPhoto(false)
   }
 
   async function saveMilestone(e: FormEvent) {
@@ -190,6 +199,10 @@ export function TimelinePathTab() {
       return
     }
 
+    if (editing && editing.created_by !== meId) {
+      setFormError('Only the person who added this milestone can edit it.')
+      return
+    }
     if (editing && !canEditTimelineEvent(editing, new Date())) {
       setFormError('Milestones can only be edited within 24 hours of adding.')
       return
@@ -202,9 +215,10 @@ export function TimelinePathTab() {
     try {
       if (photoFile) {
         const compressed = await compressImage(photoFile)
-        const path = `timeline/${profile.id}/${makeUuid()}.webp`
+        const ext = imageExtensionFor(compressed)
+        const path = `timeline/${profile.id}/${makeUuid()}.${ext}`
         const { error: upErr } = await supabase.storage.from('memories').upload(path, compressed, {
-          contentType: 'image/webp',
+          contentType: compressed.type || 'image/webp',
           upsert: false,
         })
         if (upErr) throw upErr
@@ -212,6 +226,8 @@ export function TimelinePathTab() {
       }
 
       if (editing) {
+        const oldPhotoPath = editing.photo_path
+        const shouldClearPhoto = removeExistingPhoto && !uploadedPhotoPath
         const patch: Record<string, unknown> = {
           title: trimmedTitle,
           event_date: eventDate,
@@ -219,11 +235,16 @@ export function TimelinePathTab() {
           description: trimmedDesc || null,
         }
         if (uploadedPhotoPath) patch.photo_path = uploadedPhotoPath
+        else if (shouldClearPhoto) patch.photo_path = null
         const { error: updErr } = await supabase
           .from('timeline_events')
           .update(patch)
           .eq('id', editing.id)
         if (updErr) throw updErr
+        // Best-effort cleanup of replaced or removed milestone photo after DB update succeeds (S12).
+        if (oldPhotoPath && (uploadedPhotoPath || shouldClearPhoto) && oldPhotoPath !== uploadedPhotoPath) {
+          void supabase.storage.from('memories').remove([oldPhotoPath]).catch(() => undefined)
+        }
         show({ message: 'Milestone updated ✨' })
       } else {
         const { data: inserted, error: insErr } = await supabase
@@ -255,6 +276,7 @@ export function TimelinePathTab() {
 
       setSheetOpen(false)
       setPhotoFile(null)
+      setRemoveExistingPhoto(false)
       await Promise.all([loaded.reload(), refresh()])
     } catch (err) {
       if (uploadedPhotoPath) {
@@ -289,18 +311,6 @@ export function TimelinePathTab() {
       row.id,
       async () => {
         await hardDeleteTimelineEvent(row.id, row.photo_path)
-        if (other) {
-          void sendPushNotice({
-            type: 'timeline',
-            tag: `timeline-${row.id}`,
-            title: 'Our Little Home',
-            body: 'A timeline milestone was removed.',
-            url: PATHS.timeline,
-            renotify: false,
-            replace: true,
-            keepDeletedSkip: true,
-          })
-        }
         await Promise.all([loaded.reload(), refresh()])
       },
       10_500,
@@ -314,12 +324,18 @@ export function TimelinePathTab() {
       onAction: () => {
         cancelMemoryHardDelete('timeline', row.id)
         void (async () => {
-          const { error: undoErr } = await supabase
+          const { data: restored, error: undoErr } = await supabase
             .from('timeline_events')
             .update({ deleted_at: null })
             .eq('id', row.id)
+            .select('id')
           if (undoErr) {
             show({ message: SAVE_PROBLEM })
+            return
+          }
+          if (!restored || restored.length === 0) {
+            show({ message: 'That milestone was already permanently removed.' })
+            await Promise.all([loaded.reload(), refresh()])
             return
           }
           show({ message: 'Milestone restored ✨' })
@@ -373,23 +389,37 @@ export function TimelinePathTab() {
         </div>
       )}
 
-      {visibleEntries.length === 0 && !loaded.loading && (
+      {visibleEntries.length === 0 && !nextStar && !loaded.loading && (
         <EmptyState title="No milestones on the path yet">
           Add your first chat, favourite trip, or any tiny moment worth remembering.
         </EmptyState>
       )}
 
-      {visibleEntries.length > 0 && (
+      {(visibleEntries.length > 0 || (nextStar && yearFilter === 'all')) && (
         <div className="timeline-constellation flex flex-col gap-4 py-2">
           <div className="timeline-spine" aria-hidden="true" />
+          {nextStar && yearFilter === 'all' && (
+            <div className="relative timeline-item-left" data-testid="timeline-next-star">
+              <span className="timeline-node timeline-node-future" aria-hidden="true" />
+              <div className="timeline-next-star rounded-card px-5 py-3.5 text-sm">
+                <p className="font-heading font-semibold text-ink">
+                  ✦ {nextStar.title}, {nextStar.sleepsLeft} {nextStar.sleepsLeft === 1 ? 'sleep' : 'sleeps'} to go💖
+                </p>
+                <p className="text-xs text-ink-soft">
+                  {formatShortDate(nextStar.event_date)} {nextStar.event_date.slice(0, 4)}
+                </p>
+              </div>
+            </div>
+          )}
           {visibleEntries.map((entry, idx) => {
             const sideClass = idx % 2 === 0 ? 'timeline-item-left' : 'timeline-item-right'
             const isAnniv = entry.isAnniversary === true
             const userEntry = isAnniv ? null : entry
             const isExpanded = Boolean(expandedIds[entry.id])
             const mine = Boolean(userEntry && userEntry.created_by === meId)
-            const canEdit = Boolean(userEntry && canEditTimelineEvent(userEntry, nowDate))
+            const canEdit = Boolean(userEntry && mine && canEditTimelineEvent(userEntry, nowDate))
             const canDelete = Boolean(userEntry && canDeleteTimelineEvent(userEntry, meId, nowDate))
+            const dayNum = dayOfUsForDate(settings?.start_date, entry.event_date)
             return (
               <div key={entry.id} className={`relative ${sideClass}`}>
                 <span className="timeline-node" aria-hidden="true" />
@@ -430,9 +460,16 @@ export function TimelinePathTab() {
                   {isExpanded && (
                     <div className="flex flex-col gap-3 border-t border-line px-5 py-4">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-soft">
-                        <span className="font-semibold">
-                          {formatShortDate(entry.event_date)} {entry.event_date.slice(0, 4)}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold">
+                            {formatShortDate(entry.event_date)} {entry.event_date.slice(0, 4)}
+                          </span>
+                          {dayNum !== null && (
+                            <span className="day-of-us-stamp">
+                              Day {dayNum} of us
+                            </span>
+                          )}
+                        </div>
                         {!isAnniv && (
                           <span>{mine ? 'Added by you' : `Added by ${otherName}`}</span>
                         )}
@@ -567,17 +604,29 @@ export function TimelinePathTab() {
             {photoFile && (
               <p className="text-xs text-ink-soft">📷 Selected: {photoFile.name}</p>
             )}
+            {editing?.photo_path && !photoFile && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-bg px-3.5 py-2 text-xs text-ink-soft">
+                <span>{removeExistingPhoto ? 'Current photo will be removed on save.' : 'This milestone currently has a photo attached.'}</span>
+                <button
+                  type="button"
+                  onClick={() => setRemoveExistingPhoto((prev) => !prev)}
+                  className="btn-soft !min-h-[44px] !px-3 text-xs"
+                >
+                  {removeExistingPhoto ? 'Keep photo' : 'Remove photo'}
+                </button>
+              </div>
+            )}
           </div>
 
           {formError && (
-            <p role="alert" className="text-sm font-semibold text-berry">
+            <p role="alert" className="text-sm font-semibold text-primary">
               {formError}
             </p>
           )}
 
           <div className="flex flex-wrap gap-2 pt-1">
             <button type="submit" disabled={busy} className="btn-primary min-h-[44px]">
-              {busy ? 'Saving…' : editing ? 'Save changes' : 'Add milestone ✨'}
+              {busy ? 'Tucking it in…' : editing ? 'Save changes' : 'Add milestone ✨'}
             </button>
             <button
               type="button"

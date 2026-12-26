@@ -7,11 +7,12 @@ import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
-import { ImageError, compressImage } from '../../lib/image'
+import { makeUuid } from '../../lib/id'
+import { ImageError, compressImage, imageExtensionFor, isPhotoFile } from '../../lib/image'
 import {
   CORKBOARD_STICKERS,
   MAX_CORKBOARD_STICKERS,
-  clampCorkboardCoords,
+  clampCorkboardCoordsWithMargin,
   defaultPinLayout,
   normalizeCorkboardStickers,
   type CorkboardItemRow,
@@ -31,11 +32,18 @@ import { useLoad } from '../../lib/useLoad'
 import { softHaptic } from '../../lib/world'
 
 const CORKBOARD_COLUMNS = 'id, created_at, created_by, photo_path, caption, x, y, rotation, z, stickers, deleted_at'
+const VISIT_KEY_PREFIX = 'olc:corkboard-last-visit:'
 
-function makeUuid(): string {
-  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+function readBoardMargins(boardEl: HTMLDivElement | null, pinId?: string): { marginX: number; marginY: number } {
+  if (!boardEl) return { marginX: 18, marginY: 20 }
+  const rect = boardEl.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return { marginX: 18, marginY: 20 }
+  const pinEl = pinId ? boardEl.querySelector<HTMLElement>(`[data-pin-id="${pinId}"]`) : null
+  const pinW = pinEl ? pinEl.offsetWidth : Math.min(188, Math.max(132, rect.width * 0.34))
+  const pinH = pinEl ? pinEl.offsetHeight : 185
+  const marginX = Math.min(44, Math.max(8, (pinW / 2 / rect.width) * 100 + 2))
+  const marginY = Math.min(44, Math.max(10, (pinH / 2 / rect.height) * 100 + 2))
+  return { marginX, marginY }
 }
 
 interface DragState {
@@ -70,10 +78,19 @@ export function CorkboardTab() {
   const [captionDraft, setCaptionDraft] = useState('')
   const [uploading, setUploading] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [prevVisitIso, setPrevVisitIso] = useState<string | null>(null)
 
   useEffect(() => {
     if (!meId) return
     void sweepExpiredSoftDeletedMemories(meId)
+    try {
+      const key = `${VISIT_KEY_PREFIX}${meId}`
+      const saved = window.localStorage.getItem(key)
+      setPrevVisitIso(saved)
+      window.localStorage.setItem(key, new Date().toISOString())
+    } catch {
+      // Ignore storage access errors in private browsing.
+    }
   }, [meId])
 
   useEffect(() => {
@@ -91,13 +108,15 @@ export function CorkboardTab() {
         .from('corkboard_items')
         .select(CORKBOARD_COLUMNS)
         .is('deleted_at', null)
-        .order('z', { ascending: true })
+        .order('z', { ascending: false })
         .limit(80)
       if (error) throw error
-      return ((data ?? []) as CorkboardItemRow[]).map((row) => ({
-        ...row,
-        stickers: normalizeCorkboardStickers(row.stickers),
-      }))
+      return ((data ?? []) as CorkboardItemRow[])
+        .reverse()
+        .map((row) => ({
+          ...row,
+          stickers: normalizeCorkboardStickers(row.stickers),
+        }))
     },
     `corkboard|${meId}`,
   )
@@ -124,10 +143,30 @@ export function CorkboardTab() {
   const activePin = activePinId ? (pins.find((p) => p.id === activePinId) ?? null) : null
   const activeMine = Boolean(activePin && activePin.created_by === meId)
 
+  const prevVisitMs = prevVisitIso ? Date.parse(prevVisitIso) : NaN
+  const isFreshPin = (pin: CorkboardItemRow): boolean => {
+    if (!Number.isFinite(prevVisitMs) || pin.created_by === meId) return false
+    const createdMs = Date.parse(pin.created_at)
+    return Number.isFinite(createdMs) && createdMs > prevVisitMs
+  }
+  const hasFreshPins = pins.some(isFreshPin)
+
+  function clearPendingKeys(id: string, patch: Partial<CorkboardItemRow>) {
+    const current = pendingPatchesRef.current.get(id)
+    if (!current) return
+    const remaining: Partial<CorkboardItemRow> = { ...current }
+    for (const key of Object.keys(patch) as Array<keyof typeof patch>) {
+      if (remaining[key] === patch[key]) delete remaining[key]
+    }
+    if (Object.keys(remaining).length === 0) pendingPatchesRef.current.delete(id)
+    else pendingPatchesRef.current.set(id, remaining)
+  }
+
   function persistPatch(
     id: string,
     patch: Partial<Pick<CorkboardItemRow, 'x' | 'y' | 'rotation' | 'z' | 'caption' | 'stickers'>>,
   ) {
+    if (Object.keys(patch).length === 0) return
     const merged = { ...(pendingPatchesRef.current.get(id) ?? {}), ...patch }
     pendingPatchesRef.current.set(id, merged)
     void supabase
@@ -136,18 +175,12 @@ export function CorkboardTab() {
       .eq('id', id)
       .then(({ error }) => {
         if (error) {
+          clearPendingKeys(id, patch)
           show({ message: SAVE_PROBLEM })
+          void loaded.reload()
           return
         }
-        const current = pendingPatchesRef.current.get(id)
-        if (current) {
-          const remaining: Partial<CorkboardItemRow> = { ...current }
-          for (const key of Object.keys(patch) as Array<keyof typeof patch>) {
-            if (remaining[key] === patch[key]) delete remaining[key]
-          }
-          if (Object.keys(remaining).length === 0) pendingPatchesRef.current.delete(id)
-          else pendingPatchesRef.current.set(id, remaining)
-        }
+        clearPendingKeys(id, patch)
       })
   }
 
@@ -158,43 +191,72 @@ export function CorkboardTab() {
     if (existing) window.clearTimeout(existing)
     const timer = window.setTimeout(() => {
       saveTimersRef.current.delete(id)
-      persistPatch(id, patch)
+      const latest = pendingPatchesRef.current.get(id) ?? patch
+      persistPatch(id, latest)
     }, 450)
     saveTimersRef.current.set(id, timer)
   }
 
+  function allocateTopZ(id: string): number {
+    const maxZ = pins.reduce((m, p) => Math.max(m, p.z), 0)
+    if (maxZ < 950) return Math.min(1000, maxZ + 1)
+    // Compact layer numbers back to 1..N when z approaches the DB check constraint ceiling (1000) (S2).
+    const sorted = [...pins].sort((a, b) => a.z - b.z)
+    const updates: Array<{ id: string; z: number }> = []
+    let next = 1
+    for (const p of sorted) {
+      if (p.id === id) continue
+      if (p.z !== next) updates.push({ id: p.id, z: next })
+      next += 1
+    }
+    const topZ = next
+    setPins((prev) =>
+      prev.map((p) => {
+        if (p.id === id) return { ...p, z: topZ }
+        const hit = updates.find((u) => u.id === p.id)
+        return hit ? { ...p, z: hit.z } : p
+      }),
+    )
+    for (const u of updates) persistPatch(u.id, { z: u.z })
+    return topZ
+  }
+
   function applyPinUpdate(
     id: string,
-    updater: (prev: CorkboardItemRow) => CorkboardItemRow,
+    patch: Partial<Pick<CorkboardItemRow, 'x' | 'y' | 'rotation' | 'z' | 'caption' | 'stickers'>>,
     immediate = false,
   ) {
     const current = pins.find((item) => item.id === id)
     if (!current) return
-    const updated = updater(current)
-    const clamped = clampCorkboardCoords(updated.x, updated.y, updated.rotation, updated.z)
-    const finalRow: CorkboardItemRow = {
-      ...updated,
-      ...clamped,
-      stickers: normalizeCorkboardStickers(updated.stickers),
+    const { marginX, marginY } = readBoardMargins(boardRef.current, id)
+    const nextPatch: Partial<Pick<CorkboardItemRow, 'x' | 'y' | 'rotation' | 'z' | 'caption' | 'stickers'>> = { ...patch }
+    if (nextPatch.x !== undefined || nextPatch.y !== undefined || nextPatch.rotation !== undefined || nextPatch.z !== undefined) {
+      const clamped = clampCorkboardCoordsWithMargin(
+        nextPatch.x ?? current.x,
+        nextPatch.y ?? current.y,
+        nextPatch.rotation ?? current.rotation,
+        nextPatch.z ?? current.z,
+        marginX,
+        marginY,
+      )
+      if (nextPatch.x !== undefined) nextPatch.x = clamped.x
+      if (nextPatch.y !== undefined) nextPatch.y = clamped.y
+      if (nextPatch.rotation !== undefined) nextPatch.rotation = clamped.rotation
+      if (nextPatch.z !== undefined) nextPatch.z = clamped.z
     }
-    setPins((prev) => prev.map((item) => (item.id === id ? finalRow : item)))
-    const patch = {
-      x: finalRow.x,
-      y: finalRow.y,
-      rotation: finalRow.rotation,
-      z: finalRow.z,
-      caption: finalRow.caption,
-      stickers: finalRow.stickers,
+    if (nextPatch.stickers !== undefined) {
+      nextPatch.stickers = normalizeCorkboardStickers(nextPatch.stickers)
     }
+    setPins((prev) => prev.map((item) => (item.id === id ? { ...item, ...nextPatch } : item)))
     if (immediate) {
       const existing = saveTimersRef.current.get(id)
       if (existing) {
         window.clearTimeout(existing)
         saveTimersRef.current.delete(id)
       }
-      persistPatch(id, patch)
+      persistPatch(id, nextPatch)
     } else {
-      schedulePersist(id, patch)
+      schedulePersist(id, nextPatch)
     }
   }
 
@@ -237,9 +299,10 @@ export function CorkboardTab() {
     if (!d.moved) return
     const rect = board.getBoundingClientRect()
     if (rect.width <= 0 || rect.height <= 0) return
+    const { marginX, marginY } = readBoardMargins(board, pin.id)
     const nextX = d.origX + (dxPx / rect.width) * 100
     const nextY = d.origY + (dyPx / rect.height) * 100
-    const clamped = clampCorkboardCoords(nextX, nextY, pin.rotation, d.nextZ)
+    const clamped = clampCorkboardCoordsWithMargin(nextX, nextY, pin.rotation, d.nextZ, marginX, marginY)
     d.lastX = clamped.x
     d.lastY = clamped.y
     setPins((prev) => prev.map((p) => (p.id === pin.id ? { ...p, x: clamped.x, y: clamped.y, z: clamped.z } : p)))
@@ -269,7 +332,8 @@ export function CorkboardTab() {
       window.clearTimeout(existing)
       saveTimersRef.current.delete(pin.id)
     }
-    const clamped = clampCorkboardCoords(d.lastX, d.lastY, pin.rotation, d.nextZ)
+    const { marginX, marginY } = readBoardMargins(boardRef.current, pin.id)
+    const clamped = clampCorkboardCoordsWithMargin(d.lastX, d.lastY, pin.rotation, d.nextZ, marginX, marginY)
     persistPatch(pin.id, { x: clamped.x, y: clamped.y, z: clamped.z })
   }
 
@@ -277,7 +341,7 @@ export function CorkboardTab() {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file || !profile || uploading) return
-    if (!file.type.startsWith('image/') && !/\.(heic|heif)$/i.test(file.name)) {
+    if (!isPhotoFile(file)) {
       show({ message: 'Please pick a photo file.' })
       return
     }
@@ -285,14 +349,17 @@ export function CorkboardTab() {
     setUploading(true)
     try {
       const compressed = await compressImage(file)
-      const path = `corkboard/${profile.id}/${makeUuid()}.webp`
-      const layout = defaultPinLayout(pins.length)
+      const ext = imageExtensionFor(compressed)
+      const path = `corkboard/${profile.id}/${makeUuid()}.${ext}`
+      const rawLayout = defaultPinLayout(pins.length)
+      const { marginX, marginY } = readBoardMargins(boardRef.current)
+      const layout = clampCorkboardCoordsWithMargin(rawLayout.x, rawLayout.y, rawLayout.rotation, rawLayout.z, marginX, marginY)
 
       const res = await uploadWithRollback<{ id?: string } | null>({
         bucket: 'memories',
         path,
         file: compressed,
-        contentType: 'image/webp',
+        contentType: compressed.type || 'image/webp',
         insertRow: async () =>
           supabase
             .from('corkboard_items')
@@ -335,17 +402,19 @@ export function CorkboardTab() {
   }
 
   function nudgePin(id: string, dx: number, dy: number) {
-    applyPinUpdate(id, (p) => ({ ...p, x: p.x + dx, y: p.y + dy }), true)
+    const current = pins.find((p) => p.id === id)
+    if (!current) return
+    applyPinUpdate(id, { x: current.x + dx, y: current.y + dy }, true)
   }
 
   function rotatePin(id: string, nextRot: number) {
     const clampedRot = Math.max(-15, Math.min(15, nextRot))
-    applyPinUpdate(id, (p) => ({ ...p, rotation: clampedRot }), true)
+    applyPinUpdate(id, { rotation: clampedRot }, true)
   }
 
   function bringToFront(id: string) {
-    const maxZ = pins.reduce((m, p) => Math.max(m, p.z), 0)
-    applyPinUpdate(id, (p) => ({ ...p, z: Math.min(1000, maxZ + 1) }), true)
+    const nextZ = allocateTopZ(id)
+    applyPinUpdate(id, { z: nextZ }, true)
   }
 
   function toggleSticker(id: string, stickerId: string) {
@@ -357,22 +426,16 @@ export function CorkboardTab() {
       show({ message: `You can add up to ${MAX_CORKBOARD_STICKERS} stickers per photo.` })
       return
     }
-    applyPinUpdate(
-      id,
-      (p) => ({
-        ...p,
-        stickers: has
-          ? p.stickers.filter((s) => s !== stickerId)
-          : [...p.stickers, stickerId].slice(0, MAX_CORKBOARD_STICKERS),
-      }),
-      true,
-    )
+    const nextStickers = has
+      ? current.stickers.filter((s) => s !== stickerId)
+      : [...current.stickers, stickerId].slice(0, MAX_CORKBOARD_STICKERS)
+    applyPinUpdate(id, { stickers: nextStickers }, true)
   }
 
   function saveCaption() {
-    if (!activePin) return
+    if (!activePin || !activeMine) return
     const trimmed = captionDraft.trim().slice(0, 140)
-    applyPinUpdate(activePin.id, (p) => ({ ...p, caption: trimmed || null }), true)
+    applyPinUpdate(activePin.id, { caption: trimmed || null }, true)
     show({ message: 'Caption saved 📌' })
   }
 
@@ -395,18 +458,6 @@ export function CorkboardTab() {
       pin.id,
       async () => {
         await hardDeleteCorkboardItem(pin.id, pin.photo_path)
-        if (other) {
-          void sendPushNotice({
-            type: 'corkboard',
-            tag: `corkboard-${pin.id}`,
-            title: 'Our Little Home',
-            body: 'A corkboard photo was removed.',
-            url: PATHS.corkboard,
-            renotify: false,
-            replace: true,
-            keepDeletedSkip: true,
-          })
-        }
         await Promise.all([loaded.reload(), refresh()])
       },
       10_500,
@@ -420,12 +471,18 @@ export function CorkboardTab() {
       onAction: () => {
         cancelMemoryHardDelete('corkboard', pin.id)
         void (async () => {
-          const { error: undoErr } = await supabase
+          const { data: restored, error: undoErr } = await supabase
             .from('corkboard_items')
             .update({ deleted_at: null })
             .eq('id', pin.id)
+            .select('id')
           if (undoErr) {
             show({ message: SAVE_PROBLEM })
+            return
+          }
+          if (!restored || restored.length === 0) {
+            show({ message: 'That photo was already permanently removed.' })
+            await Promise.all([loaded.reload(), refresh()])
             return
           }
           show({ message: 'Photo pinned back 📌' })
@@ -447,6 +504,11 @@ export function CorkboardTab() {
           <p className="text-sm text-ink-soft">
             Drag Polaroids around, tap any pin to add captions or stickers, and arrange together.
           </p>
+          {hasFreshPins && (
+            <p className="mt-1 text-xs font-semibold text-primary">
+              psst, something new on the board ✨
+            </p>
+          )}
         </div>
         <label className="btn-primary inline-flex min-h-[44px] cursor-pointer items-center">
           {uploading ? 'Pinning…' : 'Pin a photo 📌'}
@@ -461,8 +523,8 @@ export function CorkboardTab() {
       </div>
 
       {pins.length === 0 && !loaded.loading && (
-        <EmptyState title="An empty corkboard waiting for photos">
-          Pin a favourite snapshot above — drag it anywhere, tilt it gently, and decorate with cute stickers.
+        <EmptyState title="The board's feeling a bit bare">
+          Got a favourite snapshot? Pin it above — drag it anywhere, tilt it gently, and decorate with cute stickers. 📌
         </EmptyState>
       )}
 
@@ -476,6 +538,7 @@ export function CorkboardTab() {
           {pins.map((pin) => {
             const isDragging = draggingId === pin.id
             const stickersToShow = normalizeCorkboardStickers(pin.stickers)
+            const fresh = isFreshPin(pin)
             return (
               <div
                 key={pin.id}
@@ -486,7 +549,7 @@ export function CorkboardTab() {
                   zIndex: isDragging ? 999 : pin.z,
                   transform: `translate(-50%, -50%) rotate(${pin.rotation}deg)`,
                 }}
-                className={`cork-pin ${isDragging ? 'cork-pin-dragging' : ''}`}
+                className={`cork-pin ${isDragging ? 'cork-pin-dragging' : ''} ${fresh ? 'cork-pin-fresh' : ''}`}
               >
                 <span className="cork-pushpin" aria-hidden="true" />
                 {stickersToShow[0] && (
@@ -582,26 +645,34 @@ export function CorkboardTab() {
               {activeMine ? 'Pinned by you' : `Pinned by ${otherName}`} · position {Math.round(activePin.x)}%, {Math.round(activePin.y)}% · tilt {activePin.rotation}°
             </p>
 
-            {/* Caption editor */}
-            <div className="flex flex-col gap-2">
-              <label htmlFor="corkboard-caption" className="text-sm font-semibold text-ink">
-                Handwritten caption
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  id="corkboard-caption"
-                  type="text"
-                  maxLength={140}
-                  value={captionDraft}
-                  onChange={(e) => setCaptionDraft(e.target.value)}
-                  placeholder="Write a tiny caption…"
-                  className="field min-h-[44px] flex-1 font-hand text-lg"
-                />
-                <button type="button" onClick={saveCaption} className="btn-primary min-h-[44px]">
-                  Save
-                </button>
+            {/* Caption editor (creator only) */}
+            {activeMine ? (
+              <div className="flex flex-col gap-2">
+                <label htmlFor="corkboard-caption" className="text-sm font-semibold text-ink">
+                  Handwritten caption
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    id="corkboard-caption"
+                    type="text"
+                    maxLength={140}
+                    value={captionDraft}
+                    onChange={(e) => setCaptionDraft(e.target.value)}
+                    placeholder="Write a tiny caption…"
+                    className="field min-h-[44px] flex-1 font-hand text-lg"
+                  />
+                  <button type="button" onClick={saveCaption} className="btn-primary min-h-[44px]">
+                    Save
+                  </button>
+                </div>
               </div>
-            </div>
+            ) : (
+              activePin.caption && (
+                <div className="rounded-2xl bg-bg px-4 py-3 text-center">
+                  <p className="font-hand text-xl text-ink">{activePin.caption}</p>
+                </div>
+              )
+            )}
 
             {/* Accessible position & rotation controls */}
             <div className="flex flex-col gap-2 rounded-2xl bg-bg p-3">

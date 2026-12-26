@@ -34,8 +34,12 @@ const h = vi.hoisted(() => {
     activeLetterPaths: [] as string[],
     activeTimelinePaths: [] as string[],
     activeCorkboardPaths: [] as string[],
+    activeCapsulePhotoPaths: [] as string[],
+    activeCapsuleVoicePaths: [] as string[],
+    failCapsuleLookup: false,
     otdNotes: [] as Array<{ created_at: string }>,
     otdTimeline: [] as Array<{ event_date: string }>,
+    otdRpcCount: undefined as number | undefined,
     queriedTables: [] as string[],
     bucketTree: {} as Record<string, Record<string, MockStorageEntry[]>>,
     removeError: null as { message: string } | null,
@@ -49,9 +53,13 @@ const h = vi.hoisted(() => {
     let isRangeQuery = false
     let eqCol: string | null = null
     let eqVal: string | null = null
+    let lastSelectCol = ''
     const b: Record<string, unknown> = {}
     const chain = () => b
-    b.select = chain
+    b.select = (col?: string) => {
+      if (typeof col === 'string') lastSelectCol = col
+      return b
+    }
     b.eq = (col: string, val: string) => {
       eqCol = col
       eqVal = val
@@ -127,6 +135,16 @@ const h = vi.hoisted(() => {
         resolve({ data: state.otdTimeline, error: null })
       } else if (table === 'corkboard_items' && isRangeQuery) {
         resolve({ data: state.activeCorkboardPaths.map((photo_path) => ({ photo_path })), error: null })
+      } else if (table === 'capsules' && isRangeQuery) {
+        if (state.failCapsuleLookup) {
+          resolve({ data: null, error: { message: 'db unavailable' } })
+        } else {
+          const rows =
+            lastSelectCol === 'photo_path'
+              ? state.activeCapsulePhotoPaths.map((photo_path) => ({ photo_path }))
+              : state.activeCapsuleVoicePaths.map((voice_path) => ({ voice_path }))
+          resolve({ data: rows, error: null })
+        }
       } else if (table === 'letters') {
         resolve({ data: patch ? null : state.dueLetters, error: null })
       } else if (table === 'capsules') {
@@ -164,6 +182,11 @@ const h = vi.hoisted(() => {
     },
     rpc: async (name: string) => {
       state.rpcCalls.push(name)
+      if (name === 'on_this_day_count') {
+        return state.otdRpcCount !== undefined
+          ? { data: state.otdRpcCount, error: null }
+          : { data: null, error: { code: 'PGRST202', message: 'not deployed' } }
+      }
       return { data: 0, error: null }
     },
     from: (t: string) => builder(t),
@@ -264,8 +287,12 @@ beforeEach(async () => {
     activeLetterPaths: [],
     activeTimelinePaths: [],
     activeCorkboardPaths: [],
+    activeCapsulePhotoPaths: [],
+    activeCapsuleVoicePaths: [],
+    failCapsuleLookup: false,
     otdNotes: [],
     otdTimeline: [],
+    otdRpcCount: undefined,
     queriedTables: [],
     bucketTree: {},
     removeError: null,
@@ -344,12 +371,14 @@ describe('cleanup-selfies', () => {
       orphanedSelfies: 0,
       orphanedNotePhotos: 0,
       orphanedVoiceNotes: 0,
+      orphanedCapsulePhotos: 0,
       orphanedLetterPhotos: 0,
       orphanedTimelinePhotos: 0,
       orphanedCorkboardPhotos: 0,
     })
     expect(h.state.removed).toEqual([])
     expect(h.state.rpcCalls).toContain('purge_deleted_notes')
+    expect(h.state.rpcCalls).toContain('purge_expired_soft_deleted_memories')
   })
   it('deletes expired files, clears the paths, and turns unconfirmed ones into "retry"', async () => {
     h.state.expiredRows = [
@@ -362,6 +391,7 @@ describe('cleanup-selfies', () => {
       orphanedSelfies: 0,
       orphanedNotePhotos: 0,
       orphanedVoiceNotes: 0,
+      orphanedCapsulePhotos: 0,
       orphanedLetterPhotos: 0,
       orphanedTimelinePhotos: 0,
       orphanedCorkboardPhotos: 0,
@@ -379,6 +409,58 @@ describe('cleanup-selfies', () => {
     expect((await cleanupHandler(req({ secret: 'open-sesame' }))).status).toBe(500)
     expect(h.state.updates).toEqual([])
   })
+  it('C1: preserves sealed capsule voice notes & photos >24h, removes real capsule orphans, and skips sweep on lookup error', async () => {
+    const oldIso = new Date(Date.now() - 48 * 3_600_000).toISOString()
+
+    h.state.activeVoicePaths = ['A/kept-voice.webm']
+    h.state.activeCapsuleVoicePaths = ['capsules/A/sealed-voice.webm']
+    h.state.activeCapsulePhotoPaths = ['capsules/A/sealed-photo.webp']
+    h.state.bucketTree = {
+      voice: {
+        '': [
+          { id: null, name: 'A' },
+          { id: null, name: 'capsules' },
+        ],
+        A: [{ id: 'v1', name: 'kept-voice.webm', created_at: oldIso }],
+        capsules: [{ id: null, name: 'A' }],
+        'capsules/A': [
+          { id: 'cv1', name: 'sealed-voice.webm', created_at: oldIso },
+          { id: 'cv2', name: 'orphan-cap-voice.webm', created_at: oldIso },
+        ],
+      },
+      memories: {
+        capsules: [{ id: null, name: 'A' }],
+        'capsules/A': [
+          { id: 'cp1', name: 'sealed-photo.webp', created_at: oldIso },
+          { id: 'cp2', name: 'orphan-cap-photo.webp', created_at: oldIso },
+        ],
+      },
+    }
+
+    const res = await cleanupHandler(req({ secret: 'open-sesame' }))
+    expect(await res.json()).toEqual({
+      deleted: 0,
+      orphanedSelfies: 0,
+      orphanedNotePhotos: 0,
+      orphanedVoiceNotes: 1,
+      orphanedCapsulePhotos: 1,
+      orphanedLetterPhotos: 0,
+      orphanedTimelinePhotos: 0,
+      orphanedCorkboardPhotos: 0,
+    })
+    expect(h.state.removed).toEqual([
+      { bucket: 'voice', paths: ['capsules/A/orphan-cap-voice.webm'] },
+      { bucket: 'memories', paths: ['capsules/A/orphan-cap-photo.webp'] },
+    ])
+
+    // If capsules lookup fails, voice & capsule sweeps must be skipped safely
+    h.state.removed = []
+    h.state.failCapsuleLookup = true
+    const safeRes = await cleanupHandler(req({ secret: 'open-sesame' }))
+    expect(safeRes.status).toBe(200)
+    expect(h.state.removed).toEqual([])
+  })
+
   it('sweeps orphaned selfies, note photos, voice clips, letter, timeline, and corkboard photos >24h while keeping recent and referenced files', async () => {
     const oldIso = new Date(Date.now() - 30 * 3_600_000).toISOString()
     const freshIso = new Date(Date.now() - 2 * 3_600_000).toISOString()
@@ -439,6 +521,7 @@ describe('cleanup-selfies', () => {
       orphanedSelfies: 1,
       orphanedNotePhotos: 1,
       orphanedVoiceNotes: 1,
+      orphanedCapsulePhotos: 0,
       orphanedLetterPhotos: 1,
       orphanedTimelinePhotos: 1,
       orphanedCorkboardPhotos: 1,
@@ -654,56 +737,6 @@ describe('send-push', () => {
       fetchSpy.mockRestore()
     }
   })
-
-  it('sends On This Day push using only published notes and timeline events (never selfies or question_answers)', async () => {
-    const { vapidEnv, p256dh, auth_key } = await generateVapidAndUaKeys()
-    h.state.envExtra = vapidEnv
-    h.state.dueLetters = []
-    h.state.dueCapsules = []
-    h.state.queriedTables = []
-    const now = new Date()
-    const oneYearAgo = new Date(Date.UTC(now.getUTCFullYear() - 1, now.getUTCMonth(), now.getUTCDate(), 12, 0, 0))
-    h.state.otdNotes = [{ created_at: oneYearAgo.toISOString() }]
-    h.state.otdTimeline = [{ event_date: oneYearAgo.toISOString().slice(0, 10) }]
-    h.state.profileRows = [
-      {
-        id: 'B',
-        role: 'b',
-        display_name: 'Moonie',
-        nickname: null,
-        timezone: 'UTC',
-        notification_prefs: {
-          quietHours: { enabled: false, start: '22:30', end: '07:30' },
-          items: { onThisDay: true },
-          push: { onThisDay: true },
-        },
-        on_this_day_notified_day: null,
-      },
-    ]
-    h.state.pushSubs = [
-      { id: 'sub-b', user_id: 'B', endpoint: 'https://fcm.googleapis.com/fcm/send/b', p256dh, auth_key },
-    ]
-
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('Created', { status: 201 }))
-    try {
-      const res = await notifyDueHandler(req({ secret: 'open-sesame' }))
-      expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({
-        ok: true,
-        lettersNotified: 0,
-        capsulesNotified: 0,
-        onThisDayNotified: 1,
-        deferredQuiet: 0,
-        pruned: 0,
-      })
-      expect(h.state.queriedTables).toContain('notes')
-      expect(h.state.queriedTables).toContain('timeline_events')
-      expect(h.state.queriedTables).not.toContain('selfies')
-      expect(h.state.queriedTables).not.toContain('question_answers')
-    } finally {
-      fetchSpy.mockRestore()
-    }
-  })
 })
 
 describe('notify-due', () => {
@@ -779,16 +812,17 @@ describe('notify-due', () => {
     }
   })
 
-  it('sends On This Day push using only published notes and timeline events (never selfies or question_answers)', async () => {
+  it('sends On This Day push after 9 AM local using only published notes and timeline events (S16)', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-26T10:00:00Z'))
     const { vapidEnv, p256dh, auth_key } = await generateVapidAndUaKeys()
     h.state.envExtra = vapidEnv
     h.state.dueLetters = []
     h.state.dueCapsules = []
     h.state.queriedTables = []
-    const now = new Date()
-    const oneYearAgo = new Date(Date.UTC(now.getUTCFullYear() - 1, now.getUTCMonth(), now.getUTCDate(), 12, 0, 0))
+    const oneYearAgo = new Date('2025-12-26T12:00:00Z')
     h.state.otdNotes = [{ created_at: oneYearAgo.toISOString() }]
-    h.state.otdTimeline = [{ event_date: oneYearAgo.toISOString().slice(0, 10) }]
+    h.state.otdTimeline = [{ event_date: '2025-12-26' }]
     h.state.profileRows = [
       {
         id: 'B',
@@ -824,8 +858,102 @@ describe('notify-due', () => {
       expect(h.state.queriedTables).toContain('timeline_events')
       expect(h.state.queriedTables).not.toContain('selfies')
       expect(h.state.queriedTables).not.toContain('question_answers')
+
+      // S16: Before 9:00 AM local -> skipped
+      fetchSpy.mockClear()
+      vi.setSystemTime(new Date('2026-12-26T06:00:00Z'))
+      const earlyRes = await notifyDueHandler(req({ secret: 'open-sesame' }))
+      expect((await earlyRes.json()).onThisDayNotified).toBe(0)
+      expect(fetchSpy).not.toHaveBeenCalled()
+
+      // S1: When on_this_day_count RPC is deployed, notify-due uses it with zero fallback table queries
+      h.state.queriedTables = []
+      h.state.rpcCalls = []
+      h.state.otdRpcCount = 2
+      vi.setSystemTime(new Date('2026-12-26T11:00:00Z'))
+      const rpcRes = await notifyDueHandler(req({ secret: 'open-sesame' }))
+      expect((await rpcRes.json()).onThisDayNotified).toBe(1)
+      expect(h.state.rpcCalls).toContain('on_this_day_count')
+      expect(h.state.queriedTables).not.toContain('notes')
+      expect(h.state.queriedTables).not.toContain('timeline_events')
     } finally {
       fetchSpy.mockRestore()
+      vi.useRealTimers()
     }
+  })
+
+  it('C3: does not re-push awake recipient every 5m when the other person is in quiet hours', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-26T12:00:00Z'))
+    const { vapidEnv, p256dh, auth_key } = await generateVapidAndUaKeys()
+    h.state.envExtra = vapidEnv
+    h.state.dueLetters = []
+    h.state.profileRows = [
+      {
+        id: 'A',
+        role: 'a',
+        display_name: 'Sunny',
+        nickname: null,
+        timezone: 'UTC',
+        notification_prefs: { quietHours: { enabled: true, start: '00:00', end: '23:59' } },
+      },
+      {
+        id: 'B',
+        role: 'b',
+        display_name: 'Moonie',
+        nickname: null,
+        timezone: 'UTC',
+        notification_prefs: { quietHours: { enabled: false } },
+      },
+    ]
+    h.state.pushSubs = [
+      { id: 'sub-a', user_id: 'A', endpoint: 'https://fcm.googleapis.com/fcm/send/a', p256dh, auth_key },
+      { id: 'sub-b', user_id: 'B', endpoint: 'https://fcm.googleapis.com/fcm/send/b', p256dh, auth_key },
+    ]
+    h.state.dueCapsules = [
+      { id: 'c-both', author_id: 'A', to: 'both', unlock_at: '2026-12-26T11:55:00Z', notified_a_at: null, notified_b_at: null },
+    ]
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('Created', { status: 201 }))
+    try {
+      // Run 1: B is awake -> pushed once & stamped notified_b_at; A stays deferred
+      const r1 = await (await notifyDueHandler(req({ secret: 'open-sesame' }))).json()
+      expect(r1.deferredQuiet).toBe(1)
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+      expect(h.state.capsuleUpdates[0].patch).toHaveProperty('notified_b_at')
+      expect(h.state.capsuleUpdates[0].patch).not.toHaveProperty('notified_at')
+
+      // Run 2 (5 minutes later): B already has notified_b_at -> ZERO repeat pushes to B
+      fetchSpy.mockClear()
+      h.state.dueCapsules[0] = {
+        ...h.state.dueCapsules[0],
+        notified_b_at: h.state.capsuleUpdates[0].patch.notified_b_at as string,
+      } as never
+      const r2 = await (await notifyDueHandler(req({ secret: 'open-sesame' }))).json()
+      expect(r2.deferredQuiet).toBe(1)
+      expect(fetchSpy).toHaveBeenCalledTimes(0)
+    } finally {
+      fetchSpy.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps shared webpush helpers in parity across _shared/webpush.ts, send-push, and notify-due', async () => {
+    const fs = await import('node:fs')
+    const shared = fs.readFileSync('supabase/functions/_shared/webpush.ts', 'utf8')
+    const sendPush = fs.readFileSync('supabase/functions/send-push/index.ts', 'utf8')
+    const notifyDue = fs.readFileSync('supabase/functions/notify-due/index.ts', 'utf8')
+
+    const hostReMatch = (src: string) => src.match(/ALLOWED_PUSH_HOST_RE\s*=\s*(\/[^\n]+\/i)/)?.[1]
+    expect(hostReMatch(sendPush)).toBe(hostReMatch(shared))
+    expect(hostReMatch(notifyDue)).toBe(hostReMatch(shared))
+
+    for (const key of ['capsules: true', 'timeline: false', 'corkboard: false', 'onThisDay: true']) {
+      expect(shared).toContain(key)
+      expect(sendPush).toContain(key)
+    }
+    expect(notifyDue).toContain('capsules: true')
+    expect(notifyDue).toContain('onThisDay: true')
+    expect(notifyDue).toContain('letters: true')
   })
 })

@@ -2,7 +2,7 @@
 
 A cozy, private web app & installable phone PWA built for two. React + Vite + TypeScript + Tailwind CSS on the frontend, Supabase for sign-in, Postgres, Row Level Security, Realtime, Storage & Edge Functions, and GitHub Pages for hosting — everything runs on free plans.
 
-> **Current release:** version 0.6.3 (Phase 6 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), live Realtime + Presence, and optional Web Push notifications.
+> **Current release:** version 0.6.4 (Phase 6 of 8 — audit hardened) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), live Realtime + Presence, and optional Web Push notifications.
 
 ---
 
@@ -104,6 +104,7 @@ Open **Supabase Dashboard → SQL Editor → New query**. Copy and paste each fi
 19. `supabase/migrations/0019_timeline_windows_corkboard_stickers.sql` — Enforces Timeline 24h edit / 48h delete windows, strips legacy corkboard pushpin sticker and caps stickers at 2, and adds `profiles.on_this_day_notified_day` for once-a-day On This Day push notifications
 20. `supabase/migrations/0020_start_date_dec_22_2026.sql` — Sets "first day of us" (`app_settings.start_date`) to 22 December 2026 instead of waiting for both first sign-ins
 21. `supabase/migrations/0021_on_this_day_notes_timeline_only.sql` — Restricts `get_corner_snapshot()`'s `onThisDayCount` to published notes and timeline milestones (excluding daily selfies and daily questions)
+22. `supabase/migrations/0022_phase6_audit_hardening.sql` — Hardens Phase 6: per-person `opened_a_at`/`opened_b_at` & `notified_a_at`/`notified_b_at` on capsules, recipient-only unsealing, locked capsule storage delete after 30 min, content-free `capsule_sealed` feed sync, creator-only Timeline & Corkboard caption edits, unified `on_this_day_memories()`/`on_this_day_count()` RPCs, server-clock `purge_expired_soft_deleted_memories()`, and extracted `snapshot_reach_out()`/`snapshot_memories()` helpers
 
 ---
 
@@ -123,7 +124,7 @@ This project includes 4 self-contained Edge Functions under `supabase/functions/
 
 | Function Name | File | Verify JWT | Required? | Secrets Needed | Purpose |
 | :--- | :--- | :---: | :---: | :--- | :--- |
-| `cleanup-selfies` | `supabase/functions/cleanup-selfies/index.ts` | **OFF** | Required | `CLEANUP_SECRET` | Deletes expired 24h selfie photos & sweeps orphaned storage files (selfies, notes, voice, letters, timeline, corkboard) |
+| `cleanup-selfies` | `supabase/functions/cleanup-selfies/index.ts` | **OFF** | Required | `CLEANUP_SECRET` | Deletes expired 24h selfie photos, calls `purge_expired_soft_deleted_memories()`, & sweeps orphaned storage files (selfies, notes, voice + capsule voice, letters, capsule photos, timeline, corkboard) |
 | `reset-other-password` | `supabase/functions/reset-other-password/index.ts` | **ON** | Recommended | *None* | **Password help:** lets either person set a temporary password if the other forgets theirs |
 | `send-push` | `supabase/functions/send-push/index.ts` | **ON** | Optional (Web Push) | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Delivers lock-screen push notifications to subscribed phones |
 | `notify-due` | `supabase/functions/notify-due/index.ts` | **OFF** | Optional (Web Push) | `CLEANUP_SECRET` + `VAPID_*` | Sends spoiler-free push alerts when delayed letters or capsules arrive |
@@ -163,6 +164,7 @@ In **Supabase Dashboard → Edge Functions → Secrets**:
    - `YOUR_CLEANUP_WORD` → the exact `CLEANUP_SECRET` passphrase you set in Step 5
 3. Paste the updated SQL into **Supabase Dashboard → SQL Editor → New query** and click **Run**.
    - This schedules `cleanup-selfies-hourly` (every hour) and `notify-due-every-5m` (every 5 minutes).
+   - **Note if upgrading from v0.6.3:** After deploying `0022`, redeploy `cleanup-selfies`, `notify-due`, and `send-push`, and make sure `cleanup-selfies-hourly` is enabled in `supabase/cron.sql`.
 
 ---
 
@@ -211,6 +213,6 @@ If you want to customize the app or run it on your laptop:
 | `npm run build` | Type-check and build the production bundle (`dist/`) |
 
 ## Tech Stack
-- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, React Router v7, Framer Motion
+- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, React Router v7
 - **Backend:** Supabase (PostgreSQL + Row Level Security, Auth, Realtime + Presence, Private Storage, Deno Edge Functions, `pg_cron` + `pg_net`)
 - **Hosting & CI:** GitHub Pages & GitHub Actions

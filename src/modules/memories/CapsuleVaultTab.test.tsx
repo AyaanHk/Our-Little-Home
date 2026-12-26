@@ -129,9 +129,12 @@ describe('CapsuleVaultTab', () => {
         },
       }),
       delete: () => ({
-        eq: async (_col: string, id: string) => {
+        eq: (_col: string, id: string) => {
           deletes.push(id)
-          return { error: null }
+          const p = Promise.resolve({ error: null })
+          return Object.assign(p, {
+            select: async () => ({ data: [{ id }], error: null }),
+          })
         },
       }),
     }))
@@ -335,5 +338,109 @@ describe('CapsuleVaultTab', () => {
     expect(dialog.textContent).toContain('For future me')
     expect(dialog.textContent).not.toContain('For both of us')
     expect(dialog.textContent).toContain('Microphone permission was denied.')
+  })
+
+  it('C2: skips removing storage files when delete returns 0 rows (stale/expired window)', async () => {
+    const recentIso = new Date(Date.now() - 5 * 60_000).toISOString()
+    const futureIso = new Date(Date.now() + 5 * 86_400_000).toISOString()
+    const rows = [
+      { id: 'c-stale', created_at: recentIso, author_id: 'me', to: 'b', title: 'Stale', body: 'Body', photo_path: 'capsules/me/p.webp', voice_path: 'capsules/me/v.webm', unlock_at: futureIso, opened_at: null },
+    ]
+    rpcMock.mockResolvedValue({ data: [], error: null })
+    fromMock.mockImplementation(() => ({
+      select: () => ({ order: () => ({ limit: async () => ({ data: rows, error: null }) }) }),
+      delete: () => ({
+        eq: () => ({
+          select: async () => ({ data: [], error: null }),
+        }),
+      }),
+    }))
+
+    await act(async () => {
+      root.render(<CapsuleVaultTab />)
+    })
+
+    const delBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Delete sealed capsule'),
+    )!
+    await act(async () => {
+      delBtn.click()
+    })
+    const confirmBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Yes, delete'),
+    )!
+    await act(async () => {
+      confirmBtn.click()
+    })
+
+    expect(storageRemoveMock).not.toHaveBeenCalled()
+    expect(toastShowMock).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('30-minute edit & delete window has closed') }),
+    )
+  })
+
+  it("C4: hides unseal button from sender of Moonie's capsule and updates opened_a_at on both capsule", async () => {
+    const pastIso = new Date(Date.now() - 3_600_000).toISOString()
+    const updates: Array<{ id: string; patch: Record<string, unknown> }> = []
+    const rows = [
+      { id: 'c-for-b', created_at: pastIso, author_id: 'me', to: 'b', title: 'For Moonie', body: 'Shh', photo_path: null, voice_path: null, unlock_at: pastIso, opened_at: null, opened_a_at: null, opened_b_at: null },
+      { id: 'c-both', created_at: pastIso, author_id: 'other', to: 'both', title: 'For Both', body: 'Together!', photo_path: null, voice_path: null, unlock_at: pastIso, opened_at: null, opened_a_at: null, opened_b_at: null },
+    ]
+    rpcMock.mockResolvedValue({ data: [], error: null })
+    fromMock.mockImplementation(() => ({
+      select: () => ({ order: () => ({ limit: async () => ({ data: rows, error: null }) }) }),
+      update: (patch: Record<string, unknown>) => ({
+        eq: async (_col: string, id: string) => {
+          updates.push({ id, patch })
+          return { error: null }
+        },
+      }),
+    }))
+
+    await act(async () => {
+      root.render(<CapsuleVaultTab />)
+    })
+
+    expect(container.textContent).toContain('Waiting for Moonie to open it 🎀')
+    const unsealButtons = Array.from(container.querySelectorAll('button')).filter((b) =>
+      b.textContent?.includes('Unseal capsule'),
+    )
+    expect(unsealButtons).toHaveLength(1)
+
+    await act(async () => {
+      unsealButtons[0].click()
+    })
+    expect(updates.some((u) => u.id === 'c-both' && typeof u.patch.opened_a_at === 'string')).toBe(true)
+  })
+
+  it('S9: stops active voice recording when closing the composer sheet', async () => {
+    voiceState.recording = true
+    voiceState.stopRecording.mockClear()
+    rpcMock.mockResolvedValue({ data: [], error: null })
+    fromMock.mockImplementation(() => ({
+      select: () => ({ order: () => ({ limit: async () => ({ data: [], error: null }) }) }),
+    }))
+
+    try {
+      await act(async () => {
+        root.render(<CapsuleVaultTab />)
+      })
+      const openBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Seal a capsule'),
+      )!
+      await act(async () => {
+        openBtn.click()
+      })
+      const dialog = document.body.querySelector('[role="dialog"]')!
+      const cancelBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
+        b.textContent === 'Cancel',
+      )!
+      await act(async () => {
+        cancelBtn.click()
+      })
+      expect(voiceState.stopRecording).toHaveBeenCalled()
+    } finally {
+      voiceState.recording = false
+    }
   })
 })

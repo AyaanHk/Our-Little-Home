@@ -1,8 +1,8 @@
 import type { CornerData } from './cornerData'
 import { PATHS } from './paths'
-import { feelingMetaFor, flowerOptionFor, formatDuration } from './reachOut'
+import { feelingMetaFor, flowerOptionFor, formatDuration, isBigHug } from './reachOut'
 import { supabase } from './supabase'
-import { whenPhrase } from './time'
+import { formatShortDateWithYearIfDifferent, whenPhrase } from './time'
 import { roomItemFor } from './world'
 
 export type NotificationModuleId =
@@ -352,10 +352,15 @@ export function buildNotifications(
     const meta = feelingMetaFor(f.type)
     if (!meta) continue
     const flower = f.type === 'flower' ? flowerOptionFor(f.item) : null
+    const bigHug = isBigHug(f)
     items.push({
       key: `notif-feeling-${f.id}`,
-      emoji: flower?.emoji ?? meta.emoji,
-      title: flower ? `${who} picked ${flower.articleLabel} for you` : `${who} ${meta.receivedPhrase}`,
+      emoji: flower?.emoji ?? (bigHug ? '💞' : meta.emoji),
+      title: flower
+        ? `${who} picked ${flower.articleLabel} for you`
+        : bigHug
+          ? `${who} squeezed the literal soul outta you (with love)`
+          : `${who} ${meta.receivedPhrase}`,
       subtitle: 'Tap to see in Reach Out',
       to: PATHS.sendFeeling,
       unread: true,
@@ -535,11 +540,13 @@ export function buildNotifications(
   if (prefs.items.capsules) {
     for (const u of corner.upcomingCapsules) {
       const who = names[u.author_id] ?? 'Someone'
+      const dateStr = formatShortDateWithYearIfDifferent(u.unlock_at, timeZone, now)
+      const rel = whenPhrase(u.unlock_at, timeZone, now)
       items.push({
         key: `notif-upcoming-capsule-${u.id}`,
         emoji: '🔮',
         title: `A time capsule from ${who} is sealed`,
-        subtitle: `Unlocks ${whenPhrase(u.unlock_at, timeZone, now)}`,
+        subtitle: `Unlocks ${rel} (${dateStr})`,
         to: PATHS.capsules,
         unread: false,
         createdAt: u.unlock_at,

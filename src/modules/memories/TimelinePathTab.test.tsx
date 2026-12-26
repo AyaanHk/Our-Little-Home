@@ -91,9 +91,12 @@ describe('TimelinePathTab', () => {
         }),
       }),
       update: (patch: Record<string, unknown>) => ({
-        eq: async (_col: string, id: string) => {
+        eq: (_col: string, id: string) => {
           patches.push({ id, patch })
-          return { error: null }
+          const p = Promise.resolve({ error: null })
+          return Object.assign(p, {
+            select: async () => ({ data: [{ id }], error: null }),
+          })
         },
       }),
       delete: () => ({
@@ -192,5 +195,76 @@ describe('TimelinePathTab', () => {
 
     expect(container.textContent).toContain('No milestones on the path yet')
     expect(container.textContent).not.toContain('Anniversary ✨')
+  })
+
+  it('enforces creator-only edit, removes milestone photo & cleans storage (S12), shows next star (#4) and Day N stamp (#5)', async () => {
+    vi.setSystemTime(new Date('2026-12-26T12:00:00Z'))
+    authState.settings.start_date = '2026-12-22'
+    const updates: Array<{ id: string; patch: Record<string, unknown> }> = []
+    const rows = [
+      { id: 'tl-mine', created_at: '2026-12-26T10:00:00Z', created_by: 'me', title: 'Pic milestone', event_date: '2026-12-26', emoji: '📸', description: 'Nice day', photo_path: 'timeline/me/old.webp', deleted_at: null },
+      { id: 'tl-other', created_at: '2026-12-26T10:00:00Z', created_by: 'other', title: "Moonie's milestone", event_date: '2026-12-25', emoji: '🌸', description: 'Sweet note', photo_path: null, deleted_at: null },
+    ]
+    fromMock.mockImplementation(() => ({
+      select: () => ({
+        is: () => ({ order: () => ({ limit: async () => ({ data: rows, error: null }) }) }),
+        eq: () => ({ not: async () => ({ data: [], error: null }) }),
+      }),
+      update: (patch: Record<string, unknown>) => ({
+        eq: (_col: string, id: string) => {
+          updates.push({ id, patch })
+          const p = Promise.resolve({ error: null })
+          return Object.assign(p, { select: async () => ({ data: [{ id }], error: null }) })
+        },
+      }),
+    }))
+
+    await act(async () => {
+      root.render(<TimelinePathTab />)
+    })
+
+    // #4: Faint next star node at top
+    const nextStar = container.querySelector('[data-testid="timeline-next-star"]')
+    expect(nextStar?.textContent).toContain('1 month of us, 27 sleeps to go')
+
+    // Expand the other person's fresh milestone -> creator-only Edit button is hidden
+    const otherBtn = Array.from(container.querySelectorAll('button[aria-expanded]')).find((b) =>
+      b.textContent?.includes("Moonie's milestone"),
+    ) as HTMLButtonElement
+    await act(async () => {
+      otherBtn.click()
+    })
+    const otherCard = otherBtn.closest('article')!
+    expect(otherCard.textContent).toContain('Day 4 of us')
+    expect(otherCard.textContent).not.toContain('Edit')
+
+    // Expand own milestone -> Day 5 stamp + Edit + Remove photo (S12)
+    const mineBtn = Array.from(container.querySelectorAll('button[aria-expanded]')).find((b) =>
+      b.textContent?.includes('Pic milestone'),
+    ) as HTMLButtonElement
+    await act(async () => {
+      mineBtn.click()
+    })
+    const mineCard = mineBtn.closest('article')!
+    expect(mineCard.textContent).toContain('Day 5 of us')
+    const editBtn = Array.from(mineCard.querySelectorAll('button')).find((b) => b.textContent === 'Edit')!
+    await act(async () => {
+      editBtn.click()
+    })
+    const dialog = document.body.querySelector('[role="dialog"]')!
+    const rmPhotoBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Remove photo'),
+    )!
+    await act(async () => {
+      rmPhotoBtn.click()
+    })
+    const saveBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Save changes'),
+    )!
+    await act(async () => {
+      saveBtn.click()
+    })
+    expect(updates.some((u) => u.id === 'tl-mine' && u.patch.photo_path === null)).toBe(true)
+    expect(storageRemoveMock).toHaveBeenCalledWith(['timeline/me/old.webp'])
   })
 })

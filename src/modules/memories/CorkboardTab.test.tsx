@@ -100,9 +100,12 @@ describe('CorkboardTab', () => {
       }),
       update: (patch: Record<string, unknown>) => {
         const res = {
-          eq: async (_col: string, id: string) => {
+          eq: (_col: string, id: string) => {
             updates.push({ id, patch })
-            return { error: null }
+            const p = Promise.resolve({ error: null })
+            return Object.assign(p, {
+              select: async () => ({ data: [{ id }], error: null }),
+            })
           },
           then: (fn: (v: unknown) => unknown) => Promise.resolve({ error: null }).then(fn),
         }
@@ -142,12 +145,12 @@ describe('CorkboardTab', () => {
     expect(dialog.textContent).not.toContain('Pushpin')
     expect(dialog.textContent).toContain('Stickers (0/2)')
 
-    // Nudge left from x=4 -> clamps cleanly to x=0
+    // Nudge left from x=4 -> clamps cleanly to safe board margin (x=18, S11)
     const nudgeLeft = dialog.querySelector<HTMLButtonElement>('button[aria-label="Nudge left"]')!
     await act(async () => {
       nudgeLeft.click()
     })
-    expect(updates.some((u) => u.id === 'cb-1' && u.patch.x === 0)).toBe(true)
+    expect(updates.some((u) => u.id === 'cb-1' && u.patch.x === 18)).toBe(true)
 
     // Add 2 stickers (Heart + Sparkle) -> 3rd sticker button becomes disabled; stickers render on photo corners
     const heartBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
@@ -264,5 +267,74 @@ describe('CorkboardTab', () => {
     expect(pinEl.style.left).toBe('40%')
     expect(pinEl.style.top).toBe('50%')
     expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it("sends partial patches (S3), rolls back on update error, hides caption editor for non-creator, and glows fresh pins from the other person (#6)", async () => {
+    window.localStorage.setItem('olc:corkboard-last-visit:me', '2026-12-20T00:00:00Z')
+    let shouldFail = false
+    const updates: Array<{ id: string; patch: Record<string, unknown> }> = []
+    const pins = [
+      {
+        id: 'cb-other-fresh',
+        created_at: '2026-12-25T10:00:00Z',
+        created_by: 'other',
+        photo_path: 'corkboard/other/new.webp',
+        caption: "Moonie's caption",
+        x: 50,
+        y: 50,
+        rotation: 0,
+        z: 1,
+        stickers: [],
+        deleted_at: null,
+      },
+    ]
+
+    fromMock.mockImplementation(() => ({
+      select: () => ({
+        is: () => ({ order: () => ({ limit: async () => ({ data: pins, error: null }) }) }),
+        eq: () => ({ not: async () => ({ data: [], error: null }) }),
+      }),
+      update: (patch: Record<string, unknown>) => ({
+        eq: (_col: string, id: string) => {
+          updates.push({ id, patch })
+          const res = shouldFail ? { error: { message: 'fail' } } : { error: null }
+          return Object.assign(Promise.resolve(res), {
+            select: async () => ({ data: shouldFail ? [] : [{ id }], error: res.error }),
+          })
+        },
+      }),
+    }))
+
+    await act(async () => {
+      root.render(<CorkboardTab />)
+    })
+
+    // #6: Fresh pin from the other person glows and header shows sparkle note
+    expect(container.textContent).toContain('psst, something new on the board ✨')
+    expect(container.querySelector('[data-pin-id="cb-other-fresh"]')?.className).toContain('cork-pin-fresh')
+
+    const handle = container.querySelector<HTMLElement>('[data-pin-handle="cb-other-fresh"]')!
+    await act(async () => {
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    const dialog = document.body.querySelector('[role="dialog"]')!
+    // Creator-only caption editor hidden for the other person's pin
+    expect(dialog.querySelector('input#corkboard-caption')).toBeNull()
+    expect(dialog.textContent).toContain("Moonie's caption")
+
+    // S3: Rotate sends ONLY { rotation: 5 } (not x/y/z/caption/stickers)
+    const rotBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="Rotate clockwise"]')!
+    await act(async () => {
+      rotBtn.click()
+    })
+    expect(updates[0]).toEqual({ id: 'cb-other-fresh', patch: { rotation: 5 } })
+
+    // S3: On error, toast shown and reload restores DB value (0°)
+    shouldFail = true
+    const rotCcw = dialog.querySelector<HTMLButtonElement>('button[aria-label="Rotate counter-clockwise"]')!
+    await act(async () => {
+      rotCcw.click()
+    })
+    expect(toastShowMock).toHaveBeenCalledWith(expect.objectContaining({ message: expect.any(String) }))
   })
 })

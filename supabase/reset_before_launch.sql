@@ -2,7 +2,7 @@
 -- DANGER / WARNING: DESTRUCTIVE RESET SCRIPT — NEVER RUN ON A LIVE DATABASE!
 -- =============================================================================
 -- This script PERMANENTLY DELETES ALL tables, data, triggers, functions, and
--- storage policies created by migrations 0001 through 0021.
+-- storage policies created by migrations 0001 through 0022.
 --
 -- Use this ONLY on a brand-new or throwaway database BEFORE launch when you
 -- have NOT saved anything real yet (no notes, no selfies, nothing you'd miss).
@@ -30,6 +30,7 @@
 --  19. supabase/migrations/0019_timeline_windows_corkboard_stickers.sql
 --  20. supabase/migrations/0020_start_date_dec_22_2026.sql
 --  21. supabase/migrations/0021_on_this_day_notes_timeline_only.sql
+--  22. supabase/migrations/0022_phase6_audit_hardening.sql
 -- Then run:
 --   select public.setup_two_profiles();
 -- =============================================================================
@@ -65,7 +66,7 @@ drop table if exists
   public.questions, public.gratitude_items, public.notes, public.app_settings, public.profiles
   cascade;
 
--- Drop all functions created across 0001 through 0021.
+-- Drop all functions created across 0001 through 0022.
 drop function if exists
   -- 0001_init.sql
   public.limit_profiles(), public.is_member(), public.my_role(), public.i_answered_question(uuid),
@@ -109,7 +110,14 @@ drop function if exists
   public.timeline_events_guard(), public.timeline_events_events_trg(), public.timeline_events_cleanup_events_trg(),
   public.corkboard_items_guard(), public.corkboard_items_events_trg(), public.corkboard_items_cleanup_events_trg(),
   -- 0019_timeline_windows_corkboard_stickers.sql
-  public.timeline_events_delete_guard();
+  public.timeline_events_delete_guard(),
+  -- 0022_phase6_audit_hardening.sql
+  public.timeline_events_sync_events_trg(),
+  public.on_this_day_memories(date, text),
+  public.on_this_day_count(date, text),
+  public.purge_expired_soft_deleted_memories(int),
+  public.snapshot_reach_out(uuid, timestamptz, timestamptz),
+  public.snapshot_memories(uuid, date, text, timestamptz);
 
 notify pgrst, 'reload schema';
 commit;

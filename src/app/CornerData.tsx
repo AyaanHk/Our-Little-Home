@@ -3,6 +3,7 @@ import { useAuth, wasRecentLocalProfileWrite } from './AuthProvider'
 import { loadCornerData, type CachedQuestion, type CornerData } from '../lib/cornerData'
 import { dismissLocalNotification, parseNotificationPrefs } from '../lib/notifications'
 import { supabase } from '../lib/supabase'
+import { msUntilNextLocalMidnight } from '../lib/time'
 
 interface Value {
   data: CornerData | null
@@ -110,6 +111,7 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
   const [tableTicks, setTableTicks] = useState<Record<string, number>>({})
   const [otherOnline, setOtherOnline] = useState(false)
   const meId = profile?.id
+  const myRole = profile?.role ?? null
   const timeZone = profile?.timezone ?? 'UTC'
 
   const reqIdRef = useRef(0)
@@ -141,7 +143,7 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
     if (!meId) return
     const reqId = ++reqIdRef.current
     try {
-      const next = await loadCornerData(meId, timeZone, new Date(), questionCacheRef.current)
+      const next = await loadCornerData(meId, timeZone, new Date(), questionCacheRef.current, myRole)
       if (!aliveRef.current || reqId !== reqIdRef.current) return
       if (next.todayQuestionId) {
         questionCacheRef.current = { day: next.day, questionId: next.todayQuestionId }
@@ -155,7 +157,20 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
       setFailed(true)
       setLoading(false)
     }
-  }, [meId, timeZone])
+  }, [meId, myRole, timeZone])
+
+  // S5: Refresh right after local midnight so "today" never sits stale.
+  useEffect(() => {
+    if (!meId) return
+    const delay = msUntilNextLocalMidnight(timeZone)
+    const id = window.setTimeout(() => {
+      if (!aliveRef.current) return
+      questionCacheRef.current = null
+      bumpTables(REALTIME_TABLES)
+      void refresh()
+    }, delay)
+    return () => window.clearTimeout(id)
+  }, [meId, timeZone, data?.day, bumpTables, refresh])
 
   // S1: Schedule one exact timer for the earliest sealed letter or capsule due within 24h.
   useEffect(() => {
@@ -274,6 +289,10 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
           const tag = dismissTagForChange(table, payload)
           if (tag && !parseNotificationPrefs(prefsRef.current).keepDeletedNotifications) {
             void dismissLocalNotification(tag)
+          }
+          if (table === 'events_feed' && payload?.new?.type === 'capsule_sealed') {
+            scheduleRealtimeRefresh('capsules')
+            return
           }
           scheduleRealtimeRefresh(table)
         })

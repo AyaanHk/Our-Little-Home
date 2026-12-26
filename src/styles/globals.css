@@ -1243,6 +1243,73 @@ textarea {
   .on-this-day-memory-card { transition: none; }
   .on-this-day-memory-card:hover { transform: none; }
   .cork-pin { transition: none; }
+  .cork-pin-fresh { animation: none; }
+  .wax-heart-holding .wax-heart-icon { animation: none; }
+}
+
+/* Phase 6 Audit Cutesy Upgrades (v0.6.4) */
+.vault-guard-pup {
+  background: color-mix(in srgb, var(--lavender) 32%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+@keyframes wax-heart-beat {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.24); }
+}
+.wax-heart-btn {
+  user-select: none;
+  touch-action: manipulation;
+}
+.wax-heart-icon {
+  display: inline-block;
+  transition: transform 0.16s ease;
+}
+.wax-heart-holding {
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--primary) 30%, transparent),
+    0 8px 20px color-mix(in srgb, var(--primary) 28%, transparent);
+}
+.wax-heart-holding .wax-heart-icon {
+  animation: wax-heart-beat 0.4s ease-in-out infinite;
+}
+.timeline-next-star {
+  border: 1.5px dashed color-mix(in srgb, var(--primary) 42%, var(--line));
+  background: color-mix(in srgb, var(--card2) 55%, var(--bg));
+  opacity: 0.9;
+}
+.timeline-node-future {
+  border-style: dashed;
+  background: var(--bg);
+}
+.day-of-us-stamp {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--blush) 40%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
+}
+:root[data-theme='night'] .day-of-us-stamp {
+  background: color-mix(in srgb, var(--primary) 20%, var(--card2));
+  border-color: color-mix(in srgb, var(--primary) 42%, transparent);
+}
+@keyframes cork-fresh-glow {
+  0%, 100% {
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent),
+      0 10px 22px color-mix(in srgb, #382112 26%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 5px color-mix(in srgb, var(--butter) 55%, transparent),
+      0 14px 28px color-mix(in srgb, var(--primary) 24%, transparent);
+  }
+}
+.cork-pin-fresh {
+  animation: cork-fresh-glow 2.4s ease-in-out infinite;
 }
 
 /* Short-height phone landscape fixes (e.g. 667x375, 800x360, 844x390, 915x412) */

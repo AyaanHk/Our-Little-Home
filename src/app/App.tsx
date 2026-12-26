@@ -6,6 +6,7 @@ import { Login } from '../components/Login'
 import { NoAccess } from '../components/NoAccess'
 import { ConnectionError } from '../components/ConnectionError'
 import { SetupNeeded } from '../components/SetupNeeded'
+import { ErrorBoundary } from '../components/ErrorBoundary'
 import { Pup } from '../components/Pup'
 
 const HomePage = lazy(() => import('./HomePage').then((m) => ({ default: m.HomePage })))
@@ -47,18 +48,20 @@ export function App() {
   if (status === 'connection-error') return <ConnectionError />
 
   return (
-    <BrowserRouter basename={import.meta.env.BASE_URL}>
-      <SwNavigateListener />
-      <Suspense fallback={ROUTE_FALLBACK}>
-        <Routes>
-          <Route element={<Layout />}>
-            <Route index element={<HomePage />} />
-            <Route path="today" element={<TodayPage />} />
-            <Route path=":moduleId/:tabId?" element={<ModuleRoute />} />
-            <Route path="*" element={<NotFound />} />
-          </Route>
-        </Routes>
-      </Suspense>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
+        <SwNavigateListener />
+        <Suspense fallback={ROUTE_FALLBACK}>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route index element={<HomePage />} />
+              <Route path="today" element={<TodayPage />} />
+              <Route path=":moduleId/:tabId?" element={<ModuleRoute />} />
+              <Route path="*" element={<NotFound />} />
+            </Route>
+          </Routes>
+        </Suspense>
+      </BrowserRouter>
+    </ErrorBoundary>
   )
 }

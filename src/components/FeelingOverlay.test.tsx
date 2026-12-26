@@ -87,23 +87,31 @@ describe('FeelingOverlay accessibility, busy deferral, and big-hug celebration',
 
     const dialog = container.querySelector('[role="dialog"]')
     expect(dialog).not.toBeNull()
-    expect(dialog?.textContent).toContain('Squeezed the literal soul outta you (with love)')
+    expect(dialog?.textContent).toContain('squeezed the literal soul outta you (with love)')
 
     const buttons = Array.from(dialog!.querySelectorAll('button'))
-    expect(buttons).toHaveLength(1)
+    expect(buttons).toHaveLength(2)
     expect(buttons[0].textContent).toContain('Got it')
+    expect(buttons[1].textContent).toContain('Later')
     expect(document.activeElement).toBe(buttons[0])
 
-    // Only 1 button - Tab doesn't change the focus
+    // Tab wraps between Got it and Later (S13)
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
     })
-    expect(document.activeElement).toBe(buttons[0])
+    expect(document.activeElement).toBe(buttons[1])
 
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }))
     })
     expect(document.activeElement).toBe(buttons[0])
+
+    // Escape dismisses cleanly without marking seen
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(updateMock).not.toHaveBeenCalled()
   })
 
   it('defers full-screen modal into a soft non-blocking banner while a Sheet or voice recording is active', async () => {

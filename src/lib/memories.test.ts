@@ -8,13 +8,17 @@ import {
   canDeleteTimelineEvent,
   canEditTimelineEvent,
   canModifyCapsule,
+  canUnsealCapsule,
   capsuleEditMinutesLeft,
   capsuleUnlockPresets,
   clampCorkboardCoords,
+  clampCorkboardCoordsWithMargin,
   countdownLabel,
   defaultPinLayout,
   groupOnThisDay,
+  isCapsuleOpenedBy,
   matchOnThisDay,
+  nextUpcomingAnniversary,
   normalizeCorkboardStickers,
   type OnThisDayItem,
 } from './memories'
@@ -181,6 +185,32 @@ describe('memories pure helpers', () => {
     const grouped = groupOnThisDay(items)
     expect(grouped.map((g) => g.label)).toEqual(['1 year ago', '2 years ago', '1 month ago', '3 months ago'])
     expect(grouped[0].items.map((i) => i.id)).toEqual(['y1a', 'y1b'])
+  })
+
+  it('supports recipient-only unsealing, per-person both opened state (C4/C5), next anniversary (#4), and margin clamping (S11)', () => {
+    expect(canUnsealCapsule({ author_id: 'me', to: 'self' }, 'me', 'a')).toBe(true)
+    expect(canUnsealCapsule({ author_id: 'me', to: 'self' }, 'other', 'b')).toBe(false)
+    expect(canUnsealCapsule({ author_id: 'me', to: 'b' }, 'me', 'a')).toBe(false)
+    expect(canUnsealCapsule({ author_id: 'me', to: 'b' }, 'other', 'b')).toBe(true)
+    expect(canUnsealCapsule({ author_id: 'me', to: 'both' }, 'me', 'a')).toBe(true)
+
+    const bothOpenedA = { to: 'both' as const, opened_at: null, opened_a_at: '2026-12-26T10:00:00Z', opened_b_at: null }
+    expect(isCapsuleOpenedBy(bothOpenedA, 'a')).toBe(true)
+    expect(isCapsuleOpenedBy(bothOpenedA, 'b')).toBe(false)
+
+    expect(nextUpcomingAnniversary('2026-12-22', '2026-12-26')).toEqual({
+      title: '1 month of us',
+      event_date: '2027-01-22',
+      sleepsLeft: 27,
+    })
+    expect(nextUpcomingAnniversary(null, '2026-12-26')).toBeNull()
+
+    expect(clampCorkboardCoordsWithMargin(2, 98, 0, 1, 20, 18)).toEqual({
+      x: 20,
+      y: 82,
+      rotation: 0,
+      z: 1,
+    })
   })
 })
 

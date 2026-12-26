@@ -237,9 +237,10 @@ describe('loadCornerData single-RPC snapshot fast path', () => {
     expect(weekday.unredeemedPromisesForMe).toBe(1)
     expect(weekday.activePromisesForMe?.map((p) => p.id)).toEqual(['pr1'])
     expect(weekday.lettersWaiting).toBe(1)
-    expect(weekday.capsulesWaiting).toBe(1)
+    expect(weekday.capsulesWaiting).toBe(2)
     expect(weekday.unlockedCapsulesWaiting).toEqual([
       { id: 'c1', author_id: 'other', title: 'Winter note', to: 'both', unlock_at: '2026-12-10T01:00:00Z' },
+      { id: 'c2', author_id: 'me', title: 'Self note', to: 'self', unlock_at: '2026-12-10T01:00:00Z' },
     ])
     expect(weekday.onThisDayCount).toBe(2)
     expect(weekday.recentNotes).toBe(3)

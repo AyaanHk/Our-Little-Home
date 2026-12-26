@@ -348,7 +348,7 @@ export function CozyDatePicker({
 }: CozyDatePickerProps) {
   const [open, setOpen] = useState(false)
   const calRef = useRef<HTMLDivElement>(null)
-  const effectiveMin = allowPast ? (minDate ?? '1900-01-01') : (minDate ?? '1900-01-01')
+  const effectiveMin = allowPast ? (minDate ?? '1900-01-01') : (minDate ?? today ?? new Date().toISOString().slice(0, 10))
   const todayStr = today ?? (allowPast ? new Date().toISOString().slice(0, 10) : (minDate ?? ''))
   const minParts = useMemo(() => parseYmd(effectiveMin), [effectiveMin])
   const todayParts = useMemo(() => parseYmd(todayStr || effectiveMin), [todayStr, effectiveMin])

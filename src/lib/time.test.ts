@@ -1,4 +1,14 @@
-import { daysOfUs, formatShortDate, greetingFor, todayIn, weekLabel, whenLabel } from './time'
+import {
+  dayOfUsForDate,
+  daysOfUs,
+  formatShortDate,
+  formatShortDateWithYearIfDifferent,
+  greetingFor,
+  msUntilNextLocalMidnight,
+  todayIn,
+  weekLabel,
+  whenLabel,
+} from './time'
 
 describe('time helpers', () => {
   it('uses the start day as day 1', () => {
@@ -27,5 +37,14 @@ describe('time helpers', () => {
     expect(whenLabel('2026-12-10T20:00:00Z', 'Asia/Karachi')).toBe('11 Dec')
     expect(weekLabel('2026-12-07')).toBe('7 Dec to 13 Dec')
     expect(weekLabel('2026-11-30')).toBe('30 Nov to 6 Dec')
+  })
+  it('shows year only when different from current year (S10), computes Day N stamps, and ms until local midnight (S5)', () => {
+    const now = new Date('2026-12-26T23:50:00Z')
+    expect(formatShortDateWithYearIfDifferent('2026-12-30', 'UTC', now)).toBe('30 Dec')
+    expect(formatShortDateWithYearIfDifferent('2027-01-05', 'UTC', now)).toBe('5 Jan 2027')
+    expect(dayOfUsForDate('2026-12-22', '2026-12-22')).toBe(1)
+    expect(dayOfUsForDate('2026-12-22', '2026-12-26')).toBe(5)
+    expect(dayOfUsForDate('2026-12-22', '2026-12-20')).toBeNull()
+    expect(msUntilNextLocalMidnight('UTC', now)).toBe(10 * 60 * 1000 + 1000)
   })
 })

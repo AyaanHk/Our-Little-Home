@@ -1,3 +1,57 @@
+# Changes — Version 0.6.4 (Phase 6 Audit Hardening & Cutesy Upgrades)
+
+## 1. Critical Fixes (C1–C6)
+- **C1 (`cleanup-selfies`):** Unified multi-source `ORPHAN_TARGETS` so `voice` checks both `voice_notes.storage_path` and `capsules.voice_path`; added `orphanedCapsulePhotos` for `memories/capsules/` checking `capsules.photo_path`; aborts sweeping a target if any reference lookup fails.
+- **C2 (`CapsuleVaultTab`):** Verifies `.delete().eq('id').select('id')` returns a row before deleting capsule storage files so a stale/expired delete never removes files still tied to a capsule.
+- **C3 (`0022`, `notify-due`):** Added per-recipient `notified_a_at` / `notified_b_at` tracking on `capsules` so `'both'` capsules notify both recipients reliably (with safe legacy fallback).
+- **C4 (`0022`, `CapsuleVaultTab`, `CapsuleCards`):** Added per-person `opened_a_at` / `opened_b_at` tracking on `'both'` capsules, enforced recipient-only unsealing in `capsules_guard()` and UI (`'self'` = author only, `'a'`/`'b'` = recipient role only, `'both'` = each person gets their own reveal).
+- **C5 (`cornerData`, `memories`):** Updated `unlockedCapsulesWaiting` to include `'self'` and `'both'` capsules via `canUnsealCapsule()` and `!isCapsuleOpenedBy()`.
+- **C6 (`image.ts`, all uploaders):** `compressImage()` detects Safari/iOS silent PNG fallback for WebP and switches immediately to JPEG, returning real MIME type and extension (`.jpg`/`.png`/`.webp`); all photo uploaders use `isPhotoFile`, `imageExtensionFor`, and `compressed.type`.
+
+## 2. Security, Correctness & Spec Polish (S1–S17 & "Your Call")
+- **Ownership & Storage (`0022`, `TimelinePathTab`, `CorkboardTab`):** Restricted timeline milestone edits and corkboard caption edits to the creator (DB + UI) while keeping corkboard arranging collaborative; tightened `"memories+voice: remove own"` to block API deletion of `capsules/` files once unlocked or past the 30-min window.
+- **S1 (`0022`, `OnThisDayTab`, `cornerData`, `notify-due`):** Unified On This Day queries into `on_this_day_memories(p_day, p_tz)` and `on_this_day_count(p_day, p_tz)` (`security invoker`, no 400-row cap) with client fallback for older DBs/mocks.
+- **S2 (`CorkboardTab`):** Loaded newest 80 pins (`order by z desc limit 80` reversed) and compacted layers `1..N` when `maxZ >= 950`.
+- **S3 (`CorkboardTab`):** Sent only changed fields in DB updates (`x/y/z`, `rotation`, `stickers`, `caption`), dropping failed pending patches and reloading from DB on error.
+- **S4 (`0022`, `noteCleanup`, `memoryCleanup`, `cleanup-selfies`):** Added server-clock `purge_expired_soft_deleted_memories()`, skipped active local Undo entries during fallback sweeps, and checked `.select('id')` on Undo restore.
+- **S5 (`CornerData`, `time.ts`):** Added exact local 12:00 AM rollover refresh timer (`msUntilNextLocalMidnight`).
+- **S6 (`CapsuleVaultTab`):** Added `"Load more"` pagination on Opened archive.
+- **S7 (`0022`, `CornerData`):** Emits content-free `capsule_sealed` event on non-self capsule insert so the recipient's countdown updates live (excluded from `get_corner_snapshot` feed).
+- **S8 (`0022`):** Added `timeline_events_sync_events_trg()` to update `events_feed` when milestone title/emoji changes.
+- **S9 (`CapsuleComposer`):** Stops active microphone recording when closing the composer sheet.
+- **S10 (`notifications`, `CapsuleCards`, `time.ts`):** Shows year on upcoming capsule dates when different from current year (`formatShortDateWithYearIfDifferent`).
+- **S11 (`CorkboardTab`, `memories.ts`):** Added margin-aware clamping (`clampCorkboardCoordsWithMargin`) using measured board & pin sizes so edge pins never clip on 360px phones.
+- **S12 (`TimelinePathTab`):** Added `"Remove photo"` button when editing a milestone with an existing photo and cleans up replaced/removed storage files after DB update succeeds.
+- **S13 (`FeelingOverlay`):** Restored Escape dismiss and `"Later"` button.
+- **S14 (`CapsuleComposer`, `TimelinePathTab`):** Switched error alerts from `text-berry` to `text-primary` for ≥4.5:1 contrast.
+- **S15 (`ErrorBoundary`, `App.tsx`):** Wrapped router in a cozy `<ErrorBoundary>`.
+- **S16 (`notify-due`):** Waits until local 9:00 AM before sending On This Day pushes.
+- **S17 (`TimelinePathTab`, `CorkboardTab`):** Removed silent "milestone/photo was removed" follow-up push notices after Undo expiry.
+- **Dependencies & Refactors:** Removed unused `framer-motion`; extracted `src/lib/id.ts` (`makeUuid`), split `CapsuleVaultTab.tsx` into `CapsuleComposer`, `CapsuleRevealModal`, and `CapsuleCards`, extracted `snapshot_reach_out()` / `snapshot_memories()` in `0022`, unified lowercase `"squeezed"` wording, and fixed dead ternary in `CozyDateTimePicker.tsx`.
+- **Copy note:** `src/lib/copy.test.ts` remains intentionally removed per explicit user request (no banned-words list for the couple).
+
+## 3. All 9 Cutesy & Experience Upgrades
+1. **Vault Guard Pup** (`VaultGuardPup`): sleepy pet note on locked capsules, perking up within 24h of unlock.
+2. **Wax-Heart Press-and-Hold Unseal** (`WaxHeartUnsealButton`): gentle heartbeat hold-to-unseal (with click/keyboard fallback).
+3. **Open Together Glow:** `presence-glow` + `"You're both here — open together ✨"` for `'both'` capsules when online together.
+4. **Next Star on the Path:** Faint `.timeline-next-star` preview at top of Timeline Path counting sleeps to the next anniversary.
+5. **"Day N of us" Stamps:** Pill stamps on Timeline milestones, Capsule Reveal modal, and archive cards.
+6. **Fresh Corkboard Pin Sparkle:** Tracks `olc:corkboard-last-visit:<uid>` to softly glow new pins from the other person.
+7. **Hug from a Memory:** `"Send a hug from this memory 💭"` button on each On This Day card.
+8. **Warmer Micro-copy:** `"Tucking it in…"`, `"The board's feeling a bit bare…"`, `"Our first echo is still growing 🌱"`.
+9. **Goodnight Seal Copy:** After 10 pm, capsule submit reads `"Seal it and say goodnight 🌙"`.
+
+---
+
+# Changes — Version 0.6.3
+
+- **On This Day:** Added expandable keepsake cards for long notes/descriptions and photo attachments (`Tap to expand ▾` / `Photo attached` badge, `items-start` grid).
+- **Phone landscape UI:** Unstuck the top header in short landscape (`<= 540px` height), kept wide-landscape nav on one scrollable row, slimmed bottom nav/FAB/toasts, scaled heroes/modals/overlays/corkboard, and fixed `Sheet` `visualViewport` keyboard clamping.
+- **Removed banned-word list:** Removed the remaining banned-word rule and checklist item from `Project_Spec_Our_Little_Corner.md` and updated `PHASE6_AUDIT_REPORT.md` (`src/lib/copy.test.ts` was already deleted in `0.6.1` with zero code/test dependencies left).
+- **Version sync:** Bumped to `0.6.3` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.6.2
 
 - **Capsule Vault:** Unsealing a capsule now immediately opens a cozy reveal popup showing its message, photo, and voice clip; the Opened archive shows minimal clickable cards that open the same popup.

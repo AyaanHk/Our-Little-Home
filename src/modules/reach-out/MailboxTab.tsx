@@ -8,7 +8,8 @@ import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
-import { ImageError, compressImage } from '../../lib/image'
+import { ImageError, compressImage, imageExtensionFor } from '../../lib/image'
+import { makeUuid } from '../../lib/id'
 import { preferredName } from '../../lib/names'
 import { formatPushTitle, parseNotificationPrefs, sendPushNotice } from '../../lib/notifications'
 import { PATHS } from '../../lib/paths'
@@ -196,16 +197,12 @@ export function MailboxTab() {
     try {
       if (photoFile) {
         const compressed = await compressImage(photoFile)
-        const id =
-          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-            ? crypto.randomUUID()
-            : `${Date.now()}-${Math.random().toString(16).slice(2)}`
-        const path = `letters/${profile.id}/${id}.webp`
+        const path = `letters/${profile.id}/${makeUuid()}.${imageExtensionFor(compressed)}`
         const res = await uploadWithRollback({
           bucket: 'memories',
           path,
           file: compressed,
-          contentType: 'image/webp',
+          contentType: compressed.type || 'image/webp',
           insertRow: async () =>
             supabase.from('letters').insert({
               to_id: other.id,

@@ -14,6 +14,8 @@ export interface CapsuleRow {
   voice_path: string | null
   unlock_at: string
   opened_at: string | null
+  opened_a_at?: string | null
+  opened_b_at?: string | null
 }
 
 export interface UpcomingCapsuleRow {
@@ -352,33 +354,113 @@ export function buildAnniversaries(startDate: string | null | undefined, todaySt
 }
 
 /** Clamps corkboard coordinates, tilt, and layer z-index to the database's valid bounds. */
+export function isCapsuleOpenedBy(
+  cap: Pick<CapsuleRow, 'to' | 'opened_at' | 'opened_a_at' | 'opened_b_at'>,
+  myRole?: 'a' | 'b' | null,
+): boolean {
+  if (cap.to === 'both' && myRole) {
+    return Boolean((myRole === 'a' ? cap.opened_a_at : cap.opened_b_at) ?? cap.opened_at)
+  }
+  return Boolean(cap.opened_at ?? (myRole === 'a' ? cap.opened_a_at : myRole === 'b' ? cap.opened_b_at : null))
+}
+
+/** True only when the current user is an intended recipient of this capsule (C4 + C5). */
+export function canUnsealCapsule(
+  cap: Pick<CapsuleRow, 'author_id' | 'to'>,
+  meId: string,
+  myRole?: 'a' | 'b' | null,
+): boolean {
+  if (!meId) return false
+  if (cap.to === 'self') return cap.author_id === meId
+  if (cap.to === 'both') return true
+  if (myRole) return cap.to === myRole
+  return cap.author_id !== meId
+}
+
+export interface UpcomingAnniversary {
+  title: string
+  event_date: string
+  sleepsLeft: number
+}
+
+/** Returns the closest upcoming milestone anniversary after `todayStr` (for "the next star on the path"). */
+export function nextUpcomingAnniversary(
+  startDate: string | null | undefined,
+  todayStr: string,
+): UpcomingAnniversary | null {
+  if (!startDate) return null
+  const startParts = parseDateParts(startDate)
+  const todayParts = parseDateParts(todayStr)
+  if (!startParts || !todayParts || startDate > todayStr) return null
+
+  const candidates: Array<{ title: string; event_date: string }> = [
+    { title: '1 month of us', event_date: addMonthsClamped(startDate, 1) },
+    { title: '100 days of us', event_date: addDays(startDate, 99) },
+    { title: '6 months of us', event_date: addMonthsClamped(startDate, 6) },
+  ]
+  const yearsAhead = Math.max(1, todayParts.year - startParts.year + 1)
+  for (let y = 1; y <= yearsAhead; y += 1) {
+    candidates.push({
+      title: y === 1 ? '1 year of us' : `${y} years of us`,
+      event_date: addMonthsClamped(startDate, y * 12),
+    })
+  }
+
+  const next = candidates
+    .filter((c) => c.event_date > todayStr)
+    .sort((a, b) => a.event_date.localeCompare(b.event_date))[0]
+  if (!next) return null
+
+  const sleepsLeft = Math.max(
+    1,
+    Math.round((Date.parse(`${next.event_date}T00:00:00Z`) - Date.parse(`${todayStr}T00:00:00Z`)) / DAY_MS),
+  )
+  return { ...next, sleepsLeft }
+}
+
+/** Clamps corkboard coordinates keeping the pin inside board bounds using safe horizontal/vertical margins (%). */
+export function clampCorkboardCoordsWithMargin(
+  x: number,
+  y: number,
+  rotation: number,
+  z: number,
+  marginX = 0,
+  marginY = 0,
+): { x: number; y: number; rotation: number; z: number } {
+  const safe = (val: number, fallback: number, min: number, max: number) => {
+    const n = Number.isFinite(val) ? val : fallback
+    return Math.min(max, Math.max(min, n))
+  }
+  const minX = Math.min(48, Math.max(0, marginX))
+  const maxX = Math.max(52, Math.min(100, 100 - minX))
+  const minY = Math.min(48, Math.max(0, marginY))
+  const maxY = Math.max(52, Math.min(100, 100 - minY))
+  return {
+    x: Math.round(safe(x, 50, minX, maxX) * 10) / 10,
+    y: Math.round(safe(y, 50, minY, maxY) * 10) / 10,
+    rotation: Math.round(safe(rotation, 0, -45, 45) * 10) / 10,
+    z: Math.round(safe(z, 1, 0, 1000)),
+  }
+}
+
 export function clampCorkboardCoords(
   x: number,
   y: number,
   rotation: number,
   z: number,
 ): { x: number; y: number; rotation: number; z: number } {
-  const safe = (val: number, fallback: number, min: number, max: number) => {
-    const n = Number.isFinite(val) ? val : fallback
-    return Math.min(max, Math.max(min, n))
-  }
-  return {
-    x: Math.round(safe(x, 50, 0, 100) * 10) / 10,
-    y: Math.round(safe(y, 50, 0, 100) * 10) / 10,
-    rotation: Math.round(safe(rotation, 0, -45, 45) * 10) / 10,
-    z: Math.round(safe(z, 1, 0, 1000)),
-  }
+  return clampCorkboardCoordsWithMargin(x, y, rotation, z, 0, 0)
 }
 
 const PIN_SLOTS: ReadonlyArray<{ x: number; y: number; rotation: number }> = [
-  { x: 18, y: 18, rotation: -4 },
-  { x: 54, y: 15, rotation: 3 },
-  { x: 76, y: 34, rotation: -6 },
-  { x: 26, y: 54, rotation: 5 },
-  { x: 60, y: 58, rotation: -3 },
-  { x: 38, y: 32, rotation: 4 },
-  { x: 72, y: 72, rotation: -5 },
-  { x: 16, y: 74, rotation: 6 },
+  { x: 26, y: 26, rotation: -4 },
+  { x: 56, y: 24, rotation: 3 },
+  { x: 72, y: 40, rotation: -6 },
+  { x: 30, y: 56, rotation: 5 },
+  { x: 60, y: 60, rotation: -3 },
+  { x: 42, y: 38, rotation: 4 },
+  { x: 68, y: 72, rotation: -5 },
+  { x: 26, y: 74, rotation: 6 },
 ]
 
 /** Deterministic scattered initial layout so newly pinned photos do not stack directly on top of each other. */
