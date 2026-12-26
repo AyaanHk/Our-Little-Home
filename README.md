@@ -2,7 +2,7 @@
 
 A cozy, private web app & installable phone PWA built for two. React + Vite + TypeScript + Tailwind CSS on the frontend, Supabase for sign-in, Postgres, Row Level Security, Realtime, Storage & Edge Functions, and GitHub Pages for hosting — everything runs on free plans.
 
-> **Current release:** version 0.6.0 (Phase 6 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), live Realtime + Presence, and optional Web Push notifications.
+> **Current release:** version 0.6.1 (Phase 6 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), live Realtime + Presence, and optional Web Push notifications.
 
 ---
 
@@ -101,6 +101,8 @@ Open **Supabase Dashboard → SQL Editor → New query**. Copy and paste each fi
 16. `supabase/migrations/0016_flower_feeling.sql` — Adds the `'flower'` feeling type and includes chosen flower details in the live feed
 17. `supabase/migrations/0017_time_capsule_memories.sql` — Hardens capsules, timeline milestones, and photo corkboard; seals `voice/capsules/` and soft-deleted memory photos; adds `onThisDayCount` to `get_corner_snapshot()`; enables Realtime & delete-sync triggers
 18. `supabase/migrations/0018_capsule_edit_delete_window.sql` — Adds the 30-minute edit & delete window on newly sealed capsules (including removing attachments)
+19. `supabase/migrations/0019_timeline_windows_corkboard_stickers.sql` — Enforces Timeline 24h edit / 48h delete windows, strips legacy corkboard pushpin sticker and caps stickers at 2, and adds `profiles.on_this_day_notified_day` for once-a-day On This Day push notifications
+20. `supabase/migrations/0020_start_date_dec_22_2026.sql` — Sets "first day of us" (`app_settings.start_date`) to 22 December 2026 instead of waiting for both first sign-ins
 
 ---
 
@@ -193,7 +195,7 @@ If you want to customize the app or run it on your laptop:
 ### Step 9: Install on Your Phone (PWA) & First Sign-In
 - **iPhone / iPad (Safari, iOS 16.4+):** Open your GitHub Pages URL in Safari → tap **Share → Add to Home Screen → Add**. Open the app from the Home Screen icon, then turn on push notifications in **Settings → Notifications** if configured.
 - **Android (Chrome / Samsung Internet):** Open your GitHub Pages URL → tap the browser menu → **Install app** / **Add to Home screen**.
-- **First sign-in:** The first time each person signs in, they'll choose what to be called (editable later in **Settings → Profile**). The "days of us" counter begins once **both** people have signed in.
+- **First sign-in:** The first time each person signs in, they'll choose what to be called (editable later in **Settings → Profile**). The "days of us" counter counts from **22 December 2026** (`app_settings.start_date`).
 
 ---
 

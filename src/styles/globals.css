@@ -1099,6 +1099,24 @@ textarea {
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--primary) 75%, #ffffff), var(--primary));
   box-shadow: 0 3px 6px color-mix(in srgb, #2e1a12 35%, transparent);
   pointer-events: none;
+  z-index: 3;
+}
+.cork-corner-sticker {
+  position: absolute;
+  top: -10px;
+  font-size: 1.45rem;
+  line-height: 1;
+  filter: drop-shadow(0 2px 4px color-mix(in srgb, #2e1a12 32%, transparent));
+  pointer-events: none;
+  z-index: 2;
+}
+.cork-corner-sticker-left {
+  left: -10px;
+  transform: rotate(-14deg);
+}
+.cork-corner-sticker-right {
+  right: -10px;
+  transform: rotate(14deg);
 }
 
 @media (prefers-reduced-motion: reduce) {

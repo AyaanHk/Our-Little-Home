@@ -131,6 +131,7 @@ export function JarTab() {
   const [loadingMore, setLoadingMore] = useState(false)
   const slipTextRef = useRef<HTMLParagraphElement>(null)
   const slipWrapRef = useRef<HTMLDivElement>(null)
+  const seenIdsRef = useRef<string[]>([])
 
   useEffect(() => {
     if (!picked) return
@@ -143,6 +144,7 @@ export function JarTab() {
     setOlderItems([])
     setHasMoreOlder(null)
     setDetailOpen(false)
+    seenIdsRef.current = []
   }, [meId])
 
   useEffect(() => {
@@ -209,7 +211,13 @@ export function JarTab() {
   const visible = items.slice(0, 60)
 
   function pullMemory() {
-    const next = pickMemory(items, new Date(), Math.random, picked?.id)
+    const validIds = new Set(items.map((i) => i.id))
+    const seen = seenIdsRef.current.filter((id) => validIds.has(id))
+    const exclude = seen.length >= items.length && picked ? [picked.id] : seen
+    const next = pickMemory(items, new Date(), Math.random, exclude)
+    if (next) {
+      seenIdsRef.current = seen.length >= items.length ? [next.id] : [...seen, next.id]
+    }
     setDetailOpen(false)
     setPicked(next)
   }

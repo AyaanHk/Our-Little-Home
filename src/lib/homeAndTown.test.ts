@@ -131,17 +131,39 @@ describe('badges', () => {
   })
 })
 
-describe('"Right now" feed', () => {
+describe('"Today" feed', () => {
   const names = { [ME]: 'Sunny', [OTHER]: 'Moonie' }
-  it('describes hugs, letters and capsules in plain words', () => {
+  it('describes today happenings and only shows letters/capsules arriving today', () => {
     const d = empty({
-      events: [{ id: '1', type: 'feeling', actor_id: OTHER, payload: { type: 'hug' }, created_at: NOW.toISOString() }],
-      upcomingLetters: [{ id: 'l', from_id: OTHER, deliver_at: '2026-12-11T09:00:00Z' }],
-      upcomingCapsules: [{ id: 'c', author_id: OTHER, unlock_at: '2026-12-13T09:00:00Z' }],
+      events: [
+        { id: '1', type: 'feeling', actor_id: OTHER, payload: { type: 'hug' }, created_at: NOW.toISOString() },
+        { id: 'old', type: 'feeling', actor_id: OTHER, payload: { type: 'kiss' }, created_at: '2026-12-09T23:59:59Z' },
+      ],
+      upcomingLetters: [
+        { id: 'l-today', from_id: OTHER, deliver_at: '2026-12-10T18:00:00Z' },
+        { id: 'l-tmrw', from_id: OTHER, deliver_at: '2026-12-11T09:00:00Z' },
+      ],
+      upcomingCapsules: [
+        { id: 'c-today', author_id: OTHER, unlock_at: '2026-12-10T20:00:00Z' },
+        { id: 'c-later', author_id: OTHER, unlock_at: '2026-12-13T09:00:00Z' },
+      ],
     })
     expect(buildFeed(d, names, ME, 'UTC', NOW).map((i) => i.text)).toEqual([
-      'Moonie sent you a hug', 'A letter arrives tomorrow', 'New capsule unlocks in 3 days',
+      'Moonie sent you a hug',
+      'A letter arrives today',
+      'New capsule unlocks today',
     ])
+  })
+  it('respects local midnight (12:00 AM) boundaries for timezone-shifted days', () => {
+    // 2026-12-10T18:59Z is 23:59 Dec 10 in Asia/Karachi; 19:00Z is 00:00 Dec 11 in Asia/Karachi
+    const d = empty({
+      events: [
+        { id: 'before-mid', type: 'feeling', actor_id: OTHER, payload: { type: 'hug' }, created_at: '2026-12-10T18:59:00Z' },
+        { id: 'after-mid', type: 'feeling', actor_id: OTHER, payload: { type: 'good-luck' }, created_at: '2026-12-10T19:00:00Z' },
+      ],
+    })
+    const feed = buildFeed(d, names, ME, 'Asia/Karachi', new Date('2026-12-10T20:00:00Z'))
+    expect(feed.map((i) => i.text)).toEqual(['Moonie sent you good luck'])
   })
   it('shows received care packages (with or without item) and skips unknown feeling types', () => {
     const d = empty({
@@ -215,20 +237,20 @@ describe('"Right now" feed', () => {
       { key: 'event-vn1', emoji: '🎙️', text: 'Moonie left you a voice note', to: PATHS.voiceNotes },
     ])
   })
-  it('renders Phase 6 capsule, timeline, corkboard, and upcoming capsule events with links', () => {
+  it('renders Phase 6 capsule, timeline, corkboard, and today upcoming capsule events with links', () => {
     const d = empty({
       events: [
         { id: 'c1', type: 'capsule_unlocked', actor_id: OTHER, payload: { title: 'Summer trip' }, created_at: NOW.toISOString() },
         { id: 't1', type: 'timeline_event', actor_id: ME, payload: { title: 'First tea', emoji: '☕' }, created_at: NOW.toISOString() },
         { id: 'p1', type: 'corkboard_pin', actor_id: OTHER, payload: { corkboard_id: 'cb-1' }, created_at: NOW.toISOString() },
       ],
-      upcomingCapsules: [{ id: 'uc1', author_id: OTHER, unlock_at: '2026-12-13T09:00:00Z' }],
+      upcomingCapsules: [{ id: 'uc1', author_id: OTHER, unlock_at: '2026-12-10T21:00:00Z' }],
     })
     expect(buildFeed(d, names, ME, 'UTC', NOW)).toEqual([
       { key: 'event-c1', emoji: '🔮', text: 'Moonie opened a time capsule: Summer trip', to: PATHS.capsules },
       { key: 'event-t1', emoji: '☕', text: 'You added a milestone: First tea', to: PATHS.timeline },
       { key: 'event-p1', emoji: '📌', text: 'Moonie pinned a photo to the corkboard', to: PATHS.corkboard },
-      { key: 'capsule-uc1', emoji: '🔮', text: 'New capsule unlocks in 3 days', to: PATHS.capsules },
+      { key: 'capsule-uc1', emoji: '🔮', text: 'New capsule unlocks today', to: PATHS.capsules },
     ])
   })
 })

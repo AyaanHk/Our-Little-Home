@@ -12,6 +12,8 @@ import { ImageError, compressImage } from '../../lib/image'
 import {
   TIMELINE_EMOJIS,
   buildAnniversaries,
+  canDeleteTimelineEvent,
+  canEditTimelineEvent,
   type AnniversaryMilestone,
   type TimelineEventRow,
 } from '../../lib/memories'
@@ -51,15 +53,22 @@ export function TimelinePathTab() {
   const todayStr = todayIn(timeZone)
 
   const [yearFilter, setYearFilter] = useState<string>('all')
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({})
+  const [nowTick, setNowTick] = useState(() => Date.now())
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editing, setEditing] = useState<TimelineEventRow | null>(null)
   const [title, setTitle] = useState('')
   const [eventDate, setEventDate] = useState(todayStr)
-  const [emoji, setEmoji] = useState<string>('✨')
+  const [emoji, setEmoji] = useState<string>(() => TIMELINE_EMOJIS[0] ?? '✨')
   const [description, setDescription] = useState('')
   const [photoFile, setPhotoFile] = useState<File | null>(null)
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 60_000)
+    return () => window.clearInterval(id)
+  }, [])
 
   useEffect(() => {
     if (!meId) return
@@ -111,14 +120,19 @@ export function TimelinePathTab() {
   if (!profile) return null
   if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />
 
+  const nowDate = new Date(nowTick)
   const myName = preferredName(profile, 'You')
   const otherName = preferredName(other, 'the other person')
+
+  function toggleExpanded(id: string) {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }))
+  }
 
   function openAdd() {
     setEditing(null)
     setTitle('')
     setEventDate(todayStr)
-    setEmoji('✨')
+    setEmoji(TIMELINE_EMOJIS[0] ?? '✨')
     setDescription('')
     setPhotoFile(null)
     setFormError('')
@@ -126,10 +140,14 @@ export function TimelinePathTab() {
   }
 
   function openEdit(row: TimelineEventRow) {
+    if (!canEditTimelineEvent(row, new Date())) {
+      show({ message: 'Milestones can only be edited within 24 hours of adding.' })
+      return
+    }
     setEditing(row)
     setTitle(row.title)
     setEventDate(row.event_date)
-    setEmoji(row.emoji || '✨')
+    setEmoji(row.emoji || TIMELINE_EMOJIS[0] || '✨')
     setDescription(row.description || '')
     setPhotoFile(null)
     setFormError('')
@@ -169,6 +187,11 @@ export function TimelinePathTab() {
     }
     if (!eventDate) {
       setFormError('Pick a date for this milestone.')
+      return
+    }
+
+    if (editing && !canEditTimelineEvent(editing, new Date())) {
+      setFormError('Milestones can only be edited within 24 hours of adding.')
       return
     }
 
@@ -245,6 +268,10 @@ export function TimelinePathTab() {
 
   async function softDeleteMilestone(row: TimelineEventRow) {
     if (busy) return
+    if (!canDeleteTimelineEvent(row, meId, new Date())) {
+      show({ message: 'Milestones can only be deleted within 2 days of adding.' })
+      return
+    }
     setBusy(true)
     const { error } = await supabase
       .from('timeline_events')
@@ -359,77 +386,98 @@ export function TimelinePathTab() {
             const sideClass = idx % 2 === 0 ? 'timeline-item-left' : 'timeline-item-right'
             const isAnniv = entry.isAnniversary === true
             const userEntry = isAnniv ? null : entry
+            const isExpanded = Boolean(expandedIds[entry.id])
             const mine = Boolean(userEntry && userEntry.created_by === meId)
+            const canEdit = Boolean(userEntry && canEditTimelineEvent(userEntry, nowDate))
+            const canDelete = Boolean(userEntry && canDeleteTimelineEvent(userEntry, meId, nowDate))
             return (
               <div key={entry.id} className={`relative ${sideClass}`}>
                 <span className="timeline-node" aria-hidden="true" />
                 <article
-                  className={`card flex flex-col gap-2.5 ${isAnniv ? 'timeline-anniversary' : ''}`}
+                  className={`card flex flex-col gap-0 !p-0 overflow-hidden ${isAnniv ? 'timeline-anniversary' : ''}`}
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        aria-hidden="true"
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-bg text-xl"
-                      >
-                        {entry.emoji || '✨'}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-ink-soft">
-                          {formatShortDate(entry.event_date)} {entry.event_date.slice(0, 4)}
-                        </p>
-                        <h3 className="font-heading text-lg font-semibold leading-snug text-ink">
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    onClick={() => toggleExpanded(entry.id)}
+                    className="flex min-h-[56px] w-full flex-col gap-1.5 px-5 py-4 text-left transition-colors hover:bg-card2"
+                  >
+                    <div className="flex w-full items-center justify-between gap-2.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-bg text-xl"
+                        >
+                          {entry.emoji || '✨'}
+                        </span>
+                        <h3 className="min-w-0 break-words font-heading text-lg font-semibold leading-snug text-ink">
                           {entry.title}
                         </h3>
                       </div>
+                      {isAnniv && (
+                        <span className="chip shrink-0 text-xs font-semibold text-primary">
+                          Anniversary ✨
+                        </span>
+                      )}
                     </div>
-                    {isAnniv ? (
-                      <span className="chip shrink-0 text-xs font-semibold text-primary">
-                        Anniversary ✨
+                    <div className="flex w-full items-center justify-end">
+                      <span className="text-[11px] font-medium text-ink-soft">
+                        {isExpanded ? 'Tap to collapse ▴' : 'Tap to expand ▾'}
                       </span>
-                    ) : (
-                      <span className="text-xs text-ink-soft">
-                        {mine ? 'Added by you' : `Added by ${otherName}`}
-                      </span>
-                    )}
-                  </div>
+                    </div>
+                  </button>
 
-                  {entry.description && (
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-soft">
-                      {entry.description}
-                    </p>
-                  )}
+                  {isExpanded && (
+                    <div className="flex flex-col gap-3 border-t border-line px-5 py-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-soft">
+                        <span className="font-semibold">
+                          {formatShortDate(entry.event_date)} {entry.event_date.slice(0, 4)}
+                        </span>
+                        {!isAnniv && (
+                          <span>{mine ? 'Added by you' : `Added by ${otherName}`}</span>
+                        )}
+                      </div>
 
-                  {userEntry && userEntry.photo_path && (
-                    <SignedImage
-                      bucket="memories"
-                      path={userEntry.photo_path}
-                      alt={userEntry.title}
-                      fit="contain"
-                      expandable
-                      downloadName={`timeline-${userEntry.event_date}.webp`}
-                    />
-                  )}
+                      {entry.description && (
+                        <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-soft">
+                          {entry.description}
+                        </p>
+                      )}
 
-                  {userEntry && (
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => openEdit(userEntry)}
-                        className="btn-soft !min-h-[44px] !px-3.5 text-xs"
-                      >
-                        Edit
-                      </button>
-                      {mine && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void softDeleteMilestone(userEntry)}
-                          className="btn-soft !min-h-[44px] !px-3.5 text-xs"
-                        >
-                          Delete
-                        </button>
+                      {userEntry && userEntry.photo_path && (
+                        <SignedImage
+                          bucket="memories"
+                          path={userEntry.photo_path}
+                          alt={userEntry.title}
+                          fit="contain"
+                          expandable
+                          downloadName={`timeline-${userEntry.event_date}.webp`}
+                        />
+                      )}
+
+                      {userEntry && (canEdit || canDelete) && (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {canEdit && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => openEdit(userEntry)}
+                              className="btn-soft !min-h-[44px] !px-3.5 text-xs"
+                            >
+                              Edit
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void softDeleteMilestone(userEntry)}
+                              className="btn-soft !min-h-[44px] !px-3.5 text-xs"
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   )}

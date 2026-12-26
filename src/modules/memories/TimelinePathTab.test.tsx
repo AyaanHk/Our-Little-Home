@@ -69,12 +69,14 @@ describe('TimelinePathTab', () => {
     vi.useRealTimers()
   })
 
-  it('merges milestones with auto-anniversaries, filters by year, and restores soft-deleted own milestone on Undo', async () => {
+  it('starts cards collapsed, expands on click, enforces 24h edit & 48h delete windows, filters by year, and restores on Undo', async () => {
+    vi.setSystemTime(new Date('2026-12-26T12:00:00Z'))
     const patches: Array<{ id: string; patch: Record<string, unknown> }> = []
     const deletes: string[] = []
     const rows = [
-      { id: 'tl-1', created_at: '2025-05-01T10:00:00Z', created_by: 'me', title: 'First rainy walk', event_date: '2025-05-01', emoji: '☕', description: 'So cozy', photo_path: null, deleted_at: null },
-      { id: 'tl-2', created_at: '2026-01-15T10:00:00Z', created_by: 'other', title: 'Winter tea', event_date: '2026-01-15', emoji: '🌙', description: null, photo_path: null, deleted_at: null },
+      { id: 'tl-fresh', created_at: '2026-12-26T02:00:00Z', created_by: 'me', title: 'Fresh walk', event_date: '2026-12-26', emoji: '☕', description: 'Warm coffee', photo_path: null, deleted_at: null },
+      { id: 'tl-30h', created_at: '2026-12-25T06:00:00Z', created_by: 'me', title: 'Yesterday tea', event_date: '2026-12-25', emoji: '🌙', description: 'Quiet evening', photo_path: null, deleted_at: null },
+      { id: 'tl-old', created_at: '2025-05-01T10:00:00Z', created_by: 'me', title: 'Old trip', event_date: '2025-05-01', emoji: '✈️', description: 'Sunny day', photo_path: null, deleted_at: null },
     ]
 
     fromMock.mockImplementation(() => ({
@@ -106,25 +108,58 @@ describe('TimelinePathTab', () => {
       root.render(<TimelinePathTab />)
     })
 
-    expect(container.textContent).toContain('First rainy walk')
-    expect(container.textContent).toContain('Winter tea')
+    // Collapsed by default: titles + subtle hint visible, descriptions hidden
+    expect(container.textContent).toContain('Fresh walk')
+    expect(container.textContent).toContain('Yesterday tea')
+    expect(container.textContent).toContain('Old trip')
+    expect(container.textContent).toContain('Tap to expand')
     expect(container.textContent).toContain('Anniversary ✨')
     expect(container.textContent).toContain('1 year of us')
+    expect(container.textContent).not.toContain('Warm coffee')
+    expect(container.textContent).not.toContain('Quiet evening')
+    expect(container.textContent).not.toContain('Sunny day')
 
     // Year filter chip narrows to 2026 only
     const btn2026 = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === '2026')!
     await act(async () => {
       btn2026.click()
     })
-    expect(container.textContent).toContain('Winter tea')
-    expect(container.textContent).not.toContain('First rainy walk')
+    expect(container.textContent).toContain('Fresh walk')
+    expect(container.textContent).not.toContain('Old trip')
 
-    // Show all years and delete own milestone -> click Undo before 10s
+    // Show all years and expand each milestone to verify 24h edit & 48h delete windows
     const allBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'All years')!
     await act(async () => {
       allBtn.click()
     })
-    const deleteBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Delete')!
+
+    const expandCard = async (title: string) => {
+      const btn = Array.from(container.querySelectorAll('button[aria-expanded]')).find((b) =>
+        b.textContent?.includes(title),
+      ) as HTMLButtonElement
+      await act(async () => {
+        btn.click()
+      })
+      return btn.closest('article')!
+    }
+
+    const oldCard = await expandCard('Old trip')
+    expect(oldCard.textContent).toContain('Sunny day')
+    expect(oldCard.textContent).not.toContain('Edit')
+    expect(oldCard.textContent).not.toContain('Delete')
+
+    const thirtyCard = await expandCard('Yesterday tea')
+    expect(thirtyCard.textContent).toContain('Quiet evening')
+    expect(thirtyCard.textContent).not.toContain('Edit')
+    expect(thirtyCard.textContent).toContain('Delete')
+
+    const freshCard = await expandCard('Fresh walk')
+    expect(freshCard.textContent).toContain('Warm coffee')
+    expect(freshCard.textContent).toContain('Edit')
+    expect(freshCard.textContent).toContain('Delete')
+
+    // Delete fresh milestone -> click Undo before 10s
+    const deleteBtn = Array.from(freshCard.querySelectorAll('button')).find((b) => b.textContent === 'Delete')!
     await act(async () => {
       deleteBtn.click()
     })
@@ -138,7 +173,7 @@ describe('TimelinePathTab', () => {
       vi.advanceTimersByTime(12_000)
     })
 
-    expect(patches.some((p) => p.id === 'tl-1' && p.patch.deleted_at === null)).toBe(true)
+    expect(patches.some((p) => p.id === 'tl-fresh' && p.patch.deleted_at === null)).toBe(true)
     expect(deletes).toEqual([])
   })
 

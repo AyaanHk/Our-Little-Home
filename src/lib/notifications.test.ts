@@ -62,7 +62,7 @@ describe('notification preferences and quiet hours', () => {
     expect(DEFAULT_PUSH_PREFS.notes).toBe(true)
     expect(DEFAULT_PUSH_PREFS.moodOrb).toBe(true)
     expect(DEFAULT_PUSH_PREFS.pet).toBe(false)
-    expect(DEFAULT_PUSH_PREFS.capsules).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.capsules).toBe(true)
     expect(DEFAULT_PUSH_PREFS.timeline).toBe(false)
     expect(DEFAULT_PUSH_PREFS.corkboard).toBe(false)
     expect(DEFAULT_PUSH_PREFS.onThisDay).toBe(true)

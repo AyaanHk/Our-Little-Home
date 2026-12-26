@@ -10,8 +10,10 @@ import { SAVE_PROBLEM } from '../../lib/errors'
 import { ImageError, compressImage } from '../../lib/image'
 import {
   CORKBOARD_STICKERS,
+  MAX_CORKBOARD_STICKERS,
   clampCorkboardCoords,
   defaultPinLayout,
+  normalizeCorkboardStickers,
   type CorkboardItemRow,
 } from '../../lib/memories'
 import {
@@ -43,6 +45,10 @@ interface DragState {
   startClientY: number
   origX: number
   origY: number
+  lastX: number
+  lastY: number
+  origZ: number
+  nextZ: number
   moved: boolean
 }
 
@@ -54,6 +60,8 @@ export function CorkboardTab() {
   const meId = profile?.id ?? ''
   const boardRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<DragState | null>(null)
+  const draggingIdRef = useRef<string | null>(null)
+  const pendingPatchesRef = useRef<Map<string, Partial<CorkboardItemRow>>>(new Map())
   const saveTimersRef = useRef<Map<string, number>>(new Map())
 
   const [pins, setPins] = useState<CorkboardItemRow[]>([])
@@ -88,17 +96,21 @@ export function CorkboardTab() {
       if (error) throw error
       return ((data ?? []) as CorkboardItemRow[]).map((row) => ({
         ...row,
-        stickers: Array.isArray(row.stickers) ? row.stickers.filter((s): s is string => typeof s === 'string') : [],
+        stickers: normalizeCorkboardStickers(row.stickers),
       }))
     },
     `corkboard|${meId}`,
   )
 
   useEffect(() => {
-    if (loaded.data && !draggingId) {
-      setPins(loaded.data)
-    }
-  }, [loaded.data, draggingId])
+    if (!loaded.data || draggingIdRef.current) return
+    setPins(
+      loaded.data.map((row) => {
+        const pending = pendingPatchesRef.current.get(row.id)
+        return pending ? { ...row, ...pending } : row
+      }),
+    )
+  }, [loaded.data])
 
   useRealtimeTables(['corkboard_items'], () => {
     void loaded.reload()
@@ -112,18 +124,41 @@ export function CorkboardTab() {
   const activePin = activePinId ? (pins.find((p) => p.id === activePinId) ?? null) : null
   const activeMine = Boolean(activePin && activePin.created_by === meId)
 
+  function persistPatch(
+    id: string,
+    patch: Partial<Pick<CorkboardItemRow, 'x' | 'y' | 'rotation' | 'z' | 'caption' | 'stickers'>>,
+  ) {
+    const merged = { ...(pendingPatchesRef.current.get(id) ?? {}), ...patch }
+    pendingPatchesRef.current.set(id, merged)
+    void supabase
+      .from('corkboard_items')
+      .update(patch)
+      .eq('id', id)
+      .then(({ error }) => {
+        if (error) {
+          show({ message: SAVE_PROBLEM })
+          return
+        }
+        const current = pendingPatchesRef.current.get(id)
+        if (current) {
+          const remaining: Partial<CorkboardItemRow> = { ...current }
+          for (const key of Object.keys(patch) as Array<keyof typeof patch>) {
+            if (remaining[key] === patch[key]) delete remaining[key]
+          }
+          if (Object.keys(remaining).length === 0) pendingPatchesRef.current.delete(id)
+          else pendingPatchesRef.current.set(id, remaining)
+        }
+      })
+  }
+
   function schedulePersist(id: string, patch: Partial<Pick<CorkboardItemRow, 'x' | 'y' | 'rotation' | 'z' | 'caption' | 'stickers'>>) {
+    const merged = { ...(pendingPatchesRef.current.get(id) ?? {}), ...patch }
+    pendingPatchesRef.current.set(id, merged)
     const existing = saveTimersRef.current.get(id)
     if (existing) window.clearTimeout(existing)
     const timer = window.setTimeout(() => {
       saveTimersRef.current.delete(id)
-      void supabase
-        .from('corkboard_items')
-        .update(patch)
-        .eq('id', id)
-        .then(({ error }) => {
-          if (error) show({ message: SAVE_PROBLEM })
-        })
+      persistPatch(id, patch)
     }, 450)
     saveTimersRef.current.set(id, timer)
   }
@@ -137,7 +172,11 @@ export function CorkboardTab() {
     if (!current) return
     const updated = updater(current)
     const clamped = clampCorkboardCoords(updated.x, updated.y, updated.rotation, updated.z)
-    const finalRow: CorkboardItemRow = { ...updated, ...clamped }
+    const finalRow: CorkboardItemRow = {
+      ...updated,
+      ...clamped,
+      stickers: normalizeCorkboardStickers(updated.stickers),
+    }
     setPins((prev) => prev.map((item) => (item.id === id ? finalRow : item)))
     const patch = {
       x: finalRow.x,
@@ -153,13 +192,7 @@ export function CorkboardTab() {
         window.clearTimeout(existing)
         saveTimersRef.current.delete(id)
       }
-      void supabase
-        .from('corkboard_items')
-        .update(patch)
-        .eq('id', id)
-        .then(({ error }) => {
-          if (error) show({ message: SAVE_PROBLEM })
-        })
+      persistPatch(id, patch)
     } else {
       schedulePersist(id, patch)
     }
@@ -171,7 +204,10 @@ export function CorkboardTab() {
   }
 
   function onPinPointerDown(pin: CorkboardItemRow, e: ReactPointerEvent<HTMLDivElement>) {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return
     e.currentTarget.setPointerCapture?.(e.pointerId)
+    const maxZ = pins.reduce((m, p) => Math.max(m, p.z), 0)
+    const nextZ = pin.z >= maxZ && maxZ > 0 ? pin.z : Math.min(1000, maxZ + 1)
     dragRef.current = {
       id: pin.id,
       pointerId: e.pointerId,
@@ -179,8 +215,13 @@ export function CorkboardTab() {
       startClientY: e.clientY,
       origX: pin.x,
       origY: pin.y,
+      lastX: pin.x,
+      lastY: pin.y,
+      origZ: pin.z,
+      nextZ,
       moved: false,
     }
+    draggingIdRef.current = pin.id
     setDraggingId(pin.id)
   }
 
@@ -198,23 +239,38 @@ export function CorkboardTab() {
     if (rect.width <= 0 || rect.height <= 0) return
     const nextX = d.origX + (dxPx / rect.width) * 100
     const nextY = d.origY + (dyPx / rect.height) * 100
-    const clamped = clampCorkboardCoords(nextX, nextY, pin.rotation, pin.z)
-    setPins((prev) => prev.map((p) => (p.id === pin.id ? { ...p, x: clamped.x, y: clamped.y } : p)))
+    const clamped = clampCorkboardCoords(nextX, nextY, pin.rotation, d.nextZ)
+    d.lastX = clamped.x
+    d.lastY = clamped.y
+    setPins((prev) => prev.map((p) => (p.id === pin.id ? { ...p, x: clamped.x, y: clamped.y, z: clamped.z } : p)))
   }
 
-  function onPinPointerEnd(pin: CorkboardItemRow, e: ReactPointerEvent<HTMLDivElement>) {
+  function onPinPointerEnd(pin: CorkboardItemRow, e: ReactPointerEvent<HTMLDivElement>, cancelled = false) {
     const d = dragRef.current
     if (!d || d.id !== pin.id || d.pointerId !== e.pointerId) return
-    e.currentTarget.releasePointerCapture?.(e.pointerId)
+    try {
+      e.currentTarget.releasePointerCapture?.(e.pointerId)
+    } catch {
+      // Ignore if pointer capture was already released.
+    }
     dragRef.current = null
+    draggingIdRef.current = null
     setDraggingId(null)
+    if (cancelled) {
+      setPins((prev) => prev.map((p) => (p.id === pin.id ? { ...p, x: d.origX, y: d.origY, z: d.origZ } : p)))
+      return
+    }
     if (!d.moved) {
       openInspector(pin)
       return
     }
-    const latest = pins.find((p) => p.id === pin.id) ?? pin
-    const clamped = clampCorkboardCoords(latest.x, latest.y, latest.rotation, latest.z)
-    schedulePersist(pin.id, { x: clamped.x, y: clamped.y })
+    const existing = saveTimersRef.current.get(pin.id)
+    if (existing) {
+      window.clearTimeout(existing)
+      saveTimersRef.current.delete(pin.id)
+    }
+    const clamped = clampCorkboardCoords(d.lastX, d.lastY, pin.rotation, d.nextZ)
+    persistPatch(pin.id, { x: clamped.x, y: clamped.y, z: clamped.z })
   }
 
   async function onUploadPhoto(e: ChangeEvent<HTMLInputElement>) {
@@ -247,7 +303,7 @@ export function CorkboardTab() {
               y: layout.y,
               rotation: layout.rotation,
               z: layout.z,
-              stickers: ['pushpin'],
+              stickers: [],
             })
             .select('id')
             .single(),
@@ -293,15 +349,22 @@ export function CorkboardTab() {
   }
 
   function toggleSticker(id: string, stickerId: string) {
+    if (stickerId === 'pushpin') return
+    const current = pins.find((p) => p.id === id)
+    if (!current) return
+    const has = current.stickers.includes(stickerId)
+    if (!has && current.stickers.length >= MAX_CORKBOARD_STICKERS) {
+      show({ message: `You can add up to ${MAX_CORKBOARD_STICKERS} stickers per photo.` })
+      return
+    }
     applyPinUpdate(
       id,
-      (p) => {
-        const has = p.stickers.includes(stickerId)
-        return {
-          ...p,
-          stickers: has ? p.stickers.filter((s) => s !== stickerId) : [...p.stickers, stickerId],
-        }
-      },
+      (p) => ({
+        ...p,
+        stickers: has
+          ? p.stickers.filter((s) => s !== stickerId)
+          : [...p.stickers, stickerId].slice(0, MAX_CORKBOARD_STICKERS),
+      }),
       true,
     )
   }
@@ -412,7 +475,7 @@ export function CorkboardTab() {
         >
           {pins.map((pin) => {
             const isDragging = draggingId === pin.id
-            const stickersToShow = pin.stickers.filter((s) => s !== 'pushpin').slice(0, 4)
+            const stickersToShow = normalizeCorkboardStickers(pin.stickers)
             return (
               <div
                 key={pin.id}
@@ -425,15 +488,36 @@ export function CorkboardTab() {
                 }}
                 className={`cork-pin ${isDragging ? 'cork-pin-dragging' : ''}`}
               >
+                <span className="cork-pushpin" aria-hidden="true" />
+                {stickersToShow[0] && (
+                  <span
+                    data-pin-sticker="left"
+                    aria-hidden="true"
+                    className="cork-corner-sticker cork-corner-sticker-left"
+                  >
+                    {stickerEmoji(stickersToShow[0])}
+                  </span>
+                )}
+                {stickersToShow[1] && (
+                  <span
+                    data-pin-sticker="right"
+                    aria-hidden="true"
+                    className="cork-corner-sticker cork-corner-sticker-right"
+                  >
+                    {stickerEmoji(stickersToShow[1])}
+                  </span>
+                )}
                 <div
                   role="button"
                   tabIndex={0}
+                  draggable={false}
                   data-pin-handle={pin.id}
                   aria-label={pin.caption ? `Pinned photo: ${pin.caption}. Drag to move or tap to edit.` : 'Pinned photo. Drag to move or tap to edit.'}
+                  onDragStart={(e) => e.preventDefault()}
                   onPointerDown={(e) => onPinPointerDown(pin, e)}
                   onPointerMove={(e) => onPinPointerMove(pin, e)}
-                  onPointerUp={(e) => onPinPointerEnd(pin, e)}
-                  onPointerCancel={(e) => onPinPointerEnd(pin, e)}
+                  onPointerUp={(e) => onPinPointerEnd(pin, e, false)}
+                  onPointerCancel={(e) => onPinPointerEnd(pin, e, true)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault()
@@ -454,7 +538,6 @@ export function CorkboardTab() {
                   }}
                   className="cork-pin-handle relative flex flex-col gap-1.5 outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  <span className="cork-pushpin" aria-hidden="true" />
                   <div className="pointer-events-none overflow-hidden rounded-md bg-card2">
                     <SignedImage
                       bucket="memories"
@@ -468,13 +551,6 @@ export function CorkboardTab() {
                     <p className="truncate px-1 text-center font-hand text-base leading-tight">
                       {pin.caption}
                     </p>
-                  )}
-                  {stickersToShow.length > 0 && (
-                    <div className="flex flex-wrap justify-center gap-0.5 text-sm" aria-hidden="true">
-                      {stickersToShow.map((st) => (
-                        <span key={st}>{stickerEmoji(st)}</span>
-                      ))}
-                    </div>
                   )}
                 </div>
               </div>
@@ -502,7 +578,7 @@ export function CorkboardTab() {
               downloadName={`corkboard-${activePin.id.slice(0, 8)}.webp`}
             />
 
-            <p className="text-xs text-ink-soft">
+            <p className="text-center text-xs text-ink-soft">
               {activeMine ? 'Pinned by you' : `Pinned by ${otherName}`} · position {Math.round(activePin.x)}%, {Math.round(activePin.y)}% · tilt {activePin.rotation}°
             </p>
 
@@ -600,17 +676,21 @@ export function CorkboardTab() {
 
             {/* Stickers */}
             <div className="flex flex-col gap-2">
-              <p className="text-sm font-semibold text-ink">Stickers</p>
+              <p className="text-sm font-semibold text-ink">
+                Stickers ({activePin.stickers.length}/{MAX_CORKBOARD_STICKERS})
+              </p>
               <div className="flex flex-wrap gap-2">
                 {CORKBOARD_STICKERS.map((st) => {
                   const active = activePin.stickers.includes(st.id)
+                  const limitReached = !active && activePin.stickers.length >= MAX_CORKBOARD_STICKERS
                   return (
                     <button
                       key={st.id}
                       type="button"
+                      disabled={limitReached}
                       aria-pressed={active}
                       onClick={() => toggleSticker(activePin.id, st.id)}
-                      className={`min-h-[44px] rounded-full px-3 text-sm font-semibold ${
+                      className={`min-h-[44px] rounded-full px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${
                         active ? 'bg-primary text-on-primary shadow-soft' : 'bg-bg text-ink'
                       }`}
                     >

@@ -23,7 +23,7 @@ export function SkyHeader() {
         <h1 className="max-w-[62%] text-2xl font-semibold leading-tight">
           {greetingFor(tz)}, {preferredName(profile, '')} <span aria-hidden="true">{greetingEmojiFor(tz)}</span>
         </h1>
-        <p className="font-hand text-2xl text-ink-soft">{days && days > 0 ? `day ${days} of us` : 'our days of us begin when we are both here'}</p>
+        <p className="font-hand text-2xl text-ink-soft">{days && days > 0 ? `day ${days} of us` : 'our little home together'}</p>
       </div>
       <div className="absolute inset-0">
         <div className="pup-still">

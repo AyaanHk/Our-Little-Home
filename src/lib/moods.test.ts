@@ -218,7 +218,7 @@ describe('gratitude jar', () => {
     expect(jarLevel(120)).toBe(1)
   })
 
-  it('picks memories older than 24 h first, avoids repeating excludeId, and handles empty lists', () => {
+  it('picks purely at random with no age preference, avoids excluded ids until cycling, and handles empty or single lists', () => {
     const now = new Date('2026-12-10T12:00:00Z')
     expect(pickMemory([], now)).toBeNull()
 
@@ -227,10 +227,17 @@ describe('gratitude jar', () => {
       { id: 'old1', created_at: '2026-12-08T10:00:00Z', author_id: ME, body: 'Old 1', kind: 'sweet' as const },
       { id: 'old2', created_at: '2026-12-07T10:00:00Z', author_id: OTHER, body: 'Old 2', kind: 'sweet' as const },
     ]
-    expect(pickMemory(items, now, () => 0)?.id).toBe('old1')
-    expect(pickMemory(items, now, () => 0, 'old1')?.id).toBe('old2')
+    // Equal chance across fresh and old items: rng selects directly from the full unseen list
+    expect(pickMemory(items, now, () => 0)?.id).toBe('fresh')
+    expect(pickMemory(items, now, () => 0.4)?.id).toBe('old1')
+    expect(pickMemory(items, now, () => 0.9)?.id).toBe('old2')
 
-    // Falls back to recent items when none are older than 24 h
+    // Avoids already-seen ids until all items are seen, then avoids repeating the last-seen item
+    expect(pickMemory(items, now, () => 0, 'fresh')?.id).toBe('old1')
+    expect(pickMemory(items, now, () => 0, ['fresh', 'old1'])?.id).toBe('old2')
+    expect(pickMemory(items, now, () => 0, ['fresh', 'old1', 'old2'])?.id).toBe('fresh')
+
+    // Single-item list still returns the only item
     const onlyFresh = [items[0]]
     expect(pickMemory(onlyFresh, now, () => 0, 'fresh')?.id).toBe('fresh')
   })

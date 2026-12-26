@@ -146,12 +146,13 @@ begin
   assert (select image_deleted_at from public.selfies where author_id = b) is null, 'retake clears deleted flag';
   perform t.logout();
 
-  -- 10. First sign-in: time zone saved; "days of us" starts only when BOTH have signed in
+  -- 10. First sign-in: time zone saved; "days of us" stays fixed at 2026-12-22
+  assert (select start_date from public.app_settings) = date '2026-12-22', 'start date must default to 2026-12-22';
   perform t.login('A'); perform public.claim_first_login('Asia/Karachi'); perform t.logout();
-  assert (select start_date from public.app_settings) is null, 'start date must wait for both';
+  assert (select start_date from public.app_settings) = date '2026-12-22', 'start date must stay 2026-12-22 after first login';
   assert (select timezone from public.profiles where id = a) = 'Asia/Karachi', 'time zone saved';
   perform t.login('B'); perform public.claim_first_login('Not/AZone'); perform t.logout();
-  assert (select start_date from public.app_settings) is not null, 'start date set once both are in';
+  assert (select start_date from public.app_settings) = date '2026-12-22', 'start date must stay 2026-12-22 after both login';
   assert (select timezone from public.profiles where id = b) = 'UTC', 'bad time zone ignored';
   perform t.login('C'); assert t.fails('select public.claim_first_login(''UTC'')'), 'stranger cannot claim'; perform t.logout();
 
@@ -1362,6 +1363,68 @@ begin
   perform t.logout();
   assert (select count(*) from public.capsules where id = cap_del) = 1,
     'author must not delete sealed capsule after 30 minutes';
+
+  -- 31. Migration 0019: Timeline 24h edit / 48h delete windows, corkboard max 2 stickers, on_this_day_notified_day protection
+  perform t.login('A');
+  insert into public.timeline_events(title, event_date) values ('Window test', d0) returning id into tl_id;
+  update public.timeline_events set title = 'Window test edited' where id = tl_id;
+  perform t.logout();
+  assert (select title = 'Window test edited' from public.timeline_events where id = tl_id),
+    'timeline event must be editable within 24 hours';
+
+  -- At 25 hours: edit rejected, delete still allowed (within 48h)
+  update public.timeline_events set created_at = now() - interval '25 hours' where id = tl_id;
+  perform t.login('A');
+  assert t.fails(format('update public.timeline_events set title = ''Too late'' where id = %L', tl_id)),
+    'timeline event must not be editable after 24 hours';
+  update public.timeline_events set deleted_at = now() where id = tl_id;
+  update public.timeline_events set deleted_at = null where id = tl_id;
+  perform t.logout();
+
+  -- At 49 hours: soft-delete and hard-delete both rejected
+  update public.timeline_events set created_at = now() - interval '49 hours' where id = tl_id;
+  perform t.login('A');
+  assert t.fails(format('update public.timeline_events set deleted_at = now() where id = %L', tl_id)),
+    'timeline event must not be soft-deletable after 48 hours';
+  assert t.fails(format('delete from public.timeline_events where id = %L', tl_id)),
+    'timeline event must not be hard-deletable after 48 hours';
+  perform t.logout();
+
+  -- Corkboard max 2 stickers enforced
+  perform t.login('A');
+  insert into public.corkboard_items(photo_path, stickers)
+    values ('corkboard/' || a || '/max2.webp', '["heart","sparkle"]'::jsonb)
+    returning id into cb_id;
+  assert t.fails(format('update public.corkboard_items set stickers = ''["heart","sparkle","star"]''::jsonb where id = %L', cb_id)),
+    'corkboard item with 3 stickers must be rejected';
+  assert t.fails(format('update public.profiles set on_this_day_notified_day = %L::date where id = %L', d0, a)),
+    'authenticated must not update on_this_day_notified_day';
+  assert t.fails('select public.timeline_events_delete_guard()'),
+    'authenticated called timeline_events_delete_guard';
+  perform t.logout();
+
+  perform set_config('role', 'anon', true);
+  assert t.fails('select public.timeline_events_delete_guard()'),
+    'anon called timeline_events_delete_guard';
+  perform t.logout();
+
+  -- 32. Migration 0020: Fixed "first day of us" = 2026-12-22
+  assert (select start_date from public.app_settings) = date '2026-12-22',
+    'app_settings.start_date must be 2026-12-22';
+
+  perform t.login('A');
+  assert t.fails('update public.app_settings set start_date = ''2020-01-01'''),
+    'authenticated must not update app_settings.start_date';
+  perform public.claim_first_login('Asia/Karachi');
+  perform t.logout();
+
+  assert (select start_date from public.app_settings) = date '2026-12-22',
+    'claim_first_login must keep start_date fixed at 2026-12-22';
+
+  perform set_config('role', 'anon', true);
+  assert t.fails('select public.claim_first_login(''UTC'')'),
+    'anon called claim_first_login';
+  perform t.logout();
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

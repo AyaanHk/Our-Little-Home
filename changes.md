@@ -1,3 +1,13 @@
+# Changes — Version 0.6.1
+
+- **Gratitude Jar:** Removed the 24-hour age preference in `pickMemory()` so every unseen item in the jar has an equal random chance while still avoiding repeats until all items have been seen.
+- **Photo Corkboard:** Moved the pushpin and up to 2 corner stickers onto the outer corners of the Polaroid card (`top/left/right: -10px`) instead of the inner photo wrapper.
+- **First day of us (`0020_start_date_dec_22_2026.sql`):** Fixed `app_settings.start_date` to `2026-12-22` (22 December 2026) and updated `claim_first_login()` so it no longer overwrites `start_date` when both accounts sign in; updated the `SkyHeader` fallback copy.
+- **Copy rules:** Removed `src/lib/copy.test.ts` (the banned-words check).
+- **Version sync:** Bumped to `0.6.1` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.6.0 (Phase 6: Time Capsule & Memories)
 
 ## 1. Database, Edge Functions & Core Data (`0017_time_capsule_memories.sql`)
@@ -15,6 +25,13 @@
 - **Styles (`src/styles/globals.css`):** Added token-only / `color-mix()` styles for `.on-this-day-card`, `.capsule-ready`/`.capsule-reveal`, `.timeline-constellation`/`.timeline-anniversary`, and `.corkboard-surface`/`.cork-pin` with light/night support and `prefers-reduced-motion`.
 - **Tests:** Added `CapsuleVaultTab.test.tsx`, `TimelinePathTab.test.tsx`, `CorkboardTab.test.tsx`, `OnThisDayTab.test.tsx`, and extended `CozyDateTimePicker.test.tsx`.
 - **Version sync:** Bumped to `0.6.0` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+## 3. Refinements & Fixes (`0019_timeline_windows_corkboard_stickers.sql`)
+- **Timeline Path:** Added 24-hour edit window and 48-hour (2-day) delete window (both client & DB via `timeline_events_guard()` + `timeline_events_delete_guard()`), and switched cards to collapsed-by-default titles with `"Tap to expand ▾"` to reveal date, story, photo, and Edit/Delete actions.
+- **Photo Corkboard:** Removed `'pushpin'` from sticker choices (the default top-center pushpin stays on every pin), capped stickers at 2 placed on the top-left and top-right corners of the photo frame (`corkboard_stickers_max`), centered the `"Pinned by ... · position ... · tilt ..."` metadata line, and fixed drag-and-drop snap-back / stale-coordinate / native drag-ghost issues.
+- **Gratitude Jar:** Fixed `pickMemory()` and `JarTab` so the jar cycles through unseen older AND newer memories instead of getting stuck on one old note.
+- **Home Screen Feed:** Renamed `"right now"` to `"today"` and filtered events, feelings, and upcoming letter/capsule countdowns strictly to the current local calendar day (12:00 AM–11:59 PM).
+- **Notifications:** Enabled Time Capsule & Memories in-app notifications by default and Push notifications ON by default for **Capsule Vault** and **On This Day** (synced across `notifications.ts`, `webpush.ts`, `send-push`, and `notify-due`); added once-per-local-day On This Day push delivery to `notify-due`.
 
 ---
 

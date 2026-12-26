@@ -15,10 +15,10 @@ export function RightNow() {
   const items = buildFeed(data, names, profile.id, profile.timezone)
 
   return (
-    <section aria-label="Right now" className="card flex flex-col gap-2">
-      <h2 className="font-hand text-2xl text-ink-soft">right now</h2>
+    <section aria-label="Today's happenings" className="card flex flex-col gap-2">
+      <h2 className="font-hand text-2xl text-ink-soft">today</h2>
       {items.length === 0 ? (
-        <p className="text-ink-soft">All quiet for now ☁️ Little happenings will show up here.</p>
+        <p className="text-ink-soft">All quiet today ☁️ Little happenings will show up here.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {items.map((item) => (

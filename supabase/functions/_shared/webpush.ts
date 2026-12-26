@@ -52,7 +52,7 @@ export const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {
   carePackages: true,
   pet: false,
   room: false,
-  capsules: false,
+  capsules: true,
   timeline: false,
   corkboard: false,
   onThisDay: true,

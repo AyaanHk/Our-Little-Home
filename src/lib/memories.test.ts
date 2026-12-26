@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CAPSULE_EDIT_WINDOW_MS,
   CORKBOARD_STICKERS,
+  MAX_CORKBOARD_STICKERS,
   TIMELINE_EMOJIS,
   buildAnniversaries,
+  canDeleteTimelineEvent,
+  canEditTimelineEvent,
   canModifyCapsule,
   capsuleEditMinutesLeft,
   capsuleUnlockPresets,
@@ -12,6 +15,7 @@ import {
   defaultPinLayout,
   groupOnThisDay,
   matchOnThisDay,
+  normalizeCorkboardStickers,
   type OnThisDayItem,
 } from './memories'
 
@@ -42,10 +46,30 @@ import {
 } from './memoryCleanup'
 
 describe('memories pure helpers', () => {
-  it('exposes curated timeline emojis and corkboard stickers', () => {
+  it('exposes curated timeline emojis and corkboard stickers without pushpin, and enforces max 2', () => {
     expect(TIMELINE_EMOJIS.length).toBeGreaterThanOrEqual(8)
     expect(CORKBOARD_STICKERS.length).toBeGreaterThanOrEqual(6)
     expect(CORKBOARD_STICKERS.every((s) => s.id && s.emoji && s.label)).toBe(true)
+    expect(CORKBOARD_STICKERS.some((s) => s.id === 'pushpin')).toBe(false)
+    expect(MAX_CORKBOARD_STICKERS).toBe(2)
+    expect(normalizeCorkboardStickers(['pushpin', 'heart', 'heart', 'sparkle', 'star'])).toEqual(['heart', 'sparkle'])
+    expect(normalizeCorkboardStickers('bad')).toEqual([])
+  })
+
+  it('enforces 24h edit window and 48h delete window for timeline milestones', () => {
+    const now = new Date('2026-12-26T12:00:00Z')
+    const fresh = { created_at: '2026-12-26T01:00:00Z', created_by: 'me', deleted_at: null }
+    const thirtyHoursOld = { created_at: '2026-12-25T06:00:00Z', created_by: 'me', deleted_at: null }
+    const fiftyHoursOld = { created_at: '2026-12-24T10:00:00Z', created_by: 'me', deleted_at: null }
+
+    expect(canEditTimelineEvent(fresh, now)).toBe(true)
+    expect(canEditTimelineEvent(thirtyHoursOld, now)).toBe(false)
+    expect(canEditTimelineEvent({ ...fresh, deleted_at: now.toISOString() }, now)).toBe(false)
+
+    expect(canDeleteTimelineEvent(fresh, 'me', now)).toBe(true)
+    expect(canDeleteTimelineEvent(thirtyHoursOld, 'me', now)).toBe(true)
+    expect(canDeleteTimelineEvent(thirtyHoursOld, 'other', now)).toBe(false)
+    expect(canDeleteTimelineEvent(fiftyHoursOld, 'me', now)).toBe(false)
   })
 
   it('builds 4 capsule unlock presets at 12:00 AM local time and clamps end-of-month dates', () => {

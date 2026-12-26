@@ -128,12 +128,19 @@ describe('CorkboardTab', () => {
     // Open inspect Sheet via keyboard Enter on pin handle
     const handle = container.querySelector<HTMLElement>('[data-pin-handle="cb-1"]')!
     expect(handle.className).toContain('cork-pin-handle')
+    expect(container.querySelector('.cork-pushpin')).toBeTruthy()
     await act(async () => {
       handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
 
     const dialog = document.body.querySelector('[role="dialog"]')!
     expect(dialog).toBeTruthy()
+
+    // Metadata text is center-aligned; no Pushpin sticker option
+    const metaP = Array.from(dialog.querySelectorAll('p')).find((p) => p.textContent?.includes('Pinned by you'))!
+    expect(metaP.className).toContain('text-center')
+    expect(dialog.textContent).not.toContain('Pushpin')
+    expect(dialog.textContent).toContain('Stickers (0/2)')
 
     // Nudge left from x=4 -> clamps cleanly to x=0
     const nudgeLeft = dialog.querySelector<HTMLButtonElement>('button[aria-label="Nudge left"]')!
@@ -142,14 +149,35 @@ describe('CorkboardTab', () => {
     })
     expect(updates.some((u) => u.id === 'cb-1' && u.patch.x === 0)).toBe(true)
 
-    // Toggle Heart sticker
+    // Add 2 stickers (Heart + Sparkle) -> 3rd sticker button becomes disabled; stickers render on photo corners
     const heartBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Heart'),
     )!
+    const sparkleBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Sparkle'),
+    )!
+    const starBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Star'),
+    ) as HTMLButtonElement
     await act(async () => {
       heartBtn.click()
     })
-    expect(updates.some((u) => u.id === 'cb-1' && Array.isArray(u.patch.stickers) && u.patch.stickers.includes('heart'))).toBe(true)
+    await act(async () => {
+      sparkleBtn.click()
+    })
+    expect(dialog.textContent).toContain('Stickers (2/2)')
+    expect(starBtn.disabled).toBe(true)
+    const pinCard = container.querySelector<HTMLElement>('[data-pin-id="cb-1"]')!
+    const pushpin = pinCard.querySelector<HTMLElement>('.cork-pushpin')!
+    const leftSticker = pinCard.querySelector<HTMLElement>('[data-pin-sticker="left"]')!
+    const rightSticker = pinCard.querySelector<HTMLElement>('[data-pin-sticker="right"]')!
+    expect(leftSticker.textContent).toBe('💗')
+    expect(rightSticker.textContent).toBe('✨')
+    expect(pushpin.parentElement).toBe(pinCard)
+    expect(leftSticker.parentElement).toBe(pinCard)
+    expect(rightSticker.parentElement).toBe(pinCard)
+    expect(handle.querySelector('[data-pin-sticker]')).toBeNull()
+    expect(updates.some((u) => u.id === 'cb-1' && Array.isArray(u.patch.stickers) && u.patch.stickers.includes('heart') && u.patch.stickers.includes('sparkle'))).toBe(true)
 
     // Unpin & delete own photo -> Undo restores before hard delete
     const deleteBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
@@ -169,5 +197,72 @@ describe('CorkboardTab', () => {
 
     expect(updates.some((u) => u.id === 'cb-1' && u.patch.deleted_at === null)).toBe(true)
     expect(deletes).toEqual([])
+  })
+
+  it('persists pointer drag-and-drop position immediately without snapping back', async () => {
+    const updates: Array<{ id: string; patch: Record<string, unknown> }> = []
+    const pins = [
+      {
+        id: 'cb-drag',
+        created_at: '2026-12-01T10:00:00Z',
+        created_by: 'me',
+        photo_path: 'corkboard/me/pic2.webp',
+        caption: 'Drag me',
+        x: 20,
+        y: 30,
+        rotation: 0,
+        z: 1,
+        stickers: [],
+        deleted_at: null,
+      },
+    ]
+
+    fromMock.mockImplementation(() => ({
+      select: () => ({
+        is: () => ({ order: () => ({ limit: async () => ({ data: pins, error: null }) }) }),
+        eq: () => ({ not: async () => ({ data: [], error: null }) }),
+      }),
+      update: (patch: Record<string, unknown>) => ({
+        eq: async (_col: string, id: string) => {
+          updates.push({ id, patch })
+          return { error: null }
+        },
+      }),
+    }))
+
+    await act(async () => {
+      root.render(<CorkboardTab />)
+    })
+
+    const surface = container.querySelector<HTMLDivElement>('[data-testid="corkboard-surface"]')!
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      bottom: 400,
+      right: 400,
+      width: 400,
+      height: 400,
+      toJSON: () => ({}),
+    })
+
+    const handle = container.querySelector<HTMLDivElement>('[data-pin-handle="cb-drag"]')!
+    const PointerCtor = typeof PointerEvent === 'function' ? PointerEvent : MouseEvent
+    await act(async () => {
+      handle.dispatchEvent(new PointerCtor('pointerdown', { bubbles: true, clientX: 80, clientY: 120, button: 0 }))
+    })
+    await act(async () => {
+      handle.dispatchEvent(new PointerCtor('pointermove', { bubbles: true, clientX: 160, clientY: 200 }))
+    })
+    await act(async () => {
+      handle.dispatchEvent(new PointerCtor('pointerup', { bubbles: true, clientX: 160, clientY: 200 }))
+    })
+
+    expect(updates.some((u) => u.id === 'cb-drag' && u.patch.x === 40 && u.patch.y === 50)).toBe(true)
+    const pinEl = container.querySelector<HTMLDivElement>('[data-pin-id="cb-drag"]')!
+    expect(pinEl.style.left).toBe('40%')
+    expect(pinEl.style.top).toBe('50%')
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
   })
 })

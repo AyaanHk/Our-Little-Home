@@ -9,11 +9,13 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 const DEFAULT_ITEM_BY_TYPE: Record<string, boolean> = {
   letters: true,
   capsules: true,
+  onThisDay: true,
 }
 
 const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {
   letters: true,
-  capsules: false,
+  capsules: true,
+  onThisDay: true,
 }
 
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/
@@ -36,6 +38,7 @@ interface ProfileRow {
   nickname: string | null
   timezone: string | null
   notification_prefs: Record<string, unknown> | null
+  on_this_day_notified_day?: string | null
 }
 
 interface DueLetter {
@@ -282,6 +285,21 @@ function senderLabel(p: ProfileRow | undefined): string {
   return name || 'Someone'
 }
 
+function localDayIn(timeZone: string, now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: timeZone || 'UTC',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
+}
+
+function isOnThisDayMatch(targetDay: string, candidateDay: string | null | undefined): boolean {
+  if (!candidateDay || !/^\d{4}-\d{2}-\d{2}$/.test(candidateDay)) return false
+  if (candidateDay >= targetDay) return false
+  return candidateDay.slice(8, 10) === targetDay.slice(8, 10)
+}
+
 Deno.serve(async (req) => {
   const secret = Deno.env.get('CLEANUP_SECRET')
   if (!secret || req.headers.get('x-cleanup-secret') !== secret) {
@@ -289,19 +307,27 @@ Deno.serve(async (req) => {
   }
 
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
-  const nowIso = new Date().toISOString()
+  const nowDate = new Date()
+  const nowIso = nowDate.toISOString()
 
   const vapidPublic = (Deno.env.get('VAPID_PUBLIC_KEY') ?? '').trim()
   const vapidPrivate = (Deno.env.get('VAPID_PRIVATE_KEY') ?? '').trim()
   const vapidSubject = (Deno.env.get('VAPID_SUBJECT') ?? '').trim()
   const vapidConfigured = Boolean(vapidPublic && vapidPrivate && vapidSubject)
 
-  const { data: profilesData, error: profErr } = await admin
+  let hasOnThisDayCol = true
+  let profRes = await admin
     .from('profiles')
-    .select('id, role, display_name, nickname, timezone, notification_prefs')
-  if (profErr) return new Response(`Profile lookup failed: ${profErr.message}`, { status: 500 })
+    .select('id, role, display_name, nickname, timezone, notification_prefs, on_this_day_notified_day')
+  if (profRes.error) {
+    hasOnThisDayCol = false
+    profRes = await admin
+      .from('profiles')
+      .select('id, role, display_name, nickname, timezone, notification_prefs')
+  }
+  if (profRes.error) return new Response(`Profile lookup failed: ${profRes.error.message}`, { status: 500 })
 
-  const profiles = (profilesData ?? []) as ProfileRow[]
+  const profiles = (profRes.data ?? []) as ProfileRow[]
   const byId = new Map(profiles.map((p) => [p.id, p]))
   const byRole = new Map(profiles.map((p) => [p.role, p]))
 
@@ -319,6 +345,7 @@ Deno.serve(async (req) => {
   const expiredSubIds = new Set<string>()
   let lettersNotified = 0
   let capsulesNotified = 0
+  let onThisDayNotified = 0
   let deferredQuiet = 0
 
   // 1. Due letters
@@ -404,7 +431,7 @@ Deno.serve(async (req) => {
           {
             title: '🔮 A time capsule just unlocked',
             body: 'Open Memories to peek inside together.',
-            url: '/memories',
+            url: '/memories/capsule-vault',
             type: 'capsules',
             tag: `capsule-${cap.id}`,
           },
@@ -423,6 +450,96 @@ Deno.serve(async (req) => {
     capsulesNotified += 1
   }
 
+  // 3. Once-per-local-day "On This Day" push notification
+  if (hasOnThisDayCol) {
+    const dueForOtd = profiles.filter((p) => {
+      const prefs =
+        p.notification_prefs &&
+        typeof p.notification_prefs === 'object' &&
+        !Array.isArray(p.notification_prefs)
+          ? p.notification_prefs
+          : {}
+      if (!isPushAllowedForType(prefs, 'onThisDay')) return false
+      const todayStr = localDayIn(p.timezone || 'UTC', nowDate)
+      return p.on_this_day_notified_day !== todayStr
+    })
+
+    if (dueForOtd.length > 0) {
+      const [selfiesRes, notesRes, timelineRes, answersRes] = await Promise.all([
+        admin.from('selfies').select('day').eq('status', 'confirmed').limit(400),
+        admin.from('notes').select('created_at').eq('is_draft', false).is('deleted_at', null).limit(400),
+        admin.from('timeline_events').select('event_date').is('deleted_at', null).limit(400),
+        admin.from('question_answers').select('created_at').limit(400),
+      ])
+
+      const selfieDays = ((selfiesRes.data ?? []) as Array<{ day?: string | null }>)
+        .map((r) => r.day)
+        .filter((d): d is string => typeof d === 'string')
+      const noteStamps = ((notesRes.data ?? []) as Array<{ created_at?: string | null }>)
+        .map((r) => r.created_at)
+        .filter((s): s is string => typeof s === 'string')
+      const timelineDays = ((timelineRes.data ?? []) as Array<{ event_date?: string | null }>)
+        .map((r) => r.event_date)
+        .filter((d): d is string => typeof d === 'string')
+      const answerStamps = ((answersRes.data ?? []) as Array<{ created_at?: string | null }>)
+        .map((r) => r.created_at)
+        .filter((s): s is string => typeof s === 'string')
+
+      for (const recipient of dueForOtd) {
+        const tz = recipient.timezone || 'UTC'
+        const todayStr = localDayIn(tz, nowDate)
+        const prefs =
+          recipient.notification_prefs &&
+          typeof recipient.notification_prefs === 'object' &&
+          !Array.isArray(recipient.notification_prefs)
+            ? recipient.notification_prefs
+            : {}
+
+        let count = 0
+        for (const d of selfieDays) if (isOnThisDayMatch(todayStr, d)) count += 1
+        for (const d of timelineDays) if (isOnThisDayMatch(todayStr, d)) count += 1
+        for (const ts of noteStamps) {
+          const ms = Date.parse(ts)
+          if (Number.isFinite(ms) && isOnThisDayMatch(todayStr, localDayIn(tz, new Date(ms)))) count += 1
+        }
+        for (const ts of answerStamps) {
+          const ms = Date.parse(ts)
+          if (Number.isFinite(ms) && isOnThisDayMatch(todayStr, localDayIn(tz, new Date(ms)))) count += 1
+        }
+
+        if (count === 0) continue
+
+        if (isQuietNow(prefs, tz, nowDate)) {
+          deferredQuiet += 1
+          continue
+        }
+
+        const subs = subsByUser.get(recipient.id) ?? []
+        if (vapidConfigured && subs.length > 0) {
+          const res = await deliverWebPush(
+            subs,
+            {
+              title: '🌅 On This Day in Our Little Home',
+              body:
+                count === 1
+                  ? '1 memory from an earlier month or year is waiting to peek at.'
+                  : `${count} memories from earlier months or years are waiting to peek at.`,
+              url: '/memories/on-this-day',
+              type: 'onThisDay',
+              tag: `onthisday-${todayStr}`,
+            },
+            { publicKey: vapidPublic, privateKey: vapidPrivate, subject: vapidSubject },
+          )
+          res.expiredIds.forEach((id) => expiredSubIds.add(id))
+          if (res.sent > 0) {
+            await admin.from('profiles').update({ on_this_day_notified_day: todayStr }).eq('id', recipient.id)
+            onThisDayNotified += 1
+          }
+        }
+      }
+    }
+  }
+
   if (expiredSubIds.size > 0) {
     await admin.from('push_subscriptions').delete().in('id', [...expiredSubIds])
   }
@@ -431,6 +548,7 @@ Deno.serve(async (req) => {
     ok: true,
     lettersNotified,
     capsulesNotified,
+    onThisDayNotified,
     deferredQuiet,
     pruned: expiredSubIds.size,
   })

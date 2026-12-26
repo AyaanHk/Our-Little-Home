@@ -120,7 +120,7 @@ export const NOTIFICATION_MODULES: readonly NotificationModuleDef[] = [
     emoji: '🔮',
     label: 'Time Capsule & Memories',
     submodules: [
-      { key: 'capsules', label: 'Capsule Vault', defaultEnabled: true, defaultPush: false },
+      { key: 'capsules', label: 'Capsule Vault', defaultEnabled: true, defaultPush: true },
       { key: 'timeline', label: 'Timeline Path', defaultEnabled: true, defaultPush: false },
       { key: 'corkboard', label: 'Photo Corkboard', defaultEnabled: true, defaultPush: false },
       { key: 'onThisDay', label: 'On This Day', defaultEnabled: true, defaultPush: true },

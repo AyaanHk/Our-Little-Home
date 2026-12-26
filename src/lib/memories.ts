@@ -101,24 +101,29 @@ export interface CorkboardStickerOption {
 }
 
 export const TIMELINE_EMOJIS: readonly string[] = [
-  '✨',
-  '🌱',
+  '🎬',
+  '💐',
   '💌',
+  '🥂',
   '📸',
   '🌙',
-  '☀️',
+  '🏆',
   '🌸',
   '🎶',
-  '☕',
+  '💍',
   '✈️',
   '🎂',
   '🐾',
+  '♾️',
   '🏡',
   '🎉',
+  '🪴',
+  '🕊️',
 ]
 
+export const MAX_CORKBOARD_STICKERS = 2
+
 export const CORKBOARD_STICKERS: readonly CorkboardStickerOption[] = [
-  { id: 'pushpin', emoji: '📌', label: 'Pushpin' },
   { id: 'tape', emoji: '🩹', label: 'Washi tape' },
   { id: 'sparkle', emoji: '✨', label: 'Sparkle' },
   { id: 'heart', emoji: '💗', label: 'Heart' },
@@ -129,6 +134,48 @@ export const CORKBOARD_STICKERS: readonly CorkboardStickerOption[] = [
   { id: 'ribbon', emoji: '🎀', label: 'Ribbon' },
   { id: 'moon', emoji: '🌙', label: 'Moon' },
 ]
+
+/** Cleans corkboard sticker lists: strings only, drops legacy 'pushpin', deduplicates, max 2. */
+export function normalizeCorkboardStickers(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (typeof item !== 'string') continue
+    const id = item.trim()
+    if (!id || id === 'pushpin' || seen.has(id)) continue
+    seen.add(id)
+    out.push(id)
+    if (out.length >= MAX_CORKBOARD_STICKERS) break
+  }
+  return out
+}
+
+export const TIMELINE_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000
+export const TIMELINE_DELETE_WINDOW_MS = 48 * 60 * 60 * 1000
+
+/** True while a timeline milestone is still within the 24-hour edit window. */
+export function canEditTimelineEvent(
+  row: Pick<TimelineEventRow, 'created_at' | 'deleted_at'>,
+  now: Date = new Date(),
+): boolean {
+  if (row.deleted_at) return false
+  const createdMs = Date.parse(row.created_at)
+  if (!Number.isFinite(createdMs)) return false
+  return now.getTime() - createdMs <= TIMELINE_EDIT_WINDOW_MS
+}
+
+/** True while the creator is still within the 48-hour (2-day) delete window. */
+export function canDeleteTimelineEvent(
+  row: Pick<TimelineEventRow, 'created_at' | 'created_by' | 'deleted_at'>,
+  meId: string,
+  now: Date = new Date(),
+): boolean {
+  if (!meId || row.created_by !== meId || row.deleted_at) return false
+  const createdMs = Date.parse(row.created_at)
+  if (!Number.isFinite(createdMs)) return false
+  return now.getTime() - createdMs <= TIMELINE_DELETE_WINDOW_MS
+}
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 const DAY_MS = 86_400_000

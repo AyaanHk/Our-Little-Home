@@ -511,6 +511,14 @@ describe('send-push', () => {
     })
     expect(await (await send({ type: 'capsules', title: 'Capsule', body: 'Unlocked!' })).json()).toEqual({
       ok: true,
+      skipped: 'unconfigured',
+    })
+    expect(await (await send({ type: 'timeline', title: 'Timeline', body: 'Added!' })).json()).toEqual({
+      ok: true,
+      skipped: 'disabled',
+    })
+    expect(await (await send({ type: 'corkboard', title: 'Corkboard', body: 'Pinned!' })).json()).toEqual({
+      ok: true,
       skipped: 'disabled',
     })
     expect(await (await send({ type: 'onThisDay', title: 'On This Day', body: 'Look back!' })).json()).toEqual({
@@ -668,6 +676,7 @@ describe('notify-due', () => {
         ok: true,
         lettersNotified: 1,
         capsulesNotified: 1,
+        onThisDayNotified: 0,
         deferredQuiet: 0,
         pruned: 0,
       })
@@ -698,6 +707,7 @@ describe('notify-due', () => {
           ok: true,
           lettersNotified: 0,
           capsulesNotified: 0,
+          onThisDayNotified: 0,
           deferredQuiet: 1,
           pruned: 0,
         })

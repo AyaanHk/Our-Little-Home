@@ -247,4 +247,55 @@ describe('JarTab jar shapes and memory slip overflow handling', () => {
     })
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(longHs)
   })
+
+  it('cycles through all jar items when there is 1 old note plus newer notes instead of getting stuck', async () => {
+    store.notes = [
+      {
+        id: 'old-note',
+        created_at: '2025-12-01T10:00:00Z',
+        author_id: ME_ID,
+        kind: 'sweet',
+        body: 'Oldest memory',
+        deleted_at: null,
+      },
+    ]
+    store.gratitude = [
+      {
+        id: 'new-1',
+        created_at: new Date().toISOString(),
+        author_id: ME_ID,
+        kind: 'gratitude',
+        body: 'New thank you one',
+        source_note_id: null,
+      },
+      {
+        id: 'new-2',
+        created_at: new Date().toISOString(),
+        author_id: OTHER_ID,
+        kind: 'love',
+        body: 'New love note two',
+        source_note_id: null,
+      },
+    ]
+
+    await renderJar()
+
+    const pullBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Pull out a memory'),
+    )!
+
+    const seen = new Set<string>()
+    for (let i = 0; i < 3; i += 1) {
+      await act(async () => {
+        pullBtn.click()
+      })
+      const text = container.querySelector('[aria-live="polite"] p.font-hand')?.textContent ?? ''
+      seen.add(text)
+    }
+
+    expect(seen.size).toBe(3)
+    expect(seen.has('“Oldest memory”')).toBe(true)
+    expect(seen.has('“New thank you one”')).toBe(true)
+    expect(seen.has('“New love note two”')).toBe(true)
+  })
 })

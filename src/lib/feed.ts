@@ -1,7 +1,7 @@
 import type { CornerData } from './cornerData'
 import { PATHS } from './paths'
 import { flowerOptionFor } from './reachOut'
-import { whenPhrase } from './time'
+import { todayIn, whenPhrase } from './time'
 import { roomItemFor } from './world'
 
 export interface FeedItem {
@@ -31,14 +31,23 @@ const FEELINGS: Record<string, { emoji: string; label: string }> = {
 
 const DEDUPE_WINDOW_MS = 60_000
 
-/** "Right now": recent happenings plus what is arriving soon. Unknown event types are quietly skipped. */
+/** "Today": happenings from the current local calendar day (12:00 AM–11:59 PM) plus items arriving today. */
 export function buildFeed(d: CornerData | null, names: Record<string, string>, meId: string, timeZone: string, now: Date = new Date()): FeedItem[] {
   if (!d) return []
   const items: FeedItem[] = []
+  const tz = timeZone || 'UTC'
+  const todayStr = todayIn(tz, now)
+  const isTodayIso = (iso: string | null | undefined): boolean => {
+    if (!iso) return false
+    const ms = Date.parse(iso)
+    if (!Number.isFinite(ms)) return false
+    return todayIn(tz, new Date(ms)) === todayStr
+  }
 
-  // Track received feelings so overlapping `events_feed` rows for the same sender + type
+  // Track received feelings from today so overlapping `events_feed` rows for the same sender + type
   // within a 60-second window are not shown twice.
-  const recentFeelingStamps = d.recentFeelings.map((f) => ({
+  const todaysFeelings = d.recentFeelings.filter((f) => isTodayIso(f.created_at))
+  const recentFeelingStamps = todaysFeelings.map((f) => ({
     fromId: f.from_id,
     type: f.type,
     ms: Date.parse(f.created_at),
@@ -47,6 +56,7 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
   const petName = d.pet?.name?.trim() || 'Biscuit'
 
   for (const e of d.events) {
+    if (!isTodayIso(e.created_at)) continue
     if (e.type === 'feeling') {
       if (!e.actor_id) continue
       const feelingType = String(e.payload?.type ?? '')
@@ -197,7 +207,7 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
     }
   }
 
-  for (const f of d.recentFeelings) {
+  for (const f of todaysFeelings) {
     const who = names[f.from_id] ?? 'Someone'
     if (f.type === 'care-package') {
       const item = f.item?.trim()
@@ -220,13 +230,15 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
   }
 
   for (const l of d.upcomingLetters) {
-    items.push({ key: `letter-${l.id}`, emoji: '✉️', text: `A letter arrives ${whenPhrase(l.deliver_at, timeZone, now)}` })
+    if (!isTodayIso(l.deliver_at)) continue
+    items.push({ key: `letter-${l.id}`, emoji: '✉️', text: `A letter arrives ${whenPhrase(l.deliver_at, tz, now)}` })
   }
   for (const c of d.upcomingCapsules) {
+    if (!isTodayIso(c.unlock_at)) continue
     items.push({
       key: `capsule-${c.id}`,
       emoji: '🔮',
-      text: `New capsule unlocks ${whenPhrase(c.unlock_at, timeZone, now)}`,
+      text: `New capsule unlocks ${whenPhrase(c.unlock_at, tz, now)}`,
       to: PATHS.capsules,
     })
   }

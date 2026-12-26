@@ -2,7 +2,7 @@
 -- DANGER / WARNING: DESTRUCTIVE RESET SCRIPT — NEVER RUN ON A LIVE DATABASE!
 -- =============================================================================
 -- This script PERMANENTLY DELETES ALL tables, data, triggers, functions, and
--- storage policies created by migrations 0001 through 0018.
+-- storage policies created by migrations 0001 through 0020.
 --
 -- Use this ONLY on a brand-new or throwaway database BEFORE launch when you
 -- have NOT saved anything real yet (no notes, no selfies, nothing you'd miss).
@@ -27,6 +27,8 @@
 --  16. supabase/migrations/0016_flower_feeling.sql
 --  17. supabase/migrations/0017_time_capsule_memories.sql
 --  18. supabase/migrations/0018_capsule_edit_delete_window.sql
+--  19. supabase/migrations/0019_timeline_windows_corkboard_stickers.sql
+--  20. supabase/migrations/0020_start_date_dec_22_2026.sql
 -- Then run:
 --   select public.setup_two_profiles();
 -- =============================================================================
@@ -62,7 +64,7 @@ drop table if exists
   public.questions, public.gratitude_items, public.notes, public.app_settings, public.profiles
   cascade;
 
--- Drop all functions created across 0001 through 0018.
+-- Drop all functions created across 0001 through 0020.
 drop function if exists
   -- 0001_init.sql
   public.limit_profiles(), public.is_member(), public.my_role(), public.i_answered_question(uuid),
@@ -104,7 +106,9 @@ drop function if exists
   -- 0017_time_capsule_memories.sql
   public.capsules_guard(), public.capsules_events_trg(), public.capsules_cleanup_events_trg(),
   public.timeline_events_guard(), public.timeline_events_events_trg(), public.timeline_events_cleanup_events_trg(),
-  public.corkboard_items_guard(), public.corkboard_items_events_trg(), public.corkboard_items_cleanup_events_trg();
+  public.corkboard_items_guard(), public.corkboard_items_events_trg(), public.corkboard_items_cleanup_events_trg(),
+  -- 0019_timeline_windows_corkboard_stickers.sql
+  public.timeline_events_delete_guard();
 
 notify pgrst, 'reload schema';
 commit;

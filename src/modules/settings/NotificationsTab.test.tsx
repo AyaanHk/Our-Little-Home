@@ -77,6 +77,12 @@ describe('NotificationsTab', () => {
     })
     const onThisDayPush = container.querySelector('button[role="switch"][aria-label="Push notification for On This Day"]') as HTMLButtonElement
     expect(onThisDayPush.getAttribute('aria-checked')).toBe('true')
+    const capsulesPush = container.querySelector('button[role="switch"][aria-label="Push notification for Capsule Vault"]') as HTMLButtonElement
+    expect(capsulesPush.getAttribute('aria-checked')).toBe('true')
+    const timelinePush = container.querySelector('button[role="switch"][aria-label="Push notification for Timeline Path"]') as HTMLButtonElement
+    expect(timelinePush.getAttribute('aria-checked')).toBe('false')
+    const corkboardPush = container.querySelector('button[role="switch"][aria-label="Push notification for Photo Corkboard"]') as HTMLButtonElement
+    expect(corkboardPush.getAttribute('aria-checked')).toBe('false')
     const playSwitch = container.querySelector('button[role="switch"][aria-label="Play Together"]') as HTMLButtonElement
     expect(playSwitch.getAttribute('aria-checked')).toBe('false')
     const worldPush = container.querySelector('button[role="switch"][aria-label="Push notification for Our Little World"]') as HTMLButtonElement

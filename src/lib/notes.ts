@@ -197,22 +197,31 @@ export function jarLevel(count: number): number {
   return Math.min(1, Math.max(0, count) / 50)
 }
 
-const DAY_MS = 86_400_000
-
-/** Picks a memory from the jar: prefers items older than 24 h (else any), avoids repeating `excludeId` when possible. */
+/** Picks a random memory from the jar with equal chance for every item, avoiding excluded ids until all items have been seen. */
 export function pickMemory(
   items: JarItem[],
-  now: Date = new Date(),
+  _now?: Date,
   rng: () => number = Math.random,
-  excludeId?: string,
+  excludeId?: string | ReadonlySet<string> | readonly string[],
 ): JarItem | null {
   if (items.length === 0) return null
-  const cutoff = now.getTime() - DAY_MS
-  const older = items.filter((i) => Date.parse(i.created_at) < cutoff)
-  const pool = older.length > 0 ? older : items
-  const candidates = excludeId && pool.length > 1 ? pool.filter((i) => i.id !== excludeId) : pool
-  const idx = Math.min(candidates.length - 1, Math.floor(rng() * candidates.length))
-  return candidates[idx] ?? null
+  const excludedList =
+    excludeId === undefined
+      ? []
+      : typeof excludeId === 'string'
+        ? [excludeId]
+        : Array.from(excludeId)
+  const excluded = new Set(excludedList)
+  const lastExcluded = excludedList[excludedList.length - 1]
+  const allUnseen = items.filter((i) => !excluded.has(i.id))
+  const pool =
+    allUnseen.length > 0
+      ? allUnseen
+      : lastExcluded && items.length > 1
+        ? items.filter((i) => i.id !== lastExcluded)
+        : items
+  const idx = Math.min(pool.length - 1, Math.floor(rng() * pool.length))
+  return pool[idx] ?? null
 }
 
 const pendingHardDeletes = new Map<string, ReturnType<typeof setTimeout>>()
