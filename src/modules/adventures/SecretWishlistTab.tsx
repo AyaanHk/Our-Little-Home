@@ -1,11 +1,20 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
+import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
-import { groupWishlistByOccasion, safeHttpUrl, type WishlistItemRow } from '../../lib/adventures'
+import {
+  WISHLIST_DELETE_WINDOW_MS,
+  WISHLIST_EDIT_WINDOW_MS,
+  canDeleteWishlistItem,
+  canEditWishlistItem,
+  groupWishlistByOccasion,
+  safeHttpUrl,
+  type WishlistItemRow,
+} from '../../lib/adventures'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
@@ -15,6 +24,10 @@ import { useLoad } from '../../lib/useLoad'
 import { softHaptic } from '../../lib/world'
 
 const WISHLIST_COLUMNS = 'id, created_at, owner_id, title, link, note, occasion, revealed, got_it'
+
+type RevealConfirm =
+  | { kind: 'single'; item: WishlistItemRow }
+  | { kind: 'occasion'; label: string; items: WishlistItemRow[] }
 
 export function SecretWishlistTab() {
   const { profile, other } = useAuth()
@@ -34,6 +47,8 @@ export function SecretWishlistTab() {
   const [note, setNote] = useState('')
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirmReveal, setConfirmReveal] = useState<RevealConfirm | null>(null)
+  const [nowMs, setNowMs] = useState(() => Date.now())
 
   const loaded = useLoad<WishlistItemRow[]>(
     async () => {
@@ -62,6 +77,25 @@ export function SecretWishlistTab() {
   const myGroups = useMemo(() => groupWishlistByOccasion(myItems), [myItems])
   const forMeGroups = useMemo(() => groupWishlistByOccasion(forMeItems), [forMeItems])
 
+  useEffect(() => {
+    let nextCutoff = Infinity
+    for (const item of myItems) {
+      const createdMs = Date.parse(item.created_at)
+      if (!Number.isFinite(createdMs)) continue
+      const editUntil = createdMs + WISHLIST_EDIT_WINDOW_MS
+      const deleteUntil = createdMs + WISHLIST_DELETE_WINDOW_MS
+      if (!item.revealed && nowMs <= editUntil && editUntil < nextCutoff) nextCutoff = editUntil
+      if (nowMs <= deleteUntil && deleteUntil < nextCutoff) nextCutoff = deleteUntil
+    }
+    if (!Number.isFinite(nextCutoff)) return
+    const delay = nextCutoff - nowMs + 50
+    if (delay > 24 * 60 * 60 * 1000 + 5000) return
+    const timer = window.setTimeout(() => setNowMs(Date.now()), Math.max(50, delay))
+    return () => window.clearTimeout(timer)
+  }, [myItems, nowMs])
+
+  const nowDate = new Date(nowMs)
+
   if (!profile) return null
   if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />
 
@@ -76,6 +110,15 @@ export function SecretWishlistTab() {
   }
 
   function openEdit(item: WishlistItemRow) {
+    if (!canEditWishlistItem(item, meId, new Date())) {
+      setNowMs(Date.now())
+      show({
+        message: item.revealed
+          ? 'Revealed wishes can no longer be edited.'
+          : 'Secret wishes can only be edited within 24 hours of adding.',
+      })
+      return
+    }
     setEditing(item)
     setTitle(item.title)
     setLink(item.link ?? '')
@@ -114,6 +157,16 @@ export function SecretWishlistTab() {
       return
     }
 
+    if (editing && !canEditWishlistItem(editing, meId, new Date())) {
+      setNowMs(Date.now())
+      setFormError(
+        editing.revealed
+          ? 'Revealed wishes can no longer be edited.'
+          : 'Secret wishes can only be edited within 24 hours of adding.',
+      )
+      return
+    }
+
     setBusy(true)
     setFormError('')
     try {
@@ -143,24 +196,38 @@ export function SecretWishlistTab() {
       setSheetOpen(false)
       softHaptic()
       await Promise.all([loaded.reload(), refresh()])
-    } catch {
-      setFormError(SAVE_PROBLEM)
+    } catch (err) {
+      const msg = (err as { message?: string } | null)?.message ?? ''
+      if (/revealed wishlist items cannot be edited/i.test(msg)) {
+        setFormError('Revealed wishes can no longer be edited.')
+      } else if (/24 hours/i.test(msg)) {
+        setFormError('Secret wishes can only be edited within 24 hours of adding.')
+      } else {
+        setFormError(SAVE_PROBLEM)
+      }
     } finally {
       setBusy(false)
     }
   }
 
-  async function toggleReveal(item: WishlistItemRow) {
-    const next = !item.revealed
+  async function confirmAndReveal() {
+    if (!confirmReveal || busy) return
+    setBusy(true)
     try {
-      const { error } = await supabase
-        .from('wishlist_items')
-        .update({ revealed: next })
-        .eq('id', item.id)
-      if (error) throw error
-      softHaptic()
-      show({ message: next ? `Revealed "${item.title}" to ${otherName} 🎁` : 'Hidden privately again.' })
-      if (next) {
+      if (confirmReveal.kind === 'single') {
+        const { item } = confirmReveal
+        if (item.revealed) {
+          setConfirmReveal(null)
+          return
+        }
+        const { error } = await supabase
+          .from('wishlist_items')
+          .update({ revealed: true })
+          .eq('id', item.id)
+        if (error) throw error
+        setConfirmReveal(null)
+        softHaptic()
+        show({ message: `Revealed "${item.title}" to ${otherName} 🎁` })
         void sendPushNotice({
           type: 'wishlist',
           title: `🎁 ${myName} revealed a wishlist item`,
@@ -168,34 +235,34 @@ export function SecretWishlistTab() {
           url: PATHS.wishlist,
           tag: `wishlist-${item.id}`,
         })
+      } else {
+        const { label, items: groupItems } = confirmReveal
+        const ids = groupItems.filter((i) => !i.revealed).map((i) => i.id)
+        if (ids.length === 0) {
+          setConfirmReveal(null)
+          return
+        }
+        const { error } = await supabase
+          .from('wishlist_items')
+          .update({ revealed: true })
+          .in('id', ids)
+        if (error) throw error
+        setConfirmReveal(null)
+        softHaptic()
+        show({ message: `Revealed all ${ids.length} items for ${label} 🎁` })
+        void sendPushNotice({
+          type: 'wishlist',
+          title: `🎁 ${myName} revealed their ${label} wishlist`,
+          body: `${ids.length} items are ready to peek at!`,
+          url: PATHS.wishlist,
+          tag: `wishlist-${ids[0]}`,
+        })
       }
       await Promise.all([loaded.reload(), refresh()])
     } catch {
       show({ message: SAVE_PROBLEM })
-    }
-  }
-
-  async function revealOccasion(groupLabel: string, groupItems: WishlistItemRow[]) {
-    const ids = groupItems.filter((i) => !i.revealed).map((i) => i.id)
-    if (ids.length === 0) return
-    try {
-      const { error } = await supabase
-        .from('wishlist_items')
-        .update({ revealed: true })
-        .in('id', ids)
-      if (error) throw error
-      softHaptic()
-      show({ message: `Revealed all ${ids.length} items for ${groupLabel} 🎁` })
-      void sendPushNotice({
-        type: 'wishlist',
-        title: `🎁 ${myName} revealed their ${groupLabel} wishlist`,
-        body: `${ids.length} items are ready to peek at!`,
-        url: PATHS.wishlist,
-        tag: `wishlist-${ids[0]}`,
-      })
-      await Promise.all([loaded.reload(), refresh()])
-    } catch {
-      show({ message: SAVE_PROBLEM })
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -218,6 +285,11 @@ export function SecretWishlistTab() {
 
   async function deleteItem(item: WishlistItemRow) {
     if (item.owner_id !== meId) return
+    if (!canDeleteWishlistItem(item, meId, new Date())) {
+      setNowMs(Date.now())
+      show({ message: 'Secret wishes can only be deleted within 24 hours of adding.' })
+      return
+    }
     try {
       const { data, error } = await supabase.from('wishlist_items').delete().eq('id', item.id).select('id')
       if (error) throw error
@@ -225,8 +297,13 @@ export function SecretWishlistTab() {
         show({ message: 'Wishlist item removed.' })
         await Promise.all([loaded.reload(), refresh()])
       }
-    } catch {
-      show({ message: SAVE_PROBLEM })
+    } catch (err) {
+      const msg = (err as { message?: string } | null)?.message ?? ''
+      show({
+        message: /24 hours/i.test(msg)
+          ? 'Secret wishes can only be deleted within 24 hours of adding.'
+          : SAVE_PROBLEM,
+      })
     }
   }
 
@@ -236,7 +313,7 @@ export function SecretWishlistTab() {
         <div>
           <h2 className="text-xl font-semibold">Secret Wishlist</h2>
           <p className="text-sm text-ink-soft">
-            Items stay completely private to you until you reveal them individually or by occasion.
+            Items stay completely private until you reveal them (permanent once revealed). You can edit or delete wishes for 24 hours after adding.
           </p>
         </div>
         <button type="button" className="btn-primary !px-4 text-sm" onClick={openAdd}>
@@ -282,7 +359,7 @@ export function SecretWishlistTab() {
                       <button
                         type="button"
                         className="btn-soft !px-4 text-xs"
-                        onClick={() => void revealOccasion(group.label, group.items)}
+                        onClick={() => setConfirmReveal({ kind: 'occasion', label: group.label, items: group.items })}
                       >
                         Reveal all for {group.label}
                       </button>
@@ -291,6 +368,8 @@ export function SecretWishlistTab() {
                   <div className="grid gap-3 sm:grid-cols-2">
                     {group.items.map((item) => {
                       const safeLink = safeHttpUrl(item.link)
+                      const canEdit = canEditWishlistItem(item, meId, nowDate)
+                      const canDelete = canDeleteWishlistItem(item, meId, nowDate)
                       return (
                         <article key={item.id} className="card flex flex-col gap-2.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -304,7 +383,11 @@ export function SecretWishlistTab() {
                             )}
                           </div>
                           <h4 className="text-base font-semibold text-ink">{item.title}</h4>
-                          {item.note && <p className="text-sm text-ink-soft">{item.note}</p>}
+                          {item.note && (
+                            <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-ink-soft">
+                              <LinkedText text={item.note} />
+                            </p>
+                          )}
                           {safeLink && (
                             <a
                               href={safeLink}
@@ -315,27 +398,34 @@ export function SecretWishlistTab() {
                               Open link ↗
                             </a>
                           )}
-                          <div className="mt-auto flex flex-wrap gap-2 pt-1">
-                            <button
-                              type="button"
-                              aria-pressed={item.revealed}
-                              className={item.revealed ? 'btn-soft !px-3 text-xs' : 'btn-primary !px-3 text-xs'}
-                              onClick={() => void toggleReveal(item)}
-                            >
-                              {item.revealed ? 'Hide again' : 'Reveal'}
-                            </button>
-                            <button type="button" className="btn-soft !px-3 text-xs" onClick={() => openEdit(item)}>
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-soft !px-3 text-xs"
-                              aria-label={`Delete ${item.title}`}
-                              onClick={() => void deleteItem(item)}
-                            >
-                              Delete
-                            </button>
-                          </div>
+                          {(!item.revealed || canEdit || canDelete) && (
+                            <div className="mt-auto flex flex-wrap gap-2 pt-1">
+                              {!item.revealed && (
+                                <button
+                                  type="button"
+                                  className="btn-primary !px-3 text-xs"
+                                  onClick={() => setConfirmReveal({ kind: 'single', item })}
+                                >
+                                  Reveal
+                                </button>
+                              )}
+                              {canEdit && (
+                                <button type="button" className="btn-soft !px-3 text-xs" onClick={() => openEdit(item)}>
+                                  Edit
+                                </button>
+                              )}
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  className="btn-soft !px-3 text-xs"
+                                  aria-label={`Delete ${item.title}`}
+                                  onClick={() => void deleteItem(item)}
+                                >
+                                  Delete
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </article>
                       )
                     })}
@@ -362,7 +452,11 @@ export function SecretWishlistTab() {
                   return (
                     <article key={item.id} className="card flex flex-col gap-2.5">
                       <h4 className="text-base font-semibold text-ink">{item.title}</h4>
-                      {item.note && <p className="text-sm text-ink-soft">{item.note}</p>}
+                      {item.note && (
+                        <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-ink-soft">
+                          <LinkedText text={item.note} />
+                        </p>
+                      )}
                       {safeLink && (
                         <a
                           href={safeLink}
@@ -408,7 +502,7 @@ export function SecretWishlistTab() {
               type="text"
               maxLength={120}
               className="field"
-              placeholder="Soft knit scarf"
+              placeholder="Soft knit scarf…"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
@@ -437,7 +531,7 @@ export function SecretWishlistTab() {
               id="wish-link"
               type="text"
               className="field"
-              placeholder="https://example.com/item"
+              placeholder="https://example.com/item…"
               value={link}
               onChange={(e) => setLink(e.target.value)}
             />
@@ -473,6 +567,47 @@ export function SecretWishlistTab() {
             </button>
           </div>
         </form>
+      </Sheet>
+
+      <Sheet
+        open={Boolean(confirmReveal)}
+        onClose={() => {
+          if (!busy) setConfirmReveal(null)
+        }}
+        title={
+          confirmReveal?.kind === 'occasion'
+            ? `Reveal all for ${confirmReveal.label}?`
+            : 'Reveal this wish?'
+        }
+        autoFocusField={false}
+      >
+        {confirmReveal && (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-ink-soft">
+              {confirmReveal.kind === 'occasion'
+                ? `Once you reveal all ${confirmReveal.items.filter((i) => !i.revealed).length} hidden wishes for ${confirmReveal.label} to ${otherName}, they can't be hidden or edited again.`
+                : `Once you reveal "${confirmReveal.item.title}" to ${otherName}, it can't be hidden or edited again.`}
+            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                className="btn-soft"
+                disabled={busy}
+                onClick={() => setConfirmReveal(null)}
+              >
+                Keep secret
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={busy}
+                onClick={() => void confirmAndReveal()}
+              >
+                {busy ? 'Revealing…' : 'Yes, reveal permanently 🎁'}
+              </button>
+            </div>
+          </div>
+        )}
       </Sheet>
     </div>
   )

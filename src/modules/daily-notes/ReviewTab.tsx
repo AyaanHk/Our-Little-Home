@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
+import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
@@ -29,19 +30,25 @@ function ReviewCard({ title, review, className = '' }: { title: string; review: 
       {review.high && (
         <div>
           <p className="text-xs font-semibold text-ink-soft">High</p>
-          <p className="whitespace-pre-wrap break-words text-sm text-ink">{review.high}</p>
+          <p className="whitespace-pre-wrap break-words text-sm text-ink">
+            <LinkedText text={review.high} />
+          </p>
         </div>
       )}
       {review.low && (
         <div>
           <p className="text-xs font-semibold text-ink-soft">Low</p>
-          <p className="whitespace-pre-wrap break-words text-sm text-ink">{review.low}</p>
+          <p className="whitespace-pre-wrap break-words text-sm text-ink">
+            <LinkedText text={review.low} />
+          </p>
         </div>
       )}
       {review.next_week && (
         <div>
           <p className="text-xs font-semibold text-ink-soft">Next week</p>
-          <p className="whitespace-pre-wrap break-words text-sm text-ink">{review.next_week}</p>
+          <p className="whitespace-pre-wrap break-words text-sm text-ink">
+            <LinkedText text={review.next_week} />
+          </p>
         </div>
       )}
     </div>

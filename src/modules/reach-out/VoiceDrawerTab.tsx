@@ -3,6 +3,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
+import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
@@ -464,7 +465,11 @@ export function VoiceDrawerTab() {
                       ))}
                     </div>
 
-                    {note.caption && <p className="text-sm text-ink">{note.caption}</p>}
+                    {note.caption && (
+                      <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-ink">
+                        <LinkedText text={note.caption} />
+                      </p>
+                    )}
 
                     {audioUrl ? (
                       <audio

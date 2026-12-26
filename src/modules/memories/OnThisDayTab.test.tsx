@@ -261,4 +261,42 @@ describe('OnThisDayTab', () => {
       expect.objectContaining({ message: expect.stringContaining('Sent Moonie a warm hug') }),
     )
   })
+
+  it('renders URLs inside resurfaced notes as safe clickable links without toggling collapse', async () => {
+    const longWithLink = `Look at https://example.com/memory ${'warm '.repeat(50)}`
+    fromMock.mockImplementation((table: string) => {
+      if (table === 'notes') {
+        return makeSelectQuery([
+          {
+            id: 'n-link',
+            author_id: 'other',
+            created_at: '2025-12-20T09:00:00Z',
+            kind: 'sweet',
+            body: longWithLink,
+            photo_path: null,
+          },
+        ])
+      }
+      return makeSelectQuery([])
+    })
+
+    await act(async () => {
+      root.render(<OnThisDayTab />)
+    })
+
+    const link = container.querySelector('a[href="https://example.com/memory"]') as HTMLAnchorElement | null
+    expect(link).not.toBeNull()
+    expect(link?.getAttribute('target')).toBe('_blank')
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer')
+
+    const expandBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Tap to expand'),
+    )!
+    expect(expandBtn.getAttribute('aria-expanded')).toBe('false')
+
+    await act(async () => {
+      link!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    })
+    expect(expandBtn.getAttribute('aria-expanded')).toBe('false')
+  })
 })

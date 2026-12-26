@@ -2,7 +2,7 @@
 
 A cozy, private web app & installable phone PWA built for two. React + Vite + TypeScript + Tailwind CSS on the frontend, Supabase for sign-in, Postgres, Row Level Security, Realtime, Storage & Edge Functions, and GitHub Pages for hosting — everything runs on free plans.
 
-> **Current release:** version 0.7.0 (Phase 7 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), Play Together (Know-Me Quiz, Co-op Puzzles, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), live Realtime + Presence, and optional Web Push notifications.
+> **Current release:** version 0.7.1 (Phase 7 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), Play Together (Know-Me Quiz, Co-op Puzzles, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), live Realtime + Presence, and optional Web Push notifications.
 
 ---
 
@@ -116,6 +116,8 @@ Open **Supabase Dashboard → SQL Editor → New query**. Copy and paste each fi
 21. `supabase/migrations/0021_on_this_day_notes_timeline_only.sql` — Restricts `get_corner_snapshot()`'s `onThisDayCount` to published notes and timeline milestones (excluding daily selfies and daily questions)
 22. `supabase/migrations/0022_phase6_audit_hardening.sql` — Hardens Phase 6: per-person `opened_a_at`/`opened_b_at` & `notified_a_at`/`notified_b_at` on capsules, recipient-only unsealing, locked capsule storage delete after 30 min, content-free `capsule_sealed` feed sync, creator-only Timeline & Corkboard caption edits, unified `on_this_day_memories()`/`on_this_day_count()` RPCs, server-clock `purge_expired_soft_deleted_memories()`, and extracted `snapshot_reach_out()`/`snapshot_memories()` helpers
 23. `supabase/migrations/0023_play_together_adventures.sql` — Hardens Phase 7: scoped hidden-until-both `quiz_answers` (`unique (question_id, about_id, answered_by)`), column-sealed `puzzles` (`get_coop_puzzles()` / `solve_coop_puzzle()`) + `puzzle_messages`, hidden-until-both `this_or_that_choices`, guarded `goals` + `water_goal()` (preserving selfie auto-watering), `bucket_places`, role-scoped `adventure_ideas` ratings, `wishlist_items` safe `https://` links + partner `got_it`, `bucket/` & `adventures/` storage policies, curated seeds, `snapshot_play_adventures()` inside `get_corner_snapshot()`, and Realtime + `REPLICA IDENTITY FULL`
+24. `supabase/migrations/0024_phase7_romantic_polish.sql` — Adds `'romantic'` quiz category, replaces 7 generic unanswered seeded quiz questions with 12 romantic ones, adds 14 cute romantic This or That pairs, and expands `adventure_ideas` categories (including `'romantic'`, `'date_night'`, `'travel'`, `'movies'`, `'games'`, and `'other'`)
+25. `supabase/migrations/0025_wishlist_windows_irreversible_reveal.sql` — Enforces Secret Wishlist 24-hour edit/delete windows, locks edits once revealed, and makes revealing irreversible (with confirmation prompt in the UI)
 
 ---
 

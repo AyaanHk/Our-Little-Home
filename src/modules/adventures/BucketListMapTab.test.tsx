@@ -70,7 +70,7 @@ describe('BucketListMapTab', () => {
     let deleteReturnsRow = false
     const places = [
       { id: 'b1', created_at: 't1', created_by: 'me', title: 'Istanbul', lat: 41.0082, lng: 28.9784, status: 'visited', visited_on: '2026-05-01', note: 'Bosporus ferry', photo_path: 'bucket/me/ist.webp' },
-      { id: 'b2', created_at: 't2', created_by: 'other', title: 'Reykjavik', lat: 64.1466, lng: -21.9426, status: 'dreaming', visited_on: null, note: 'Aurora sky', photo_path: null },
+      { id: 'b2', created_at: 't2', created_by: 'other', title: 'Reykjavik', lat: 64.1466, lng: -21.9426, status: 'dreaming', visited_on: null, note: 'Aurora sky https://example.com/aurora', photo_path: null },
     ]
 
     fromMock.mockImplementation(() => ({
@@ -99,6 +99,7 @@ describe('BucketListMapTab', () => {
     expect(container.querySelector('svg[aria-label="Pastel world map of bucket list places"]')).not.toBeNull()
     expect(container.textContent).toContain('Istanbul')
     expect(container.textContent).toContain('Reykjavik')
+    expect(container.querySelector('a[href="https://example.com/aurora"]')).not.toBeNull()
 
     // Filter to Dreaming only
     const dreamingBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.startsWith('Dreaming ('))!
@@ -151,5 +152,36 @@ describe('BucketListMapTab', () => {
       dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     })
     expect(inserts[0]).toMatchObject({ title: 'Kyoto', lat: 35.0116, lng: 135.7681, status: 'dreaming' })
+  })
+
+  it('auto-fills the nearest place name when tapping the map to place a pin', async () => {
+    fromMock.mockImplementation(() => ({
+      select: () => ({ order: async () => ({ data: [], error: null }) }),
+    }))
+
+    await act(async () => {
+      root.render(<BucketListMapTab />)
+    })
+
+    const tapBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Tap map to place'),
+    )!
+    await act(async () => {
+      tapBtn.click()
+    })
+
+    const svg = container.querySelector('svg[aria-label="Pastel world map of bucket list places"]') as SVGSVGElement
+    Object.defineProperty(svg, 'getBoundingClientRect', {
+      value: () => ({ left: 0, top: 0, width: 1000, height: 500, right: 1000, bottom: 500 }),
+    })
+
+    // Bali (-8.3405, 115.092) -> x = ((115.092 + 180) / 360) * 1000 ≈ 819.7, y = ((90 + 8.3405) / 180) * 500 ≈ 273.2
+    await act(async () => {
+      svg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 820, clientY: 273 }))
+    })
+
+    const dialog = document.body.querySelector('[role="dialog"]')!
+    const titleInput = dialog.querySelector('#bucket-title') as HTMLInputElement
+    expect(titleInput.value).toBe('Bali')
   })
 })

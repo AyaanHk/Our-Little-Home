@@ -46,7 +46,7 @@ export function KnowMeQuizTab() {
   const [rowError, setRowError] = useState<Record<string, string>>({})
   const [sheetOpen, setSheetOpen] = useState(false)
   const [newText, setNewText] = useState('')
-  const [newCategory, setNewCategory] = useState<QuizCategory>('favorites')
+  const [newCategory, setNewCategory] = useState<QuizCategory>('romantic')
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -387,7 +387,7 @@ export function KnowMeQuizTab() {
               rows={3}
               maxLength={200}
               className="field min-h-[88px] resize-y"
-              placeholder="What is my ultimate late-night snack?"
+              placeholder="What little thing makes me blush the fastest?…"
               value={newText}
               onChange={(e) => setNewText(e.target.value)}
             />

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
+import { LinkedText } from '../../components/LinkedText'
 import { MoodOrb } from '../../components/MoodOrb'
 import { MOODS, SHAPE_CHOICES, moodFor } from '../../lib/moods'
 import { orbShape, type OrbShape } from '../../lib/orb'
@@ -75,7 +76,11 @@ export function OrbTab() {
           />
           <p className="font-heading text-lg font-semibold">You</p>
           <p className="text-sm text-ink-soft">{myDef ? myDef.label : 'not shared yet'}</p>
-          {mySaved?.note && <p className="font-hand text-2xl text-ink">“{mySaved.note}”</p>}
+          {mySaved?.note && (
+            <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-hand text-2xl text-ink">
+              “<LinkedText text={mySaved.note} />”
+            </p>
+          )}
         </div>
 
         {other && (
@@ -88,7 +93,11 @@ export function OrbTab() {
             />
             <p className="font-heading text-lg font-semibold">{otherName}</p>
             <p className="text-sm text-ink-soft">{otherDef ? otherDef.label : 'not shared yet'}</p>
-            {otherSaved?.note && <p className="font-hand text-2xl text-ink">“{otherSaved.note}”</p>}
+            {otherSaved?.note && (
+              <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-hand text-2xl text-ink">
+                “<LinkedText text={otherSaved.note} />”
+              </p>
+            )}
           </div>
         )}
       </section>

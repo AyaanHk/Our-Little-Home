@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { useToast } from '../../app/Toast'
 import { Avatar } from '../../components/Avatar'
+import { LinkedText } from '../../components/LinkedText'
 import { SignedImage, type ImageDimensions } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
@@ -300,7 +301,7 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, co
           setExpanded(true)
         }}
       >
-        {note.body}
+        {note.body && <LinkedText text={note.body} />}
       </p>
 
       {note.photo_path && !isCollapsed && (

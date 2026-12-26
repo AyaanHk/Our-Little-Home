@@ -3,6 +3,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
+import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { SignedImage } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
@@ -286,7 +287,7 @@ export function OnThisDayTab() {
                           className={`whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-ink-soft${isCollapsed ? ' note-body-clamped cursor-pointer' : ''}`}
                           onClick={handleBodyClick}
                         >
-                          {item.body}
+                          <LinkedText text={item.body} />
                         </p>
                       )}
                     </div>
@@ -296,7 +297,7 @@ export function OnThisDayTab() {
                         className={`whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-hand text-xl leading-relaxed text-ink${isCollapsed ? ' note-body-clamped cursor-pointer' : ''}`}
                         onClick={handleBodyClick}
                       >
-                        {item.body}
+                        <LinkedText text={item.body} />
                       </p>
                     )
                   )}

@@ -84,6 +84,8 @@ describe('AdventureWheelTab', () => {
 
     expect(container.querySelector('svg[aria-label="Adventure spin wheel"]')).not.toBeNull()
     expect(container.textContent).toContain('Avg 4.5/5')
+    expect(container.textContent).toContain('Romantic')
+    expect(container.textContent).toContain('Other')
 
     // Filter to long-distance friendly -> hides Local hike
     const ldBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Long-distance friendly'))!

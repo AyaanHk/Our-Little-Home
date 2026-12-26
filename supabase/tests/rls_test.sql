@@ -1956,5 +1956,117 @@ begin
     perform t.logout();
   end;
 
+  -- =========================================================================
+  -- Section 36: Phase 7 romantic polish (0024_phase7_romantic_polish.sql)
+  -- =========================================================================
+  declare
+    v_rom_quiz int := 0;
+    v_boring_left int := 0;
+    v_rom_tot int := 0;
+    v_adv_id uuid;
+  begin
+    -- Romantic quiz seeds exist and unanswered boring seeds were removed
+    select count(*)::int into v_rom_quiz
+      from public.quiz_questions
+     where created_by is null
+       and category = 'romantic';
+    assert v_rom_quiz >= 10, 'expected >= 10 romantic seeded quiz questions, got ' || v_rom_quiz;
+
+    select count(*)::int into v_boring_left
+      from public.quiz_questions q
+     where q.created_by is null
+       and lower(btrim(q.text)) in (
+         'which flower or plant feels the most like me?',
+         'if i woke up with an unexpected day off, how would i spend the morning?',
+         'if i could learn one cozy hobby overnight, which one would it be?',
+         'which fictional pet or sidekick matches my chaotic energy?',
+         'if i were a weather forecast, what would my sunny-to-sleepy label be?',
+         'what random skill am i secretly proud of?',
+         'if i had a superpower only useful on weekends, what would i pick?'
+       )
+       and not exists (select 1 from public.quiz_answers qa where qa.question_id = q.id);
+    assert v_boring_left = 0, 'expected 0 unanswered boring seeded quiz questions, got ' || v_boring_left;
+
+    -- Cute romantic This or That pairs exist
+    select count(*)::int into v_rom_tot
+      from public.this_or_that_pairs
+     where lower(btrim(option_a)) in ('long cuddles', 'forehead kisses', 'slow kisses', 'holding hands everywhere')
+       and created_by is null;
+    assert v_rom_tot >= 4, 'expected romantic This or That pairs, got ' || v_rom_tot;
+
+    -- Expanded adventure_ideas categories accept romantic/date_night/travel/movies/games/other and reject invalid
+    perform t.login('A');
+    insert into public.adventure_ideas(title, category) values ('Candlelight roof', 'romantic') returning id into v_adv_id;
+    insert into public.adventure_ideas(title, category) values ('Bistro evening', 'date_night') returning id into v_adv_id;
+    insert into public.adventure_ideas(title, category) values ('Weekend getaway', 'travel') returning id into v_adv_id;
+    insert into public.adventure_ideas(title, category) values ('Cozy film night', 'movies') returning id into v_adv_id;
+    insert into public.adventure_ideas(title, category) values ('Card duel', 'games') returning id into v_adv_id;
+    insert into public.adventure_ideas(title, category) values ('Surprise idea', 'other') returning id into v_adv_id;
+    assert t.fails(
+      'insert into public.adventure_ideas(title, category) values (''Bad cat'', ''not_a_real_cat'')'
+    ), 'invalid adventure category should be rejected';
+    perform t.logout();
+  end;
+
+  -- =========================================================================
+  -- Section 37: Secret Wishlist 24h edit/delete windows & irreversible reveal
+  -- (0025_wishlist_windows_irreversible_reveal.sql)
+  -- =========================================================================
+  declare
+    v_w_fresh uuid;
+    v_w_old_priv uuid;
+    v_w_old_rev uuid;
+  begin
+    -- Fresh private wish can be edited within 24h
+    perform t.login('A');
+    insert into public.wishlist_items(title, note, revealed)
+      values ('Fresh wish', 'Initial note', false)
+      returning id into v_w_fresh;
+    update public.wishlist_items set title = 'Fresh wish edited', note = 'Updated note' where id = v_w_fresh;
+    assert (select title from public.wishlist_items where id = v_w_fresh) = 'Fresh wish edited',
+      'owner should be able to edit fresh private wish';
+
+    -- Revealing locks content edits and cannot be undone, but delete within 24h still works
+    update public.wishlist_items set revealed = true where id = v_w_fresh;
+    assert t.fails(format('update public.wishlist_items set revealed = false where id = %L', v_w_fresh)),
+      'owner hid an already revealed wish';
+    assert t.fails(format('update public.wishlist_items set title = ''Edited after reveal'' where id = %L', v_w_fresh)),
+      'owner edited title of revealed wish';
+    assert t.fails(format('update public.wishlist_items set note = ''Edited note'' where id = %L', v_w_fresh)),
+      'owner edited note of revealed wish';
+    assert t.fails(format('update public.wishlist_items set occasion = ''Birthday'' where id = %L', v_w_fresh)),
+      'owner edited occasion of revealed wish';
+    delete from public.wishlist_items where id = v_w_fresh;
+    assert not exists (select 1 from public.wishlist_items where id = v_w_fresh),
+      'owner should be able to delete wish within 24h';
+
+    -- Create two wishes and backdate them >24h as ownerless SQL (simulating elapsed time)
+    insert into public.wishlist_items(title, revealed) values ('Old private wish', false) returning id into v_w_old_priv;
+    insert into public.wishlist_items(title, revealed) values ('Old revealed wish', true) returning id into v_w_old_rev;
+    perform t.logout();
+
+    update public.wishlist_items set created_at = now() - interval '25 hours' where id in (v_w_old_priv, v_w_old_rev);
+
+    perform t.login('A');
+    assert t.fails(format('update public.wishlist_items set title = ''Too late'' where id = %L', v_w_old_priv)),
+      'owner edited private wish after 24h';
+    assert t.fails(format('delete from public.wishlist_items where id = %L', v_w_old_priv)),
+      'owner deleted private wish after 24h';
+    assert t.fails(format('delete from public.wishlist_items where id = %L', v_w_old_rev)),
+      'owner deleted revealed wish after 24h';
+    -- Revealing a >24h private wish is still allowed
+    update public.wishlist_items set revealed = true where id = v_w_old_priv;
+    assert (select revealed from public.wishlist_items where id = v_w_old_priv) = true,
+      'owner should still be able to reveal a private wish after 24h';
+    assert t.fails('select public.wishlist_items_delete_guard()'),
+      'authenticated called wishlist_items_delete_guard';
+    perform t.logout();
+
+    perform set_config('role', 'anon', true);
+    assert t.fails('select public.wishlist_items_delete_guard()'),
+      'anon called wishlist_items_delete_guard';
+    perform t.logout();
+  end;
+
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

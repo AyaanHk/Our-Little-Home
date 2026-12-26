@@ -1,10 +1,16 @@
 import {
+  ADVENTURE_CATEGORIES,
   CITY_PRESETS,
+  WISHLIST_DELETE_WINDOW_MS,
+  WISHLIST_EDIT_WINDOW_MS,
   averageAdventureRating,
+  canDeleteWishlistItem,
+  canEditWishlistItem,
   computeGoalStage,
   computeWheelRotation,
   findCityPresets,
   groupWishlistByOccasion,
+  nearestPlaceForCoords,
   pickWheelWinner,
   projectLatLng,
   safeHttpUrl,
@@ -27,11 +33,46 @@ describe('adventures helpers', () => {
     expect(back.lng).toBeCloseTo(kyoto.lng, 3)
   })
 
-  it('includes curated city presets and supports case-insensitive search', () => {
+  it('includes curated city presets with top-6 dream destinations and supports case-insensitive search', () => {
     expect(CITY_PRESETS.length).toBeGreaterThanOrEqual(24)
+    expect(findCityPresets('', 6).map((c) => c.name)).toEqual([
+      'Bali',
+      'Maldives',
+      'Dubai',
+      'Istanbul',
+      'Paris',
+      'Santorini',
+    ])
     expect(findCityPresets('kyoto')[0]?.name).toBe('Kyoto')
     expect(findCityPresets('pakistan').length).toBeGreaterThanOrEqual(3)
     expect(findCityPresets('   ', 4)).toHaveLength(4)
+  })
+
+  it('infers nearest city or geographic region name for clicked map coordinates', () => {
+    expect(nearestPlaceForCoords(-8.34, 115.09)).toEqual({
+      name: 'Bali',
+      label: 'Bali, Indonesia',
+      exact: true,
+    })
+    expect(nearestPlaceForCoords(48.9, 2.4)).toEqual({
+      name: 'Paris',
+      label: 'Paris, France',
+      exact: true,
+    })
+    // Open ocean far from any city preset still yields a real place name
+    const ocean = nearestPlaceForCoords(-45, -140)
+    expect(ocean.exact).toBe(false)
+    expect(ocean.name).toBe('Pacific Ocean')
+  })
+
+  it('includes romantic, date_night, travel, movies, games, and other adventure categories', () => {
+    const ids = ADVENTURE_CATEGORIES.map((c) => c.id)
+    expect(ids).toContain('romantic')
+    expect(ids).toContain('date_night')
+    expect(ids).toContain('travel')
+    expect(ids).toContain('movies')
+    expect(ids).toContain('games')
+    expect(ids).toContain('other')
   })
 
   it('picks a wheel winner and computes rotation landing at the top pointer', () => {
@@ -87,5 +128,28 @@ describe('adventures helpers', () => {
       { label: 'Winter', ids: ['2', '3'] },
       { label: 'Anytime', ids: ['1'] },
     ])
+  })
+
+  it('enforces 24h edit/delete windows and revealed edit lock on wishlist items', () => {
+    const baseMs = Date.parse('2026-12-27T00:00:00Z')
+    const freshPriv = { owner_id: 'me', created_at: '2026-12-27T00:00:00Z', revealed: false }
+    const freshRev = { owner_id: 'me', created_at: '2026-12-27T00:00:00Z', revealed: true }
+    const badDate = { owner_id: 'me', created_at: 'not-a-date', revealed: false }
+
+    const at24h = new Date(baseMs + WISHLIST_EDIT_WINDOW_MS)
+    const past24h = new Date(baseMs + WISHLIST_DELETE_WINDOW_MS + 1)
+
+    expect(canEditWishlistItem(freshPriv, 'me', at24h)).toBe(true)
+    expect(canEditWishlistItem(freshPriv, 'me', past24h)).toBe(false)
+    expect(canEditWishlistItem(freshRev, 'me', new Date(baseMs + 1000))).toBe(false)
+    expect(canEditWishlistItem(freshPriv, 'other', new Date(baseMs + 1000))).toBe(false)
+    expect(canEditWishlistItem(badDate, 'me', new Date(baseMs + 1000))).toBe(false)
+
+    expect(canDeleteWishlistItem(freshPriv, 'me', at24h)).toBe(true)
+    expect(canDeleteWishlistItem(freshRev, 'me', at24h)).toBe(true)
+    expect(canDeleteWishlistItem(freshPriv, 'me', past24h)).toBe(false)
+    expect(canDeleteWishlistItem(freshRev, 'me', past24h)).toBe(false)
+    expect(canDeleteWishlistItem(freshPriv, 'other', new Date(baseMs + 1000))).toBe(false)
+    expect(canDeleteWishlistItem(badDate, 'me', new Date(baseMs + 1000))).toBe(false)
   })
 })

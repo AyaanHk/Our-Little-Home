@@ -3,6 +3,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
+import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
@@ -430,7 +431,9 @@ export function CoopPuzzlesTab() {
                               </button>
                             )}
                           </div>
-                          <p className="text-sm text-ink">{msg.body}</p>
+                          <p className="text-sm text-ink">
+                            <LinkedText text={msg.body} />
+                          </p>
                         </li>
                       )
                     })}
@@ -486,7 +489,7 @@ export function CoopPuzzlesTab() {
               type="text"
               maxLength={80}
               className="field"
-              placeholder="Morning mystery"
+              placeholder="Morning mystery…"
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
             />
@@ -526,7 +529,7 @@ export function CoopPuzzlesTab() {
               type="text"
               maxLength={120}
               className="field"
-              placeholder="Single word or short phrase"
+              placeholder="Single word or short phrase…"
               value={newAnswer}
               onChange={(e) => setNewAnswer(e.target.value)}
             />

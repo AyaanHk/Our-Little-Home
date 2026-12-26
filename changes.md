@@ -1,3 +1,16 @@
+# Changes — Version 0.7.1 (Phase 7 Romantic Polish, Smart Map Naming & Linkify)
+
+- **Romantic Quiz & This or That (`0024_phase7_romantic_polish.sql`):** Added `'romantic'` quiz category, safely removed 7 unanswered generic seeded quiz questions, added 12 closer romantic quiz questions, and added 14 cute romantic This or That pairs (cuddles, hugs, kisses, and cozy moments).
+- **Bucket List Map smart naming & top-6 destinations (`src/lib/adventures.ts`, `BucketListMapTab.tsx`):** Reordered the default 6 suggested cities to **Bali, Maldives, Dubai, Istanbul, Paris, Santorini** (all other cities remain searchable), and added offline Haversine + geographic-region reverse lookup (`nearestPlaceForCoords`) so tapping anywhere on the SVG map automatically pre-fills a place name instead of leaving the title blank.
+- **Expanded Adventure Wheel categories (`0024`, `src/lib/adventures.ts`, `AdventureWheelTab.tsx`):** Added `romantic`, `date_night`, `travel`, `movies`, `games`, and `other` categories alongside `cozy`, `food`, `outdoors`, and `creative`.
+- **Goals Garden default target (`GoalsGardenTab.tsx`):** Changed the Plant Goal default/placeholder target from `7` to `10` to match the `"Take 10 sunset walks…"` placeholder.
+- **Lighter placeholder styling (`src/styles/globals.css`):** Softened placeholder text globally across light & night themes using `color-mix()` + italic styling so placeholders clearly read as hints rather than entered text.
+- **Auto-detected clickable links (`src/lib/linkify.ts`, `src/components/LinkedText.tsx`):** Added safe `http://`/`https://`/`www.` link rendering (underlined, styled, `target="_blank" rel="noopener noreferrer"`, stopping click propagation inside expandable cards) across Daily Notes (`NoteCard`, `JarTab`, `QuestionTab`, `ReviewTab`), Reach Out (`MailboxTab`, `PromisesTab`, `VoiceDrawerTab`), Memories (`TimelinePathTab`, `CapsuleRevealModal`, `OnThisDayTab`, `CorkboardTab`), Mood & Weather (`OrbTab`, `ComfortTab`), Co-op Puzzles chat, Bucket List notes, and Secret Wishlist notes.
+- **Tests & version sync:** Added `linkify.test.ts`, `LinkedText.test.tsx`, `rls_test.sql` Section 36, updated Phase 7 / Memories / Notes tests, synced `0.7.1` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+- **Secret Wishlist windows & irreversible reveal (`0025_wishlist_windows_irreversible_reveal.sql`, `SecretWishlistTab.tsx`):** Enforced 24-hour edit and delete windows (with live cutoff timer), locked edits once a wish is revealed, removed `"Hide again"`, and added a confirmation dialog making single and by-occasion reveals permanent (`rls_test.sql` Section 37).
+
+---
+
 # Changes — Version 0.7.0 (Phase 7 — Play Together & Adventures & Dreams)
 
 ## 1. Database, RLS & Edge Functions (`0023`)

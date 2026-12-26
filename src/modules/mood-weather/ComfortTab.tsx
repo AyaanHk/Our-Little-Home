@@ -3,6 +3,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
+import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
@@ -190,7 +191,11 @@ export function ComfortTab() {
                     <span aria-hidden="true">🎁 </span>
                     {p.item || 'A little care package'}
                   </p>
-                  {p.note && <p className="font-hand text-2xl text-ink">“{p.note}”</p>}
+                  {p.note && (
+                    <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-hand text-2xl text-ink">
+                      “<LinkedText text={p.note} />”
+                    </p>
+                  )}
                   <p className="text-xs text-ink-soft">{whenLabel(p.created_at, profile.timezone)}</p>
                 </div>
                 {!p.seen_at ? (

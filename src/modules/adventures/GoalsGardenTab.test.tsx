@@ -107,9 +107,12 @@ describe('GoalsGardenTab', () => {
       addBtn.click()
     })
     const dialog = document.body.querySelector('[role="dialog"]')!
+    const targetInput = dialog.querySelector('#goal-new-target') as HTMLInputElement
+    expect(targetInput.value).toBe('10')
+    expect(targetInput.placeholder).toBe('10')
     await act(async () => {
       setNativeValue(dialog.querySelector('#goal-new-title') as HTMLInputElement, 'Sunset walks')
-      setNativeValue(dialog.querySelector('#goal-new-target') as HTMLInputElement, '10')
+      setNativeValue(targetInput, '10')
     })
     await act(async () => {
       dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))

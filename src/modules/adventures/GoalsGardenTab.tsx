@@ -106,7 +106,7 @@ export function GoalsGardenTab() {
   const [sheetOpen, setSheetOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [plantType, setPlantType] = useState<GoalPlantType>('tulip')
-  const [target, setTarget] = useState('7')
+  const [target, setTarget] = useState('10')
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -187,7 +187,7 @@ export function GoalsGardenTab() {
       })
       if (error) throw error
       setTitle('')
-      setTarget('7')
+      setTarget('10')
       setSheetOpen(false)
       softHaptic()
       show({ message: 'Planted a new seed! 🌱' })
@@ -329,7 +329,7 @@ export function GoalsGardenTab() {
               type="text"
               maxLength={80}
               className="field"
-              placeholder="Take 10 sunset walks"
+              placeholder="Take 10 sunset walks…"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
@@ -345,6 +345,7 @@ export function GoalsGardenTab() {
               min={1}
               max={100}
               className="field"
+              placeholder="10"
               value={target}
               onChange={(e) => setTarget(e.target.value)}
             />

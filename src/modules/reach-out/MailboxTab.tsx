@@ -4,6 +4,7 @@ import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { CozyDateTimePicker } from '../../components/CozyDateTimePicker'
 import { EmptyState } from '../../components/EmptyState'
+import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
@@ -433,8 +434,8 @@ export function MailboxTab() {
                         <span className="text-[10px]">🐾 from the corner</span>
                       </span>
                     </div>
-                    <p className="font-hand whitespace-pre-wrap break-words text-2xl leading-relaxed text-ink">
-                      {l.body}
+                    <p className="font-hand whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-2xl leading-relaxed text-ink">
+                      <LinkedText text={l.body} />
                     </p>
                     {l.photo_path && (
                       <SignedImage
@@ -610,7 +611,7 @@ export function MailboxTab() {
                   <span
                     aria-hidden="true"
                     data-testid="letter-caret-cue"
-                    className="font-hand pointer-events-none absolute left-4 top-2.5 text-2xl leading-relaxed text-ink-soft"
+                    className="font-hand placeholder-hint pointer-events-none absolute left-4 top-2.5 text-2xl leading-relaxed"
                   >
                     <span className="fake-caret" />
                     Dear {otherName}, …

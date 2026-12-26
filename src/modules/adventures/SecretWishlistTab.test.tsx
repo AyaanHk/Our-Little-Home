@@ -50,13 +50,15 @@ describe('SecretWishlistTab', () => {
     container.remove()
   })
 
-  it('keeps wishes private by default, blocks javascript: links, reveals individually & by occasion, and updates only got_it for other', async () => {
+  it('keeps wishes private by default, confirms irreversible reveal, blocks javascript: links, and updates only got_it for other', async () => {
+    const now = Date.now()
+    const freshIso = new Date(now - 60_000).toISOString()
     const inserts: Record<string, unknown>[] = []
     const updates: Array<{ target: string | string[]; patch: Record<string, unknown> }> = []
     const items = [
-      { id: 'w1', created_at: 't1', owner_id: 'me', title: 'Cozy slippers', link: 'https://example.com/slippers', note: null, occasion: 'Winter', revealed: false, got_it: false },
-      { id: 'w2', created_at: 't2', owner_id: 'me', title: 'Wool beanie', link: null, note: null, occasion: 'Winter', revealed: false, got_it: false },
-      { id: 'w3', created_at: 't3', owner_id: 'other', title: 'Matcha set', link: null, note: 'Ceremonial grade', occasion: 'Birthday', revealed: true, got_it: false },
+      { id: 'w1', created_at: freshIso, owner_id: 'me', title: 'Cozy slippers', link: 'https://example.com/slippers', note: null, occasion: 'Winter', revealed: false, got_it: false },
+      { id: 'w2', created_at: freshIso, owner_id: 'me', title: 'Wool beanie', link: null, note: null, occasion: 'Winter', revealed: false, got_it: false },
+      { id: 'w3', created_at: freshIso, owner_id: 'other', title: 'Matcha set', link: null, note: 'Ceremonial grade', occasion: 'Birthday', revealed: true, got_it: false },
     ]
 
     fromMock.mockImplementation(() => ({
@@ -85,10 +87,21 @@ describe('SecretWishlistTab', () => {
     expect(container.textContent).toContain('Private 🤫')
     expect(container.textContent).not.toContain('Matcha set')
 
-    // Reveal all for Winter batch
+    // Reveal all for Winter opens confirmation Sheet first (no DB write yet)
     const revealAllBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Reveal all for Winter'))!
     await act(async () => {
       revealAllBtn.click()
+    })
+    expect(updates).toHaveLength(0)
+    const confirmDialog = document.body.querySelector('[role="dialog"]')!
+    expect(confirmDialog.textContent).toContain("can't be hidden or edited again")
+
+    // Confirming reveals permanently
+    const confirmBtn = Array.from(confirmDialog.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Yes, reveal permanently'),
+    )!
+    await act(async () => {
+      confirmBtn.click()
     })
     expect(updates[0]).toEqual({ target: ['w1', 'w2'], patch: { revealed: true } })
 
@@ -128,5 +141,72 @@ describe('SecretWishlistTab', () => {
       gotItBtn.click()
     })
     expect(updates[1]).toEqual({ target: 'w3', patch: { got_it: true } })
+  })
+
+  it('enforces 24h edit/delete windows, locks edits after reveal, and removes Hide again', async () => {
+    const now = Date.now()
+    const freshIso = new Date(now - 60 * 60 * 1000).toISOString()
+    const oldIso = new Date(now - 25 * 60 * 60 * 1000).toISOString()
+    const updates: Array<{ id: string; patch: Record<string, unknown> }> = []
+    const items = [
+      { id: 'fresh-priv', created_at: freshIso, owner_id: 'me', title: 'Fresh private', link: null, note: null, occasion: null, revealed: false, got_it: false },
+      { id: 'fresh-rev', created_at: freshIso, owner_id: 'me', title: 'Fresh revealed', link: null, note: null, occasion: null, revealed: true, got_it: false },
+      { id: 'old-priv', created_at: oldIso, owner_id: 'me', title: 'Old private', link: null, note: null, occasion: null, revealed: false, got_it: false },
+      { id: 'old-rev', created_at: oldIso, owner_id: 'me', title: 'Old revealed', link: null, note: null, occasion: null, revealed: true, got_it: false },
+    ]
+
+    fromMock.mockImplementation(() => ({
+      select: () => ({ order: async () => ({ data: items, error: null }) }),
+      update: (patch: Record<string, unknown>) => ({
+        eq: async (_c: string, id: string) => {
+          updates.push({ id, patch })
+          return { error: null }
+        },
+      }),
+    }))
+
+    await act(async () => {
+      root.render(<SecretWishlistTab />)
+    })
+
+    const cards = Array.from(container.querySelectorAll('article.card'))
+    expect(cards).toHaveLength(4)
+    expect(container.textContent).not.toContain('Hide again')
+
+    const btnLabels = (card: Element) => Array.from(card.querySelectorAll('button')).map((b) => b.textContent?.trim())
+
+    // Fresh private: Reveal, Edit, Delete all visible
+    expect(btnLabels(cards[0])).toEqual(['Reveal', 'Edit', 'Delete'])
+
+    // Fresh revealed: NO Reveal/Hide, NO Edit, Delete still visible (<24h)
+    expect(btnLabels(cards[1])).toEqual(['Delete'])
+
+    // Old private (>24h): Reveal still visible, NO Edit, NO Delete
+    expect(btnLabels(cards[2])).toEqual(['Reveal'])
+
+    // Old revealed (>24h): NO Reveal/Hide, NO Edit, NO Delete
+    expect(btnLabels(cards[3])).toEqual([])
+
+    // Clicking single Reveal on >24h private wish asks confirmation, Cancel keeps secret, Confirm reveals
+    const oldRevealBtn = Array.from(cards[2].querySelectorAll('button')).find((b) => b.textContent === 'Reveal')!
+    await act(async () => {
+      oldRevealBtn.click()
+    })
+    const keepBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((b) => b.textContent === 'Keep secret')!
+    await act(async () => {
+      keepBtn.click()
+    })
+    expect(updates).toHaveLength(0)
+
+    await act(async () => {
+      oldRevealBtn.click()
+    })
+    const yesBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((b) =>
+      b.textContent?.includes('Yes, reveal permanently'),
+    )!
+    await act(async () => {
+      yesBtn.click()
+    })
+    expect(updates).toEqual([{ id: 'old-priv', patch: { revealed: true } }])
   })
 })

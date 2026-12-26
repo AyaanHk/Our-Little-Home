@@ -4,6 +4,7 @@ import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { CozyDatePicker } from '../../components/CozyDateTimePicker'
 import { EmptyState } from '../../components/EmptyState'
+import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
@@ -339,7 +340,11 @@ export function PromisesTab() {
                         </span>
                       ) : null}
                     </div>
-                    {p.description && <p className="text-sm text-ink-soft">{p.description}</p>}
+                    {p.description && (
+                      <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-ink-soft">
+                        <LinkedText text={p.description} />
+                      </p>
+                    )}
                     <p className="text-xs text-ink-soft">
                       From {otherName} · {whenLabel(p.created_at, profile.timezone)}
                       {p.expires_at && !p.redeemed_at ? ` · Expires ${formatShortDate(p.expires_at, profile.timezone)}` : ''}
@@ -394,7 +399,11 @@ export function PromisesTab() {
                         </span>
                       )}
                     </div>
-                    {p.description && <p className="text-sm text-ink-soft">{p.description}</p>}
+                    {p.description && (
+                      <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-ink-soft">
+                        <LinkedText text={p.description} />
+                      </p>
+                    )}
                     <p className="text-xs text-ink-soft">
                       For {otherName} · {whenLabel(p.created_at, profile.timezone)}
                       {p.expires_at && !p.redeemed_at ? ` · Expires ${formatShortDate(p.expires_at, profile.timezone)}` : ''}

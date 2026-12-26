@@ -3,6 +3,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
+import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
@@ -389,7 +390,7 @@ export function JarTab() {
                   ref={slipTextRef}
                   className="line-clamp-4 w-full min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-hand text-2xl leading-snug text-ink"
                 >
-                  “{picked.body}”
+                  “<LinkedText text={picked.body} />”
                 </p>
                 <p className="text-xs text-ink-soft">
                   {pickedAuthor} · {whenLabel(picked.created_at, profile.timezone)}
@@ -442,7 +443,7 @@ export function JarTab() {
               </span>
             </div>
             <p className="w-full min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-hand text-2xl leading-relaxed text-ink">
-              “{picked.body}”
+              “<LinkedText text={picked.body} />”
             </p>
           </article>
         )}

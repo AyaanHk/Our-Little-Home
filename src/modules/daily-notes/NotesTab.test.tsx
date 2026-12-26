@@ -853,4 +853,38 @@ describe('NotesTab table preview and detail modal', () => {
     expect(store.notes[0].status).toBe('resolved')
     expect(container.textContent).toContain('resolved ✓')
   })
+
+  it('renders links inside NoteCard body as safe clickable anchors without toggling card expand', async () => {
+    store.notes = [
+      makeNote({
+        id: 'n-url',
+        created_at: new Date().toISOString(),
+        kind: 'sweet',
+        body: `Our song: https://example.com/love-song ${'sweet '.repeat(60)}`,
+      }),
+    ]
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <NotesTab />
+        </ToastProvider>,
+      )
+    })
+
+    const link = container.querySelector('a[href="https://example.com/love-song"]') as HTMLAnchorElement | null
+    expect(link).not.toBeNull()
+    expect(link?.getAttribute('target')).toBe('_blank')
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer')
+
+    const expandBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Tap to expand'),
+    )!
+    expect(expandBtn.getAttribute('aria-expanded')).toBe('false')
+
+    await act(async () => {
+      link!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    })
+    expect(expandBtn.getAttribute('aria-expanded')).toBe('false')
+  })
 })

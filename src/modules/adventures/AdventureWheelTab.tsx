@@ -73,7 +73,7 @@ export function AdventureWheelTab() {
 
   const [addOpen, setAddOpen] = useState(false)
   const [newTitle, setNewTitle] = useState('')
-  const [newCategory, setNewCategory] = useState<AdventureCategory>('cozy')
+  const [newCategory, setNewCategory] = useState<AdventureCategory>('romantic')
   const [newLd, setNewLd] = useState(false)
   const [addError, setAddError] = useState('')
   const [addBusy, setAddBusy] = useState(false)
@@ -332,7 +332,7 @@ export function AdventureWheelTab() {
       <section className="card flex flex-col items-center gap-4">
         {activeIdeas.length === 0 ? (
           <EmptyState bare title="No ideas match right now">
-            Add a cozy, outdoors, food, or creative idea to spin!
+            Add a romantic, cozy, food, outdoors, or other idea to spin!
           </EmptyState>
         ) : (
           <>
@@ -538,7 +538,7 @@ export function AdventureWheelTab() {
               type="text"
               maxLength={100}
               className="field"
-              placeholder="Make homemade pizza together"
+              placeholder="Candlelit rooftop dinner or stargazing…"
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
             />

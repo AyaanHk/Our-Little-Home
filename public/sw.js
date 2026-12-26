@@ -1,5 +1,5 @@
 /* global self, URL, setTimeout */
-// sw-version: 0.7.0
+// sw-version: 0.7.1
 // Our Little Home — minimal Web Push service worker (Phase 5)
 // Intentionally does NOT cache app assets yet (deferred to Phase 8 PWA polish)
 // so GitHub Pages updates never get stuck behind stale caches.

@@ -1,3 +1,4 @@
+import { LinkedText } from '../../components/LinkedText'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
 import type { CapsuleRow } from '../../lib/memories'
@@ -63,7 +64,7 @@ export function CapsuleRevealModal({
           {capsule.body && (
             <div className="capsule-letter-box rounded-2xl p-4">
               <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-hand text-2xl leading-relaxed text-ink">
-                {capsule.body}
+                <LinkedText text={capsule.body} />
               </p>
             </div>
           )}

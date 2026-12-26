@@ -398,7 +398,7 @@ export function ThisOrThatTab() {
               type="text"
               maxLength={80}
               className="field"
-              placeholder="Rainy window"
+              placeholder="Forehead kisses…"
               value={optionA}
               onChange={(e) => setOptionA(e.target.value)}
             />
@@ -412,7 +412,7 @@ export function ThisOrThatTab() {
               type="text"
               maxLength={80}
               className="field"
-              placeholder="Golden hour"
+              placeholder="Long cuddles…"
               value={optionB}
               onChange={(e) => setOptionB(e.target.value)}
             />

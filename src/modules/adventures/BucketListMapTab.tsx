@@ -1,14 +1,16 @@
-import { useMemo, useState, type ChangeEvent, type FormEvent, type MouseEvent } from 'react'
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { CozyDatePicker } from '../../components/CozyDateTimePicker'
 import { EmptyState } from '../../components/EmptyState'
+import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
 import {
   findCityPresets,
+  nearestPlaceForCoords,
   projectLatLng,
   unprojectSvg,
   type BucketPlaceRow,
@@ -81,6 +83,7 @@ export function BucketListMapTab() {
   const [photoFile, setPhotoFile] = useState<File | null>(null)
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
+  const autoTitleRef = useRef<string | null>(null)
 
   const loaded = useLoad<BucketPlaceRow[]>(
     async () => {
@@ -126,8 +129,16 @@ export function BucketListMapTab() {
 
   function openAdd(prefillLat?: number, prefillLng?: number) {
     setEditing(null)
-    setTitle('')
-    setCityQuery('')
+    if (prefillLat !== undefined && prefillLng !== undefined) {
+      const guessed = nearestPlaceForCoords(prefillLat, prefillLng)
+      setTitle(guessed.name)
+      setCityQuery(guessed.label)
+      autoTitleRef.current = guessed.name
+    } else {
+      setTitle('')
+      setCityQuery('')
+      autoTitleRef.current = null
+    }
     setLatStr(prefillLat !== undefined ? String(prefillLat) : '')
     setLngStr(prefillLng !== undefined ? String(prefillLng) : '')
     setStatus('dreaming')
@@ -142,6 +153,7 @@ export function BucketListMapTab() {
     setEditing(place)
     setTitle(place.title)
     setCityQuery('')
+    autoTitleRef.current = null
     setLatStr(place.lat !== null && place.lat !== undefined ? String(place.lat) : '')
     setLngStr(place.lng !== null && place.lng !== undefined ? String(place.lng) : '')
     setStatus(place.status)
@@ -153,7 +165,8 @@ export function BucketListMapTab() {
   }
 
   function applyCity(city: CityPreset) {
-    setTitle((prev) => (prev.trim() ? prev : city.name))
+    setTitle((prev) => (!prev.trim() || prev === autoTitleRef.current ? city.name : prev))
+    autoTitleRef.current = city.name
     setLatStr(String(city.lat))
     setLngStr(String(city.lng))
     setCityQuery(`${city.name}, ${city.country}`)
@@ -502,7 +515,11 @@ export function BucketListMapTab() {
                 )}
               </div>
 
-              {place.note && <p className="text-sm text-ink-soft">{place.note}</p>}
+              {place.note && (
+                <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-ink-soft">
+                  <LinkedText text={place.note} />
+                </p>
+              )}
 
               {place.photo_path && (
                 <SignedImage
@@ -557,7 +574,7 @@ export function BucketListMapTab() {
               id="bucket-city-search"
               type="text"
               className="field"
-              placeholder="Search Kyoto, Istanbul, Paris…"
+              placeholder="Search Bali, Maldives, Paris…"
               value={cityQuery}
               onChange={(e) => setCityQuery(e.target.value)}
             />
@@ -586,9 +603,12 @@ export function BucketListMapTab() {
               type="text"
               maxLength={80}
               className="field"
-              placeholder="Kyoto bamboo forest"
+              placeholder="Sunset dinner in Bali…"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                autoTitleRef.current = null
+                setTitle(e.target.value)
+              }}
             />
           </div>
 
@@ -668,7 +688,7 @@ export function BucketListMapTab() {
               rows={2}
               maxLength={500}
               className="field min-h-[72px]"
-              placeholder="What do we want to see or try there?"
+              placeholder="What do we want to see or try together?…"
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />

@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
+import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
@@ -227,7 +228,9 @@ export function QuestionTab() {
             <div role="status" aria-live="polite" className="flex flex-col gap-3">
               <div className="rounded-2xl bg-bg p-4">
                 <p className="mb-1 text-xs font-semibold text-ink-soft">You</p>
-                <p className="whitespace-pre-wrap break-words text-ink">{myAnswer.body}</p>
+                <p className="whitespace-pre-wrap break-words text-ink">
+                  <LinkedText text={myAnswer.body} />
+                </p>
               </div>
               <div className="rounded-2xl border-2 border-dashed border-line bg-card2 p-4 text-center text-sm text-ink-soft">
                 Waiting for {otherName} to answer… Both answers will appear together once they do 💭
@@ -239,11 +242,15 @@ export function QuestionTab() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="reveal rounded-2xl bg-bg p-4">
                   <p className="mb-1 text-xs font-semibold text-ink-soft">You</p>
-                  <p className="whitespace-pre-wrap break-words text-ink">{myAnswer.body}</p>
+                  <p className="whitespace-pre-wrap break-words text-ink">
+                    <LinkedText text={myAnswer.body} />
+                  </p>
                 </div>
                 <div className="reveal-2 rounded-2xl bg-card2 p-4">
                   <p className="mb-1 text-xs font-semibold text-ink-soft">{otherName}</p>
-                  <p className="whitespace-pre-wrap break-words text-ink">{otherAnswer.body}</p>
+                  <p className="whitespace-pre-wrap break-words text-ink">
+                    <LinkedText text={otherAnswer.body} />
+                  </p>
                 </div>
               </div>
             </div>
@@ -270,12 +277,16 @@ export function QuestionTab() {
                       <p className="font-heading text-base font-semibold text-ink">{entry.question_text}</p>
                       <p className="text-sm text-ink">
                         <span className="font-semibold">You: </span>
-                        {entry.myAnswer ?? <span className="text-ink-soft">no answer</span>}
+                        {entry.myAnswer ? (
+                          <LinkedText text={entry.myAnswer} />
+                        ) : (
+                          <span className="text-ink-soft">no answer</span>
+                        )}
                       </p>
                       <p className="text-sm text-ink">
                         <span className="font-semibold">{otherName}: </span>
                         {entry.otherAnswer ? (
-                          entry.otherAnswer
+                          <LinkedText text={entry.otherAnswer} />
                         ) : (
                           <span className="text-ink-soft">
                             {entry.myAnswer ? 'no answer' : 'hidden until you have both answered'}

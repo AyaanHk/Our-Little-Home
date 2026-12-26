@@ -1,4 +1,4 @@
-export type QuizCategory = 'favorites' | 'memories' | 'what_would_i_do' | 'silly'
+export type QuizCategory = 'romantic' | 'favorites' | 'memories' | 'what_would_i_do' | 'silly'
 
 export interface QuizCategoryDef {
   id: QuizCategory
@@ -7,6 +7,7 @@ export interface QuizCategoryDef {
 }
 
 export const QUIZ_CATEGORIES: readonly QuizCategoryDef[] = [
+  { id: 'romantic', label: 'Romantic', emoji: '💞' },
   { id: 'favorites', label: 'Favorites', emoji: '💗' },
   { id: 'memories', label: 'Memories', emoji: '✨' },
   { id: 'what_would_i_do', label: 'What would I do', emoji: '🤔' },

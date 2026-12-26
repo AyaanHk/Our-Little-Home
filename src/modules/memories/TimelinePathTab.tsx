@@ -4,6 +4,7 @@ import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { CozyDatePicker } from '../../components/CozyDateTimePicker'
 import { EmptyState } from '../../components/EmptyState'
+import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
@@ -476,8 +477,8 @@ export function TimelinePathTab() {
                       </div>
 
                       {entry.description && (
-                        <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-soft">
-                          {entry.description}
+                        <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-ink-soft">
+                          <LinkedText text={entry.description} />
                         </p>
                       )}
 

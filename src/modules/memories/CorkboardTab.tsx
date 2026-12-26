@@ -3,6 +3,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
+import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
@@ -650,7 +651,9 @@ export function CorkboardTab() {
             ) : (
               activePin.caption && (
                 <div className="rounded-2xl bg-bg px-4 py-3 text-center">
-                  <p className="font-hand text-xl text-ink">{activePin.caption}</p>
+                  <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-hand text-xl text-ink">
+                    <LinkedText text={activePin.caption} />
+                  </p>
                 </div>
               )
             )}
