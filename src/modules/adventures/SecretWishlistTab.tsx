@@ -39,6 +39,8 @@ export function SecretWishlistTab() {
   const otherName = preferredName(other, 'the other person')
 
   const [view, setView] = useState<'mine' | 'for-me'>('mine')
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [selectedOccasion, setSelectedOccasion] = useState('__all__')
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editing, setEditing] = useState<WishlistItemRow | null>(null)
   const [title, setTitle] = useState('')
@@ -76,6 +78,18 @@ export function SecretWishlistTab() {
 
   const myGroups = useMemo(() => groupWishlistByOccasion(myItems), [myItems])
   const forMeGroups = useMemo(() => groupWishlistByOccasion(forMeItems), [forMeItems])
+  const activeGroups = view === 'mine' ? myGroups : forMeGroups
+  const occKeyOf = (g: { occasion: string }) => (g.occasion ? g.occasion.toLowerCase() : '__anytime__')
+  const visibleGroups = useMemo(() => {
+    if (selectedOccasion === '__all__') return activeGroups
+    return activeGroups.filter((g) => occKeyOf(g) === selectedOccasion)
+  }, [activeGroups, selectedOccasion])
+
+  useEffect(() => {
+    if (selectedOccasion === '__all__') return
+    const exists = activeGroups.some((g) => occKeyOf(g) === selectedOccasion)
+    if (!exists) setSelectedOccasion('__all__')
+  }, [activeGroups, selectedOccasion])
 
   useEffect(() => {
     let nextCutoff = Infinity
@@ -321,33 +335,110 @@ export function SecretWishlistTab() {
         </button>
       </div>
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Wishlist view">
-        <button
-          type="button"
-          aria-pressed={view === 'mine'}
-          onClick={() => setView('mine')}
-          className={view === 'mine' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
-        >
-          My Wishlist ({myItems.length})
-        </button>
-        <button
-          type="button"
-          aria-pressed={view === 'for-me'}
-          onClick={() => setView('for-me')}
-          className={view === 'for-me' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
-        >
-          Revealed for Me ({forMeItems.length})
-        </button>
+      <div className="flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Wishlist view">
+            <button
+              type="button"
+              aria-pressed={view === 'mine'}
+              onClick={() => setView('mine')}
+              className={view === 'mine' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+            >
+              My Wishlist ({myItems.length})
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === 'for-me'}
+              onClick={() => setView('for-me')}
+              className={view === 'for-me' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+            >
+              Revealed for Me ({forMeItems.length})
+            </button>
+          </div>
+
+          {activeGroups.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={filterOpen}
+              aria-label="Filter wishes by occasion"
+              onClick={() => setFilterOpen((o) => !o)}
+              className={
+                filterOpen || selectedOccasion !== '__all__'
+                  ? 'btn-primary !min-h-[44px] shrink-0 !px-3.5 text-xs'
+                  : 'btn-soft !min-h-[44px] shrink-0 !px-3.5 text-xs'
+              }
+            >
+              <svg
+                viewBox="0 0 20 20"
+                width="15"
+                height="15"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 5h14M6 10h8M9 15h2" />
+              </svg>
+              <span>
+                {selectedOccasion === '__all__'
+                  ? 'Filter'
+                  : activeGroups.find((g) => occKeyOf(g) === selectedOccasion)?.label ?? 'Filter'}
+              </span>
+            </button>
+          )}
+        </div>
+
+        {filterOpen && activeGroups.length > 0 && (
+          <div
+            role="group"
+            aria-label="Filter by occasion"
+            className="wishlist-filter-strip flex flex-nowrap items-center gap-2 pb-1"
+          >
+            <button
+              type="button"
+              aria-pressed={selectedOccasion === '__all__'}
+              onClick={() => setSelectedOccasion('__all__')}
+              className={
+                selectedOccasion === '__all__'
+                  ? 'pill-tab !min-h-[40px] shrink-0 bg-primary text-on-primary shadow-soft text-xs'
+                  : 'pill-tab !min-h-[40px] shrink-0 bg-card2 text-xs'
+              }
+            >
+              All ({view === 'mine' ? myItems.length : forMeItems.length})
+            </button>
+            {activeGroups.map((g) => {
+              const key = occKeyOf(g)
+              const active = selectedOccasion === key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedOccasion(key)}
+                  className={
+                    active
+                      ? 'pill-tab !min-h-[40px] shrink-0 bg-primary text-on-primary shadow-soft text-xs'
+                      : 'pill-tab !min-h-[40px] shrink-0 bg-card2 text-xs'
+                  }
+                >
+                  {g.occasion ? `🎀 ${g.label}` : '✨ Anytime'} ({g.items.length})
+                </button>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       {view === 'mine' ? (
-        myGroups.length === 0 ? (
+        visibleGroups.length === 0 ? (
           <EmptyState title="Your secret wishlist is empty">
             Tuck in gift ideas, books, or little experiences — {otherName} won&apos;t see them until you say so!
           </EmptyState>
         ) : (
           <div className="flex flex-col gap-5">
-            {myGroups.map((group) => {
+            {visibleGroups.map((group) => {
               const hiddenCount = group.items.filter((i) => !i.revealed).length
               return (
                 <section key={group.label} className="flex flex-col gap-3">
@@ -435,13 +526,13 @@ export function SecretWishlistTab() {
             })}
           </div>
         )
-      ) : forMeGroups.length === 0 ? (
+      ) : visibleGroups.length === 0 ? (
         <EmptyState title="Nothing revealed yet">
           When {otherName} shares items from their wishlist, they&apos;ll appear right here!
         </EmptyState>
       ) : (
         <div className="flex flex-col gap-5">
-          {forMeGroups.map((group) => (
+          {visibleGroups.map((group) => (
             <section key={group.label} className="flex flex-col gap-3">
               <h3 className="font-heading text-lg font-semibold">
                 {group.occasion ? `🎀 ${group.label}` : '✨ Anytime'}

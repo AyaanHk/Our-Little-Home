@@ -26,14 +26,43 @@ function PlantIllustration({ type, stage }: { type: GoalPlantType | null; stage:
     lavender: 'var(--lavender)',
     cactus: 'var(--mint)',
   }
-  const color = petalColor[type ?? 'sprout'] ?? 'var(--mint)'
+  // Subtle flower-tinted pot & rim blends using theme tokens.
+  const potColors: Record<GoalPlantType, { body: string; rim: string }> = {
+    sprout: {
+      body: 'color-mix(in srgb, var(--mint) 26%, var(--peach))',
+      rim: 'color-mix(in srgb, var(--mint) 34%, var(--wood))',
+    },
+    tulip: {
+      body: 'color-mix(in srgb, var(--rose) 28%, var(--peach))',
+      rim: 'color-mix(in srgb, var(--rose) 52%, var(--peach))',
+    },
+    sunflower: {
+      body: 'color-mix(in srgb, var(--butter) 36%, var(--peach))',
+      rim: 'color-mix(in srgb, var(--butter) 42%, var(--wood))',
+    },
+    sakura: {
+      body: 'color-mix(in srgb, var(--blush) 42%, var(--peach))',
+      rim: 'color-mix(in srgb, var(--rose) 48%, var(--blush))',
+    },
+    lavender: {
+      body: 'color-mix(in srgb, var(--lavender) 38%, var(--peach))',
+      rim: 'color-mix(in srgb, var(--periwinkle) 36%, var(--lavender))',
+    },
+    cactus: {
+      body: 'color-mix(in srgb, var(--sky) 24%, var(--peach))',
+      rim: 'color-mix(in srgb, var(--mint) 30%, var(--peach))',
+    },
+  }
+  const key: GoalPlantType = type ?? 'sprout'
+  const color = petalColor[key] ?? 'var(--mint)'
+  const pot = potColors[key] ?? potColors.sprout
   const s = Math.max(0, Math.min(4, stage))
 
   return (
     <svg viewBox="0 0 100 100" width="84" height="84" aria-hidden="true" className="mx-auto">
       {/* Pot */}
-      <path d="M28 68 H72 L66 92 H34 Z" fill="var(--peach)" stroke="var(--ink)" strokeWidth="2.5" strokeLinejoin="round" />
-      <rect x="24" y="62" width="52" height="9" rx="4" fill="var(--rose)" stroke="var(--ink)" strokeWidth="2.5" />
+      <path d="M28 68 H72 L66 92 H34 Z" fill={pot.body} stroke="var(--ink)" strokeWidth="2.5" strokeLinejoin="round" />
+      <rect x="24" y="62" width="52" height="9" rx="4" fill={pot.rim} stroke="var(--ink)" strokeWidth="2.5" />
 
       {/* Stage 0: tiny seed mound */}
       {s === 0 && (
@@ -296,24 +325,30 @@ export function GoalsGardenTab() {
         <section className="goal-bloom-shelf flex flex-col gap-3 rounded-card p-5" aria-label="Bloomed flower shelf">
           <h3 className="font-heading text-lg font-semibold">Bloomed shelf ({bloomedGoals.length})</h3>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {bloomedGoals.map((goal) => (
-              <article key={goal.id} className="flex flex-col items-center gap-2 rounded-2xl bg-bg p-4 text-center">
-                <PlantIllustration type={goal.plant_type} stage={4} />
-                <p className="font-semibold text-ink">{goal.title}</p>
-                {goal.completed_at && (
-                  <p className="text-xs text-ink-soft">Bloomed {formatShortDate(goal.completed_at)}</p>
-                )}
-                {goal.created_by === meId && (
-                  <button
-                    type="button"
-                    className="btn-soft !min-h-[44px] !px-3 text-xs"
-                    onClick={() => void deleteGoal(goal)}
-                  >
-                    Delete
-                  </button>
-                )}
-              </article>
-            ))}
+            {bloomedGoals.map((goal) => {
+              const plantMeta = GOAL_PLANTS.find((p) => p.id === goal.plant_type)
+              return (
+                <article key={goal.id} className="flex flex-col items-center gap-2 rounded-2xl bg-bg p-4 text-center">
+                  <PlantIllustration type={goal.plant_type} stage={4} />
+                  <span className="rounded-full bg-card2 px-2.5 py-0.5 text-[11px] font-semibold text-ink-soft">
+                    {plantMeta?.emoji ?? '🌱'} {plantMeta?.label ?? 'Sprout'}
+                  </span>
+                  <p className="font-semibold text-ink">{goal.title}</p>
+                  {goal.completed_at && (
+                    <p className="text-xs text-ink-soft">Bloomed {formatShortDate(goal.completed_at)}</p>
+                  )}
+                  {goal.created_by === meId && (
+                    <button
+                      type="button"
+                      className="btn-soft !min-h-[44px] !px-3 text-xs"
+                      onClick={() => void deleteGoal(goal)}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </article>
+              )
+            })}
           </div>
         </section>
       )}

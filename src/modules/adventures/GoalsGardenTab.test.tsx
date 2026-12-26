@@ -86,6 +86,11 @@ describe('GoalsGardenTab', () => {
     expect(container.textContent).toContain('Stage 2/4')
     expect(container.textContent).toContain('Bloomed shelf (1)')
     expect(container.textContent).toContain('Morning stretches')
+    expect(container.textContent).toContain('🌻 Sunflower')
+    // Subtle flower-tinted pot color uses color-mix() per plant type
+    const potFills = Array.from(container.querySelectorAll('svg path')).map((el) => el.getAttribute('fill') ?? '')
+    expect(potFills.some((f) => f.includes('var(--lavender)'))).toBe(true)
+    expect(potFills.some((f) => f.includes('var(--butter)'))).toBe(true)
 
     // Water goal via RPC
     const waterBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Water 🌱'))!

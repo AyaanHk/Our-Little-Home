@@ -115,7 +115,7 @@ describe('adventures helpers', () => {
     expect(safeHttpUrl('http://example.com/mug')).toBe('http://example.com/mug')
   })
 
-  it('groups wishlist items by occasion case-insensitively with Anytime last', () => {
+  it('groups wishlist items by occasion case-insensitively with Anytime first', () => {
     const groups = groupWishlistByOccasion([
       { id: '1', occasion: null },
       { id: '2', occasion: 'Winter' },
@@ -124,9 +124,9 @@ describe('adventures helpers', () => {
     ])
 
     expect(groups.map((g) => ({ label: g.label, ids: g.items.map((i) => i.id) }))).toEqual([
+      { label: 'Anytime', ids: ['1'] },
       { label: 'Birthday', ids: ['4'] },
       { label: 'Winter', ids: ['2', '3'] },
-      { label: 'Anytime', ids: ['1'] },
     ])
   })
 

@@ -305,8 +305,8 @@ describe('CapsuleVaultTab', () => {
       const btn = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent?.includes('Seal capsule'))!
       btn.click()
     })
-    const confirmSealBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Confirm & seal'),
+    const confirmSealBtn = Array.from(dialog.querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('Confirm & seal') || b.textContent?.includes('Seal it and say goodnight'),
     )!
     await act(async () => {
       confirmSealBtn.click()

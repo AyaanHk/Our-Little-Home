@@ -59,11 +59,12 @@ describe('AdventureWheelTab', () => {
     vi.useRealTimers()
   })
 
-  it('renders wheel, filters long-distance ideas, spins, marks done, and updates only own role rating column', async () => {
+  it('waits until wheel stops before showing winner, shows Delete on all cards, and uses compact tap-to-rate Done cards', async () => {
     const updates: Array<{ id: string; patch: Record<string, unknown> }> = []
-    const ideas = [
+    const deletes: string[] = []
+    let ideas = [
       { id: 'a1', created_at: 't1', created_by: 'me', title: 'Movie night', category: 'cozy', long_distance_ok: true, status: 'idea', done_on: null, rating_a: null, rating_b: null, photo_path: null },
-      { id: 'a2', created_at: 't2', created_by: 'other', title: 'Local hike', category: 'outdoors', long_distance_ok: false, status: 'idea', done_on: null, rating_a: null, rating_b: null, photo_path: null },
+      { id: 'a2', created_at: 't2', created_by: 'other', title: 'Local hike', category: 'outdoors', long_distance_ok: true, status: 'idea', done_on: null, rating_a: null, rating_b: null, photo_path: null },
       { id: 'a3', created_at: 't3', created_by: 'me', title: 'Bakery hop', category: 'food', long_distance_ok: false, status: 'done', done_on: '2026-12-20', rating_a: 5, rating_b: 4, photo_path: null },
     ]
 
@@ -75,6 +76,15 @@ describe('AdventureWheelTab', () => {
           return { error: null }
         },
       }),
+      delete: () => ({
+        eq: (_c: string, id: string) => ({
+          select: async () => {
+            deletes.push(id)
+            ideas = ideas.filter((i) => i.id !== id)
+            return { data: [{ id }], error: null }
+          },
+        }),
+      }),
       insert: async () => ({ error: null }),
     }))
 
@@ -83,23 +93,38 @@ describe('AdventureWheelTab', () => {
     })
 
     expect(container.querySelector('svg[aria-label="Adventure spin wheel"]')).not.toBeNull()
-    expect(container.textContent).toContain('Avg 4.5/5')
+    expect(container.textContent).toContain('💗 4.5/5')
     expect(container.textContent).toContain('Romantic')
     expect(container.textContent).toContain('Other')
 
-    // Filter to long-distance friendly -> hides Local hike
+    // Delete button appears on BOTH own and partner-created / long-distance Up Next cards
+    const otherDel = container.querySelector('button[aria-label="Delete Local hike"]') as HTMLButtonElement | null
+    expect(otherDel).not.toBeNull()
+    expect(container.querySelector('button[aria-label="Delete Movie night"]')).not.toBeNull()
+    await act(async () => {
+      otherDel!.click()
+    })
+    expect(deletes).toEqual(['a2'])
+
+    // Filter to long-distance friendly -> spin wheel -> winner NOT shown mid-spin!
     const ldBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Long-distance friendly'))!
     await act(async () => {
       ldBtn.click()
     })
-    expect(container.textContent).toContain('Movie night')
-    expect(container.textContent).not.toContain('Local hike')
-
-    // Spin wheel -> announces Movie night winner
     const spinBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Spin!')!
     await act(async () => {
       spinBtn.click()
-      vi.advanceTimersByTime(700)
+    })
+    expect(container.textContent).toContain('Spinning the wheel…')
+    expect(container.textContent).not.toContain('Picked for us')
+
+    await act(async () => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(container.textContent).not.toContain('Picked for us')
+
+    await act(async () => {
+      vi.advanceTimersByTime(2900)
     })
     expect(container.textContent).toContain('Picked for us')
 
@@ -108,21 +133,27 @@ describe('AdventureWheelTab', () => {
     await act(async () => {
       doneBtn.click()
     })
-    const dialog = document.body.querySelector('[role="dialog"]')!
+    const doneDialog = document.body.querySelector('[role="dialog"]')!
     await act(async () => {
-      dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      doneDialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     })
     expect(updates[0].id).toBe('a1')
     expect(updates[0].patch).toHaveProperty('status', 'done')
     expect(updates[0].patch).toHaveProperty('rating_a', 5)
     expect(updates[0].patch).not.toHaveProperty('rating_b')
 
-    // Rating completed adventure as role 'b' updates rating_b ONLY
+    // Completed card opens tap-to-rate Sheet -> rating as role 'b' updates rating_b ONLY
     authState.profile.role = 'b'
     await act(async () => {
       root.render(<AdventureWheelTab />)
     })
-    const heart4 = container.querySelector('button[aria-label="Rate 4 out of 5 hearts"]') as HTMLButtonElement
+    const bakeryCard = container.querySelector('button[aria-label="Open rating for Bakery hop"]') as HTMLButtonElement
+    expect(bakeryCard).not.toBeNull()
+    await act(async () => {
+      bakeryCard.click()
+    })
+    const rateDialog = document.body.querySelector('[role="dialog"]')!
+    const heart4 = rateDialog.querySelector('button[aria-label="Rate 4 out of 5 hearts"]') as HTMLButtonElement
     await act(async () => {
       heart4.click()
     })

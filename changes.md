@@ -1,3 +1,15 @@
+# Changes — Version 0.7.2 (Adventures & Dreams UX Polish)
+
+- **Adventure Wheel (`AdventureWheelTab.tsx`, `0026_adventure_ideas_shared_delete.sql`):**
+  - Compact **"Done together"** cards with small inline rating summary; tapping any card opens a clean rating Sheet (photo, average pill, 5-heart rating, partner rating, and Delete).
+  - Delayed winner reveal until the 3.8s wheel animation stops, using `crypto.getRandomValues()` randomness + random extra spins.
+  - Enabled **Delete** on all cards (both DB RLS via `0026` and UI — previously creator-only) and compacted **"Up next"** cards into a 2-per-row square grid on phones.
+- **Goals Garden (`GoalsGardenTab.tsx`):** Added subtle flower-tinted pot & rim colors per plant type (`color-mix()`) and showed the flower emoji + name badge on every card in the Bloomed shelf.
+- **Secret Wishlist (`SecretWishlistTab.tsx`, `src/lib/adventures.ts`):** Ordered **Anytime** wishes first (before named occasions) and added a dynamic, horizontally scrollable **Filter** icon strip that updates automatically as new occasions are added.
+- **Version sync:** Bumped to `0.7.2` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.7.1 (Phase 7 Romantic Polish, Smart Map Naming & Linkify)
 
 - **Romantic Quiz & This or That (`0024_phase7_romantic_polish.sql`):** Added `'romantic'` quiz category, safely removed 7 unanswered generic seeded quiz questions, added 12 closer romantic quiz questions, and added 14 cute romantic This or That pairs (cuddles, hugs, kisses, and cozy moments).

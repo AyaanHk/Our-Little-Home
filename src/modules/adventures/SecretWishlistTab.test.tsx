@@ -209,4 +209,46 @@ describe('SecretWishlistTab', () => {
     })
     expect(updates).toEqual([{ id: 'old-priv', patch: { revealed: true } }])
   })
+
+  it('shows Anytime wishes first and dynamically filters occasions via the Filter icon', async () => {
+    const freshIso = new Date().toISOString()
+    const items = [
+      { id: 'w-ann', created_at: freshIso, owner_id: 'me', title: 'Silk scarf', link: null, note: null, occasion: 'Anniversary', revealed: false, got_it: false },
+      { id: 'w-any', created_at: freshIso, owner_id: 'me', title: 'Cozy socks', link: null, note: null, occasion: null, revealed: false, got_it: false },
+      { id: 'w-eid', created_at: freshIso, owner_id: 'me', title: 'Perfume set', link: null, note: null, occasion: 'Eid', revealed: false, got_it: false },
+    ]
+
+    fromMock.mockImplementation(() => ({
+      select: () => ({ order: async () => ({ data: items, error: null }) }),
+    }))
+
+    await act(async () => {
+      root.render(<SecretWishlistTab />)
+    })
+
+    // Anytime heading appears before Anniversary and Eid
+    const headings = Array.from(container.querySelectorAll('section h3')).map((h) => h.textContent?.trim())
+    expect(headings).toEqual(['✨ Anytime', '🎀 Anniversary', '🎀 Eid'])
+
+    // Open dynamic filter bar via Filter button
+    const filterBtn = container.querySelector('button[aria-label="Filter wishes by occasion"]') as HTMLButtonElement
+    expect(filterBtn).not.toBeNull()
+    await act(async () => {
+      filterBtn.click()
+    })
+
+    const strip = container.querySelector('.wishlist-filter-strip')!
+    expect(strip.textContent).toContain('Anytime (1)')
+    expect(strip.textContent).toContain('Anniversary (1)')
+    expect(strip.textContent).toContain('Eid (1)')
+
+    // Filter to Eid only
+    const eidChip = Array.from(strip.querySelectorAll('button')).find((b) => b.textContent?.includes('Eid'))!
+    await act(async () => {
+      eidChip.click()
+    })
+    expect(container.textContent).toContain('Perfume set')
+    expect(container.textContent).not.toContain('Cozy socks')
+    expect(container.textContent).not.toContain('Silk scarf')
+  })
 })

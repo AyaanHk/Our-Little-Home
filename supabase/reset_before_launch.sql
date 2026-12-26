@@ -2,7 +2,7 @@
 -- DANGER / WARNING: DESTRUCTIVE RESET SCRIPT — NEVER RUN ON A LIVE DATABASE!
 -- =============================================================================
 -- This script PERMANENTLY DELETES ALL tables, data, triggers, functions, and
--- storage policies created by migrations 0001 through 0025.
+-- storage policies created by migrations 0001 through 0026.
 --
 -- Use this ONLY on a brand-new or throwaway database BEFORE launch when you
 -- have NOT saved anything real yet (no notes, no selfies, nothing you'd miss).
@@ -34,6 +34,7 @@
 --  23. supabase/migrations/0023_play_together_adventures.sql
 --  24. supabase/migrations/0024_phase7_romantic_polish.sql
 --  25. supabase/migrations/0025_wishlist_windows_irreversible_reveal.sql
+--  26. supabase/migrations/0026_adventure_ideas_shared_delete.sql
 -- Then run:
 --   select public.setup_two_profiles();
 -- =============================================================================
@@ -69,7 +70,7 @@ drop table if exists
   public.questions, public.gratitude_items, public.notes, public.app_settings, public.profiles
   cascade;
 
--- Drop all functions created across 0001 through 0025.
+-- Drop all functions created across 0001 through 0026.
 drop function if exists
   -- 0001_init.sql
   public.limit_profiles(), public.is_member(), public.my_role(), public.i_answered_question(uuid),

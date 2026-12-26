@@ -1616,6 +1616,37 @@ textarea {
 .goal-pot-card {
   background: linear-gradient(180deg, var(--card) 0%, color-mix(in srgb, var(--card2) 50%, var(--card)) 100%);
 }
+.adventure-idea-card {
+  min-width: 0;
+}
+@media (max-width: 639px) {
+  .adventure-idea-card {
+    aspect-ratio: 1 / 1;
+    height: auto;
+  }
+}
+.adventure-done-card {
+  min-width: 0;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+.adventure-done-card:hover {
+  background: color-mix(in srgb, var(--card2) 55%, var(--card));
+}
+.adventure-done-card:active {
+  transform: scale(0.99);
+}
+.wishlist-filter-strip {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+.wishlist-filter-strip::-webkit-scrollbar {
+  height: 4px;
+}
+.wishlist-filter-strip::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--line) 75%, transparent);
+}
 .goal-bloom-shelf {
   background: color-mix(in srgb, var(--mint) 30%, var(--card));
   border: 1.5px solid color-mix(in srgb, var(--line) 55%, transparent);

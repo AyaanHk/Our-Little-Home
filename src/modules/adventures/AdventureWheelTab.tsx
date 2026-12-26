@@ -1,4 +1,4 @@
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
@@ -31,6 +31,16 @@ const ADV_COLUMNS =
 
 const WHEEL_R = 148
 const WHEEL_C = 160
+const SPIN_DURATION_MS = 3800
+
+function secureRandomUnit(): number {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const buf = new Uint32Array(1)
+    crypto.getRandomValues(buf)
+    return buf[0] / 0x100000000
+  }
+  return Math.random()
+}
 
 function slicePath(index: number, total: number): string {
   const startAngle = ((index / total) * 360 - 90) * (Math.PI / 180)
@@ -70,6 +80,14 @@ export function AdventureWheelTab() {
   const [rotation, setRotation] = useState(0)
   const [winner, setWinner] = useState<AdventureIdeaRow | null>(null)
   const [spinning, setSpinning] = useState(false)
+  const spinTimerRef = useRef<number | null>(null)
+  const [ratingTargetId, setRatingTargetId] = useState<string | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (spinTimerRef.current !== null) window.clearTimeout(spinTimerRef.current)
+    }
+  }, [])
 
   const [addOpen, setAddOpen] = useState(false)
   const [newTitle, setNewTitle] = useState('')
@@ -117,23 +135,37 @@ export function AdventureWheelTab() {
     [allIdeas],
   )
 
+  const ratingTarget = useMemo(
+    () => (ratingTargetId ? completedIdeas.find((i) => i.id === ratingTargetId) ?? null : null),
+    [completedIdeas, ratingTargetId],
+  )
+
   if (!profile) return null
   if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />
 
   function spin() {
     if (spinning || activeIdeas.length === 0) return
-    const picked = pickWheelWinner(activeIdeas)
+    const picked = pickWheelWinner(activeIdeas, secureRandomUnit())
     if (!picked) return
-    const nextRot = computeWheelRotation(rotation, picked.index, activeIdeas.length, 5)
+    const extraTurns = 5 + Math.floor(secureRandomUnit() * 3)
+    const nextRot = computeWheelRotation(rotation, picked.index, activeIdeas.length, extraTurns)
+    if (spinTimerRef.current !== null) {
+      window.clearTimeout(spinTimerRef.current)
+      spinTimerRef.current = null
+    }
+    setWinner(null)
     setSpinning(true)
     setRotation(nextRot)
-    setWinner(picked.item)
-    softHaptic()
     const prefersReduced =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    window.setTimeout(() => setSpinning(false), prefersReduced ? 50 : 600)
+    spinTimerRef.current = window.setTimeout(() => {
+      spinTimerRef.current = null
+      setSpinning(false)
+      setWinner(picked.item)
+      softHaptic()
+    }, prefersReduced ? 50 : SPIN_DURATION_MS)
   }
 
   async function addIdea(e: FormEvent) {
@@ -259,7 +291,6 @@ export function AdventureWheelTab() {
   }
 
   async function deleteIdea(idea: AdventureIdeaRow) {
-    if (idea.created_by !== meId) return
     try {
       const { data, error } = await supabase.from('adventure_ideas').delete().eq('id', idea.id).select('id')
       if (error) throw error
@@ -268,6 +299,7 @@ export function AdventureWheelTab() {
           void supabase.storage.from('memories').remove([idea.photo_path]).catch(() => undefined)
         }
         if (winner?.id === idea.id) setWinner(null)
+        if (ratingTargetId === idea.id) setRatingTargetId(null)
         show({ message: 'Idea removed.' })
         await Promise.all([loaded.reload(), refresh()])
       }
@@ -395,7 +427,13 @@ export function AdventureWheelTab() {
               </button>
             </div>
 
-            {winner && (
+            {spinning && (
+              <p className="text-sm font-semibold text-ink-soft" aria-live="polite">
+                Spinning the wheel…
+              </p>
+            )}
+
+            {!spinning && winner && (
               <div className="quiz-reveal-card flex w-full max-w-md flex-wrap items-center justify-between gap-3 rounded-2xl p-4" aria-live="polite">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wide text-ink-soft">Picked for us</p>
@@ -412,38 +450,52 @@ export function AdventureWheelTab() {
 
       {/* Active ideas list */}
       {activeIdeas.length > 0 && (
-        <section className="flex flex-col gap-3" aria-label="Idea list">
+        <section className="flex flex-col gap-2.5" aria-label="Idea list">
           <h3 className="font-heading text-lg font-semibold">Up next ({activeIdeas.length})</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             {activeIdeas.map((idea) => {
               const cat = ADVENTURE_CATEGORIES.find((c) => c.id === idea.category)
               return (
-                <article key={idea.id} className="card flex flex-col gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                <article
+                  key={idea.id}
+                  className="adventure-idea-card card flex flex-col justify-between gap-1.5 !p-3"
+                >
+                  <div className="flex flex-wrap items-center gap-1">
                     {cat && (
-                      <span className="rounded-full bg-card2 px-2.5 py-0.5 text-xs font-semibold text-ink-soft">
-                        {cat.emoji} {cat.label}
+                      <span className="inline-flex max-w-full items-center gap-0.5 truncate rounded-full bg-card2 px-2 py-0.5 text-[10px] font-semibold text-ink-soft sm:text-xs">
+                        <span aria-hidden="true">{cat.emoji}</span>
+                        <span className="truncate">{cat.label}</span>
                       </span>
                     )}
                     {idea.long_distance_ok && (
-                      <span className="day-of-us-stamp">Long-distance friendly</span>
+                      <span
+                        className="inline-flex items-center rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-primary"
+                        title="Long-distance friendly"
+                        aria-label="Long-distance friendly"
+                      >
+                        💌
+                      </span>
                     )}
                   </div>
-                  <p className="font-semibold text-ink">{idea.title}</p>
-                  <div className="mt-auto flex flex-wrap gap-2 pt-1">
-                    <button type="button" className="btn-primary !px-3 text-xs" onClick={() => openDoneSheet(idea)}>
+                  <p className="line-clamp-2 break-words text-xs font-semibold leading-snug text-ink sm:text-sm">
+                    {idea.title}
+                  </p>
+                  <div className="flex flex-col gap-1 pt-0.5 sm:flex-row sm:flex-wrap">
+                    <button
+                      type="button"
+                      className="btn-primary !min-h-[34px] w-full !px-2 text-[11px] sm:!min-h-[36px] sm:w-auto sm:flex-1 sm:text-xs"
+                      onClick={() => openDoneSheet(idea)}
+                    >
                       We did this!
                     </button>
-                    {idea.created_by === meId && (
-                      <button
-                        type="button"
-                        className="btn-soft !px-3 text-xs"
-                        aria-label={`Delete ${idea.title}`}
-                        onClick={() => void deleteIdea(idea)}
-                      >
-                        Delete
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="btn-soft !min-h-[32px] w-full !px-2 text-[11px] sm:!min-h-[36px] sm:w-auto sm:text-xs"
+                      aria-label={`Delete ${idea.title}`}
+                      onClick={() => void deleteIdea(idea)}
+                    >
+                      Delete
+                    </button>
                   </div>
                 </article>
               )
@@ -452,79 +504,122 @@ export function AdventureWheelTab() {
         </section>
       )}
 
-      {/* Completed history */}
+      {/* Completed history — ultra-compact tap-to-rate cards */}
       {completedIdeas.length > 0 && (
-        <section className="flex flex-col gap-3" aria-label="Completed adventures">
+        <section className="flex flex-col gap-2.5" aria-label="Completed adventures">
           <h3 className="font-heading text-lg font-semibold">Done together ({completedIdeas.length})</h3>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-2 sm:grid-cols-2">
             {completedIdeas.map((idea) => {
               const avg = averageAdventureRating(idea)
               const myRating = myRole === 'a' ? idea.rating_a : idea.rating_b
               const otherRating = myRole === 'a' ? idea.rating_b : idea.rating_a
               return (
-                <article key={idea.id} className="card flex flex-col gap-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="quiz-badge-match">Done ✓</span>
-                      <h4 className="mt-1 text-base font-semibold text-ink">{idea.title}</h4>
-                      {idea.done_on && (
-                        <p className="text-xs text-ink-soft">{formatShortDate(idea.done_on)}</p>
-                      )}
-                    </div>
-                    {avg !== null && <span className="day-of-us-stamp">Avg {avg}/5</span>}
+                <button
+                  key={idea.id}
+                  type="button"
+                  onClick={() => setRatingTargetId(idea.id)}
+                  aria-label={`Open rating for ${idea.title}`}
+                  className="adventure-done-card card flex w-full flex-col gap-1 !px-3.5 !py-2.5 text-left"
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="min-w-0 truncate text-sm font-semibold text-ink">
+                      <span aria-hidden="true" className="mr-1 text-primary">✓</span>
+                      {idea.title}
+                    </span>
+                    <span className="shrink-0 text-[11px] font-semibold text-primary">
+                      {avg !== null ? `💗 ${avg}/5` : 'Tap to rate'}
+                    </span>
                   </div>
-
-                  {idea.photo_path && (
-                    <SignedImage
-                      bucket="memories"
-                      path={idea.photo_path}
-                      alt={idea.title}
-                      fit="contain"
-                      expandable
-                      downloadName={`adventure-${idea.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.webp`}
-                    />
-                  )}
-
-                  <div className="flex flex-col gap-1.5 rounded-2xl bg-bg p-3">
-                    <span className="text-xs font-semibold text-ink-soft">Your rating</span>
-                    <div className="flex flex-wrap gap-1" role="group" aria-label={`Rate ${idea.title}`}>
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <button
-                          key={n}
-                          type="button"
-                          aria-pressed={myRating === n}
-                          aria-label={`Rate ${n} out of 5 hearts`}
-                          className={`btn-soft !min-h-[44px] !min-w-[44px] !px-2 text-base ${
-                            myRating !== null && n <= myRating ? 'border-2 border-primary' : ''
-                          }`}
-                          onClick={() => void updateMyRating(idea, n)}
-                        >
-                          {myRating !== null && n <= myRating ? '💗' : '🤍'}
-                        </button>
-                      ))}
-                    </div>
-                    <p className="text-xs text-ink-soft">
-                      {otherName}&apos;s rating: {otherRating !== null ? `${otherRating}/5 💗` : 'Not rated yet'}
-                    </p>
+                  <div className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-ink-soft">
+                    <span className="truncate">
+                      {idea.done_on ? formatShortDate(idea.done_on) : 'Done'}
+                      {idea.photo_path ? ' · 📷' : ''}
+                      {myRating !== null || otherRating !== null
+                        ? ` · You ${myRating ?? '–'} · ${otherName} ${otherRating ?? '–'}`
+                        : ''}
+                    </span>
+                    <span className="shrink-0 font-semibold text-ink-soft">Tap to rate ▸</span>
                   </div>
-
-                  {idea.created_by === meId && (
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        className="btn-soft !px-3 text-xs"
-                        onClick={() => void deleteIdea(idea)}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  )}
-                </article>
+                </button>
               )
             })}
           </div>
         </section>
       )}
+
+      {/* Completed adventure tap-to-rate sheet */}
+      <Sheet
+        open={Boolean(ratingTarget)}
+        onClose={() => setRatingTargetId(null)}
+        title={ratingTarget ? ratingTarget.title : 'Rate adventure'}
+        autoFocusField={false}
+      >
+        {ratingTarget && (() => {
+          const avg = averageAdventureRating(ratingTarget)
+          const myRating = myRole === 'a' ? ratingTarget.rating_a : ratingTarget.rating_b
+          const otherRating = myRole === 'a' ? ratingTarget.rating_b : ratingTarget.rating_a
+          return (
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="quiz-badge-match">Done ✓</span>
+                  {ratingTarget.done_on && (
+                    <span className="text-xs text-ink-soft">{formatShortDate(ratingTarget.done_on)}</span>
+                  )}
+                </div>
+                {avg !== null && <span className="day-of-us-stamp">Avg {avg}/5</span>}
+              </div>
+
+              {ratingTarget.photo_path && (
+                <SignedImage
+                  bucket="memories"
+                  path={ratingTarget.photo_path}
+                  alt={ratingTarget.title}
+                  fit="contain"
+                  expandable
+                  downloadName={`adventure-${ratingTarget.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.webp`}
+                />
+              )}
+
+              <div className="flex flex-col gap-1.5 rounded-2xl bg-bg p-3">
+                <span className="text-xs font-semibold text-ink-soft">Your rating</span>
+                <div className="flex flex-wrap gap-1" role="group" aria-label={`Rate ${ratingTarget.title}`}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={myRating === n}
+                      aria-label={`Rate ${n} out of 5 hearts`}
+                      className={`btn-soft !min-h-[44px] !min-w-[44px] !px-2 text-base ${
+                        myRating !== null && n <= myRating ? 'border-2 border-primary' : ''
+                      }`}
+                      onClick={() => void updateMyRating(ratingTarget, n)}
+                    >
+                      {myRating !== null && n <= myRating ? '💗' : '🤍'}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-ink-soft">
+                  {otherName}&apos;s rating: {otherRating !== null ? `${otherRating}/5 💗` : 'Not rated yet'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  className="btn-soft !px-3.5 text-xs"
+                  onClick={() => void deleteIdea(ratingTarget)}
+                >
+                  Delete
+                </button>
+                <button type="button" className="btn-primary !px-4 text-sm" onClick={() => setRatingTargetId(null)}>
+                  Done
+                </button>
+              </div>
+            </div>
+          )
+        })()}
+      </Sheet>
 
       {/* Add idea sheet */}
       <Sheet open={addOpen} onClose={() => setAddOpen(false)} title="Add an adventure idea" autoFocusField={false}>

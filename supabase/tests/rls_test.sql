@@ -2068,5 +2068,36 @@ begin
     perform t.logout();
   end;
 
+  -- =========================================================================
+  -- Section 38: Shared delete on adventure_ideas (0026)
+  -- =========================================================================
+  declare
+    v_adv_shared uuid;
+  begin
+    perform t.login('A');
+    insert into public.adventure_ideas(title, category, long_distance_ok, status)
+      values ('Shared LD movie night', 'movies', true, 'done')
+      returning id into v_adv_shared;
+    perform t.logout();
+
+    -- Stranger C still cannot delete
+    perform t.login('C');
+    delete from public.adventure_ideas where id = v_adv_shared;
+    perform t.logout();
+    assert exists (select 1 from public.adventure_ideas where id = v_adv_shared),
+      'stranger C deleted shared adventure idea';
+
+    -- Member B CAN delete A's adventure idea and cleans up adventure_done event
+    perform t.login('B');
+    delete from public.adventure_ideas where id = v_adv_shared;
+    perform t.logout();
+    assert not exists (select 1 from public.adventure_ideas where id = v_adv_shared),
+      'member B could not delete shared adventure idea';
+    assert not exists (
+      select 1 from public.events_feed
+       where type = 'adventure_done' and payload->>'adventure_id' = v_adv_shared::text
+    ), 'shared adventure delete did not clean up events_feed';
+  end;
+
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

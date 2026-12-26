@@ -337,7 +337,7 @@ export interface WishlistOccasionGroup<T extends Pick<WishlistItemRow, 'occasion
   items: T[]
 }
 
-/** Groups wishlist items by occasion (case-insensitive), keeping "Anytime" last. */
+/** Groups wishlist items by occasion (case-insensitive), keeping "Anytime" first. */
 export function groupWishlistByOccasion<T extends Pick<WishlistItemRow, 'occasion'>>(
   items: readonly T[],
 ): WishlistOccasionGroup<T>[] {
@@ -360,8 +360,8 @@ export function groupWishlistByOccasion<T extends Pick<WishlistItemRow, 'occasio
 
   return Array.from(buckets.entries())
     .sort(([aKey, a], [bKey, b]) => {
-      if (aKey === '__anytime__') return 1
-      if (bKey === '__anytime__') return -1
+      if (aKey === '__anytime__') return -1
+      if (bKey === '__anytime__') return 1
       return a.label.localeCompare(b.label)
     })
     .map(([, group]) => group)
