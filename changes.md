@@ -1,3 +1,11 @@
+# Changes — Version 0.6.5
+
+- **On This Day RPC fix:** Read `memory_date` (with `event_date` fallback) from `public.on_this_day_memories()` and avoid double-prefixing `note-`/`timeline-` IDs in [OnThisDayTab.tsx](src/modules/memories/OnThisDayTab.tsx).
+- **Test cleanup:** Updated `OnThisDayTab.test.tsx` to match the SQL RPC column shape and replaced remaining `partner` wording in the three Phase 6 memory tab test files.
+- **Version sync:** Bumped to `0.6.5` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.6.4 (Phase 6 Audit Hardening & Cutesy Upgrades)
 
 ## 1. Critical Fixes (C1–C6)

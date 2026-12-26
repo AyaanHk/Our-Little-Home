@@ -145,12 +145,12 @@ describe('CorkboardTab', () => {
     expect(dialog.textContent).not.toContain('Pushpin')
     expect(dialog.textContent).toContain('Stickers (0/2)')
 
-    // Nudge left from x=4 -> clamps cleanly to safe board margin (x=18, S11)
+    // Nudge left from x=4 -> moves freely to the board edge (x=0) across phones and laptops
     const nudgeLeft = dialog.querySelector<HTMLButtonElement>('button[aria-label="Nudge left"]')!
     await act(async () => {
       nudgeLeft.click()
     })
-    expect(updates.some((u) => u.id === 'cb-1' && u.patch.x === 18)).toBe(true)
+    expect(updates.some((u) => u.id === 'cb-1' && u.patch.x === 0)).toBe(true)
 
     // Add 2 stickers (Heart + Sparkle) -> 3rd sticker button becomes disabled; stickers render on photo corners
     const heartBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>

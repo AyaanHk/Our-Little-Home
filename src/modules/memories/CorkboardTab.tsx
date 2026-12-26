@@ -12,7 +12,7 @@ import { ImageError, compressImage, imageExtensionFor, isPhotoFile } from '../..
 import {
   CORKBOARD_STICKERS,
   MAX_CORKBOARD_STICKERS,
-  clampCorkboardCoordsWithMargin,
+  clampCorkboardCoords,
   defaultPinLayout,
   normalizeCorkboardStickers,
   type CorkboardItemRow,
@@ -33,18 +33,6 @@ import { softHaptic } from '../../lib/world'
 
 const CORKBOARD_COLUMNS = 'id, created_at, created_by, photo_path, caption, x, y, rotation, z, stickers, deleted_at'
 const VISIT_KEY_PREFIX = 'olc:corkboard-last-visit:'
-
-function readBoardMargins(boardEl: HTMLDivElement | null, pinId?: string): { marginX: number; marginY: number } {
-  if (!boardEl) return { marginX: 18, marginY: 20 }
-  const rect = boardEl.getBoundingClientRect()
-  if (rect.width <= 0 || rect.height <= 0) return { marginX: 18, marginY: 20 }
-  const pinEl = pinId ? boardEl.querySelector<HTMLElement>(`[data-pin-id="${pinId}"]`) : null
-  const pinW = pinEl ? pinEl.offsetWidth : Math.min(188, Math.max(132, rect.width * 0.34))
-  const pinH = pinEl ? pinEl.offsetHeight : 185
-  const marginX = Math.min(44, Math.max(8, (pinW / 2 / rect.width) * 100 + 2))
-  const marginY = Math.min(44, Math.max(10, (pinH / 2 / rect.height) * 100 + 2))
-  return { marginX, marginY }
-}
 
 interface DragState {
   id: string
@@ -228,16 +216,13 @@ export function CorkboardTab() {
   ) {
     const current = pins.find((item) => item.id === id)
     if (!current) return
-    const { marginX, marginY } = readBoardMargins(boardRef.current, id)
     const nextPatch: Partial<Pick<CorkboardItemRow, 'x' | 'y' | 'rotation' | 'z' | 'caption' | 'stickers'>> = { ...patch }
     if (nextPatch.x !== undefined || nextPatch.y !== undefined || nextPatch.rotation !== undefined || nextPatch.z !== undefined) {
-      const clamped = clampCorkboardCoordsWithMargin(
+      const clamped = clampCorkboardCoords(
         nextPatch.x ?? current.x,
         nextPatch.y ?? current.y,
         nextPatch.rotation ?? current.rotation,
         nextPatch.z ?? current.z,
-        marginX,
-        marginY,
       )
       if (nextPatch.x !== undefined) nextPatch.x = clamped.x
       if (nextPatch.y !== undefined) nextPatch.y = clamped.y
@@ -299,10 +284,9 @@ export function CorkboardTab() {
     if (!d.moved) return
     const rect = board.getBoundingClientRect()
     if (rect.width <= 0 || rect.height <= 0) return
-    const { marginX, marginY } = readBoardMargins(board, pin.id)
     const nextX = d.origX + (dxPx / rect.width) * 100
     const nextY = d.origY + (dyPx / rect.height) * 100
-    const clamped = clampCorkboardCoordsWithMargin(nextX, nextY, pin.rotation, d.nextZ, marginX, marginY)
+    const clamped = clampCorkboardCoords(nextX, nextY, pin.rotation, d.nextZ)
     d.lastX = clamped.x
     d.lastY = clamped.y
     setPins((prev) => prev.map((p) => (p.id === pin.id ? { ...p, x: clamped.x, y: clamped.y, z: clamped.z } : p)))
@@ -332,8 +316,7 @@ export function CorkboardTab() {
       window.clearTimeout(existing)
       saveTimersRef.current.delete(pin.id)
     }
-    const { marginX, marginY } = readBoardMargins(boardRef.current, pin.id)
-    const clamped = clampCorkboardCoordsWithMargin(d.lastX, d.lastY, pin.rotation, d.nextZ, marginX, marginY)
+    const clamped = clampCorkboardCoords(d.lastX, d.lastY, pin.rotation, d.nextZ)
     persistPatch(pin.id, { x: clamped.x, y: clamped.y, z: clamped.z })
   }
 
@@ -351,9 +334,7 @@ export function CorkboardTab() {
       const compressed = await compressImage(file)
       const ext = imageExtensionFor(compressed)
       const path = `corkboard/${profile.id}/${makeUuid()}.${ext}`
-      const rawLayout = defaultPinLayout(pins.length)
-      const { marginX, marginY } = readBoardMargins(boardRef.current)
-      const layout = clampCorkboardCoordsWithMargin(rawLayout.x, rawLayout.y, rawLayout.rotation, rawLayout.z, marginX, marginY)
+      const layout = defaultPinLayout(pins.length)
 
       const res = await uploadWithRollback<{ id?: string } | null>({
         bucket: 'memories',
