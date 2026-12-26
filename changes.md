@@ -3,6 +3,7 @@
 - **Capsule Vault:** Unsealing a capsule now immediately opens a cozy reveal popup showing its message, photo, and voice clip; the Opened archive shows minimal clickable cards that open the same popup.
 - **On This Day (`0021_on_this_day_notes_timeline_only.sql`):** Excluded daily selfies and daily question answers across the database RPC, legacy fallback, `notify-due` push notifier, and UI; redesigned the view into 2-column tinted keepsake cards with subtle labels; long notes/descriptions (>200 chars or >4 lines) and photo-attached cards now start collapsed with `Tap to expand ▾` and a `Photo attached` badge.
 - **Daily Notes (Cards view):** Long notes (>260 chars or >5 lines) and notes with photo attachments now start collapsed with a subtle `Tap to expand ▾` cue and `Photo attached` badge when collapsed, expanding in place to show the full note and photo.
+- **Phone landscape UI:** Added short-height landscape rules (`@media (orientation: landscape) and (max-height: 540px)`) to unstick the top header so it scrolls away cleanly, keep wide-landscape nav on one scrollable row, slim the bottom nav/FAB/toasts with safe-area insets, scale the town hero and sky header proportionally, compact modals/overlays/corkboard/photos, switch `html, body, #root` to `min-height: 100%` with scrollable background on touch/landscape, and fix `Sheet` `visualViewport` max-height clamping when the keyboard is open.
 - **Version sync:** Bumped to `0.6.2` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
 
 ---

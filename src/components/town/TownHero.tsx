@@ -68,7 +68,7 @@ export function TownHero() {
     <section
       ref={frame}
       aria-label="Our little town"
-      className="town-sky relative isolate hidden w-full overflow-hidden rounded-bubble shadow-soft md:block"
+      className="town-hero town-sky relative isolate hidden w-full overflow-hidden rounded-bubble shadow-soft md:block"
       style={{ aspectRatio: `${W} / ${600}` }}
       onPointerMove={onMove}
       onPointerLeave={() => frame.current?.style.setProperty('--px', '0')}

@@ -18,8 +18,7 @@ export function Fab() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Quick actions"
-        className="btn-primary fixed right-4 z-40 !h-14 !w-14 !min-h-0 !px-0 text-2xl shadow-lift md:hidden"
-        style={{ bottom: 'calc(max(0.75rem, env(safe-area-inset-bottom)) + 5.25rem)' }}
+        className="app-fab btn-primary fixed right-4 z-40 !h-14 !w-14 !min-h-0 !px-0 text-2xl shadow-lift md:hidden"
       >
         <span aria-hidden="true">💗</span>
       </button>

@@ -70,7 +70,7 @@ export function Sheet({
     ? { top: `${viewport.offsetTop}px`, height: `${viewport.height}px`, bottom: 'auto' }
     : undefined
   const dynamicMaxHeight: CSSProperties | undefined = viewport
-    ? { maxHeight: `${Math.max(240, Math.floor(viewport.height * 0.92))}px` }
+    ? { maxHeight: `${Math.max(120, Math.min(Math.max(120, viewport.height - 8), Math.floor(viewport.height * 0.94)))}px` }
     : undefined
 
   if (size === 'media') {
@@ -87,7 +87,7 @@ export function Sheet({
     return createPortal(
       <div
         style={overlayStyle}
-        className="fixed inset-0 z-50 flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6"
+        className="sheet-backdrop fixed inset-0 z-50 flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6"
         onMouseDown={onClose}
       >
         <div
@@ -98,16 +98,16 @@ export function Sheet({
           tabIndex={-1}
           data-sheet-size="media"
           style={mediaStyle}
-          className="sheet-media pop-in safe-bottom flex max-h-[90dvh] flex-col overflow-hidden overscroll-contain rounded-t-bubble bg-bg shadow-lift md:rounded-bubble"
+          className="sheet-panel sheet-media pop-in safe-bottom flex max-h-[90dvh] flex-col overflow-hidden overscroll-contain rounded-t-bubble bg-bg shadow-lift md:rounded-bubble"
           onMouseDown={(e) => e.stopPropagation()}
         >
-          <div className="flex shrink-0 items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
+          <div className="sheet-header flex shrink-0 items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
             <h2 className="text-xl font-semibold">{title}</h2>
             <button type="button" className="btn-soft shrink-0 !px-4" onClick={onClose} aria-label="Close">
               <span aria-hidden="true">✕</span>
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-4 sm:px-5 sm:pb-5">
+          <div className="sheet-body min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-4 sm:px-5 sm:pb-5">
             {children}
           </div>
         </div>
@@ -119,7 +119,7 @@ export function Sheet({
   return createPortal(
     <div
       style={overlayStyle}
-      className="fixed inset-0 z-50 flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6"
+      className="sheet-backdrop fixed inset-0 z-50 flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6"
       onMouseDown={onClose}
     >
       <div
@@ -130,16 +130,16 @@ export function Sheet({
         tabIndex={-1}
         data-sheet-size="default"
         style={dynamicMaxHeight}
-        className="pop-in safe-bottom flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden overscroll-contain rounded-t-bubble bg-bg shadow-lift md:rounded-bubble"
+        className="sheet-panel pop-in safe-bottom flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden overscroll-contain rounded-t-bubble bg-bg shadow-lift md:rounded-bubble"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-5 pb-3">
+        <div className="sheet-header flex shrink-0 items-center justify-between gap-3 px-5 pt-5 pb-3">
           <h2 className="text-xl font-semibold">{title}</h2>
           <button type="button" className="btn-soft shrink-0 !px-4" onClick={onClose} aria-label="Close">
             <span aria-hidden="true">✕</span>
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-5">
+        <div className="sheet-body min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-5">
           {children}
         </div>
       </div>

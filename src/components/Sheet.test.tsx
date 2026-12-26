@@ -134,4 +134,44 @@ describe('Sheet focus trap', () => {
     expect(document.activeElement).toBe(dialog)
     expect(document.activeElement).not.toBe(textarea)
   })
+
+  it('keeps maxHeight within short landscape visualViewport height when the keyboard shrinks the viewport', async () => {
+    const listeners = new Map<string, Set<() => void>>()
+    const mockVv = {
+      height: 160,
+      offsetTop: 12,
+      addEventListener: (event: string, fn: () => void) => {
+        if (!listeners.has(event)) listeners.set(event, new Set())
+        listeners.get(event)!.add(fn)
+      },
+      removeEventListener: (event: string, fn: () => void) => {
+        listeners.get(event)?.delete(fn)
+      },
+    }
+    const prevDescriptor = Object.getOwnPropertyDescriptor(window, 'visualViewport')
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: mockVv })
+
+    try {
+      await act(async () => {
+        root.render(
+          <Sheet open onClose={() => undefined} title="Landscape sheet">
+            <p>Short keyboard test</p>
+          </Sheet>,
+        )
+      })
+      const dialog = document.body.querySelector<HTMLDivElement>('[role="dialog"]')!
+      const backdrop = dialog.parentElement as HTMLDivElement
+      expect(backdrop.style.top).toBe('12px')
+      expect(backdrop.style.height).toBe('160px')
+      const maxH = parseInt(dialog.style.maxHeight, 10)
+      expect(maxH).toBeLessThanOrEqual(152)
+      expect(maxH).toBeGreaterThanOrEqual(120)
+    } finally {
+      if (prevDescriptor) {
+        Object.defineProperty(window, 'visualViewport', prevDescriptor)
+      } else {
+        delete (window as unknown as { visualViewport?: unknown }).visualViewport
+      }
+    }
+  })
 })

@@ -54,7 +54,7 @@ export function HomePage() {
       )}
 
       {/* Phones: bubble cards. Bigger screens open places by tapping the buildings above. */}
-      <section aria-label="Places in our corner" className="grid grid-cols-2 gap-3 md:hidden">
+      <section aria-label="Places in our corner" className="home-places-grid grid grid-cols-2 gap-3 md:hidden">
         {MODULES.filter((m) => m.id !== 'settings').map((m, i) => (
           <Link key={m.id} to={m.path} className="card relative flex min-h-[120px] flex-col gap-2 transition-transform active:scale-95">
             <span aria-hidden="true" className={`flex h-12 w-12 items-center justify-center rounded-full text-2xl ${BADGE[i % BADGE.length]}`}>{m.emoji}</span>

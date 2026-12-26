@@ -111,7 +111,8 @@ export function FeelingOverlay() {
         role="status"
         aria-live="polite"
         data-feeling-deferred="true"
-        className="fixed left-1/2 top-4 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-card px-4 py-2 text-sm font-semibold text-ink shadow-lift"
+        style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}
+        className="fixed left-1/2 z-[60] flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-full bg-card px-4 py-2 text-center text-sm font-semibold text-ink shadow-lift"
       >
         <span aria-hidden="true">{flower ? flower.emoji : bigHug ? '🤗💗' : meta.emoji}</span>
         <span>{headline}</span>
@@ -129,7 +130,7 @@ export function FeelingOverlay() {
 
   return (
     <div
-      className="feeling-overlay scrim fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="feeling-overlay scrim safe-x fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={headline}
@@ -165,11 +166,11 @@ export function FeelingOverlay() {
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className={`feeling-card card relative z-10 flex w-full max-w-sm flex-col items-center gap-4 text-center shadow-lift ${
+        className={`feeling-card card relative z-10 flex max-h-[92dvh] w-full max-w-sm flex-col items-center gap-4 overflow-y-auto overscroll-contain text-center shadow-lift ${
           bigHug ? 'presence-glow' : ''
         }`}
       >
-        <span aria-hidden="true" className={bigHug ? 'text-7xl leading-none' : 'text-6xl leading-none'}>
+        <span aria-hidden="true" className={bigHug ? 'feeling-emoji text-7xl leading-none' : 'feeling-emoji text-6xl leading-none'}>
           {flower ? flower.emoji : bigHug ? '💞' : meta.emoji}
         </span>
         <div className="flex flex-col gap-1">

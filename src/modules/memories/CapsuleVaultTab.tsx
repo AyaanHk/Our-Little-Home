@@ -465,7 +465,6 @@ export function CapsuleVaultTab() {
     playSoftSound('chime')
     setViewingCapsule({ ...cap, opened_at: nowIso })
     setViewingJustUnsealed(true)
-    show({ message: 'Time capsule unsealed ✨' })
     await Promise.all([loaded.reload(), refresh()])
   }
 

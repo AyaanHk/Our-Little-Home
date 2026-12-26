@@ -438,7 +438,7 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, co
       {confirmMode &&
         createPortal(
           <div
-            className="fixed inset-0 z-[55] flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6"
+            className="sheet-backdrop fixed inset-0 z-[55] flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6"
             onMouseDown={() => {
               if (!busy) setConfirmMode(null)
             }}
@@ -455,7 +455,7 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, co
                     ? 'Send resolve request?'
                     : 'Cancel resolve request?'
               }
-              className="pop-in safe-bottom max-h-[85dvh] w-full max-w-md overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-bubble bg-bg p-5 shadow-lift md:rounded-bubble"
+              className="sheet-panel pop-in safe-bottom max-h-[85dvh] w-full max-w-md overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-bubble bg-bg p-5 shadow-lift md:rounded-bubble"
               onMouseDown={(e) => e.stopPropagation()}
             >
               <div className="mb-3 flex items-center justify-between gap-2">

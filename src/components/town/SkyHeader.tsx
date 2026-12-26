@@ -14,12 +14,12 @@ export function SkyHeader() {
   const days = settings?.start_date ? daysOfUs(settings.start_date, tz) : null
 
   return (
-    <section aria-label="Welcome" className="town-sky relative isolate h-[210px] w-full overflow-hidden rounded-bubble shadow-soft md:hidden">
+    <section aria-label="Welcome" className="sky-header town-sky relative isolate h-[210px] w-full overflow-hidden rounded-bubble shadow-soft md:hidden">
       <SkyArt slice />
       <HillsArt slice />
       <GroundArt slice />
       <Particles season={pup.season} count={12} />
-      <div className="absolute inset-0 flex flex-col justify-start p-5">
+      <div className="sky-header-inner absolute inset-0 flex flex-col justify-start p-5">
         <h1 className="max-w-[62%] text-2xl font-semibold leading-tight">
           {greetingFor(tz)}, {preferredName(profile, '')} <span aria-hidden="true">{greetingEmojiFor(tz)}</span>
         </h1>

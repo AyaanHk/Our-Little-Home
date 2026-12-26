@@ -94,8 +94,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-4 z-[60] flex flex-col items-center gap-2"
-        style={{ bottom: 'calc(max(0.75rem, env(safe-area-inset-bottom)) + 5.5rem)' }}
+        className="app-toast-stack pointer-events-none fixed inset-x-4 z-[60] flex flex-col items-center gap-2"
       >
         {toasts.map((toast) => (
           <div
