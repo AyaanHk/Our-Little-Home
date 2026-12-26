@@ -923,9 +923,109 @@ textarea {
     color-mix(in srgb, var(--card) 94%, var(--butter)) 100%
   );
 }
-.on-this-day-strip {
-  border-left: 3px solid color-mix(in srgb, var(--primary) 55%, var(--line));
-  background: color-mix(in srgb, var(--card2) 45%, var(--card));
+.on-this-day-group-pill {
+  border: 1.5px solid color-mix(in srgb, var(--primary) 26%, var(--line));
+  background: color-mix(in srgb, var(--card2) 72%, var(--card));
+}
+.on-this-day-memory-card {
+  border: 1.5px solid color-mix(in srgb, var(--line) 85%, transparent);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.on-this-day-memory-card:hover {
+  transform: translateY(-2px);
+}
+.on-this-day-sweet {
+  border-color: color-mix(in srgb, var(--blush) 65%, var(--line));
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--blush) 30%, var(--card)) 0%,
+    var(--card) 100%
+  );
+}
+.on-this-day-wish {
+  border-color: color-mix(in srgb, var(--mint) 65%, var(--line));
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--mint) 28%, var(--card)) 0%,
+    var(--card) 100%
+  );
+}
+.on-this-day-timeline {
+  border-color: color-mix(in srgb, var(--lavender) 65%, var(--line));
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--lavender) 32%, var(--card)) 0%,
+    var(--card) 100%
+  );
+}
+:root[data-theme='night'] .on-this-day-sweet {
+  border-color: color-mix(in srgb, var(--blush) 38%, var(--line));
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--card2) 86%, var(--blush)) 0%,
+    var(--card) 100%
+  );
+}
+:root[data-theme='night'] .on-this-day-wish {
+  border-color: color-mix(in srgb, var(--mint) 38%, var(--line));
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--card2) 86%, var(--mint)) 0%,
+    var(--card) 100%
+  );
+}
+:root[data-theme='night'] .on-this-day-timeline {
+  border-color: color-mix(in srgb, var(--lavender) 42%, var(--line));
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--card2) 84%, var(--lavender)) 0%,
+    var(--card) 100%
+  );
+}
+
+/* Expandable Daily Notes preview clamp */
+.note-body-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Capsule archive cards & reveal popup */
+.capsule-archive-card {
+  border: 1.5px solid color-mix(in srgb, var(--lavender) 52%, var(--line));
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--lavender) 22%, var(--card)) 0%,
+    var(--card) 100%
+  );
+}
+.capsule-archive-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 48%, var(--line));
+}
+:root[data-theme='night'] .capsule-archive-card {
+  border-color: color-mix(in srgb, var(--primary) 34%, var(--line));
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--card2) 88%, var(--lavender)) 0%,
+    var(--card) 100%
+  );
+}
+.capsule-unsealed-pill {
+  border: 1.5px solid color-mix(in srgb, var(--primary) 40%, transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--blush) 45%, var(--card)) 0%,
+    color-mix(in srgb, var(--lavender) 45%, var(--card)) 100%
+  );
+}
+.capsule-letter-box {
+  border: 1.5px solid color-mix(in srgb, var(--lavender) 46%, var(--line));
+  background: color-mix(in srgb, var(--card2) 55%, var(--card));
+}
+:root[data-theme='night'] .capsule-letter-box {
+  border-color: color-mix(in srgb, var(--primary) 28%, var(--line));
+  background: color-mix(in srgb, var(--card2) 78%, var(--bg));
 }
 
 /* Capsule Vault glow & unseal celebration */
@@ -1122,5 +1222,7 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   .capsule-ready { animation: none; }
   .capsule-reveal { animation: none; }
+  .on-this-day-memory-card { transition: none; }
+  .on-this-day-memory-card:hover { transform: none; }
   .cork-pin { transition: none; }
 }

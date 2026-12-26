@@ -322,17 +322,12 @@ function asArray<T>(val: unknown): T[] {
 }
 
 async function loadOnThisDayCountLegacy(day: string, timeZone: string): Promise<number> {
-  const [pastSelfies, pastNotes, pastTimeline, pastAnswers] = await Promise.all([
-    rows<{ day?: string | null }>(supabase.from('selfies').select('day').eq('status', 'confirmed')),
+  const [pastNotes, pastTimeline] = await Promise.all([
     rows<{ created_at?: string | null }>(supabase.from('notes').select('created_at').eq('is_draft', false).is('deleted_at', null)),
     rows<{ event_date?: string | null }>(supabase.from('timeline_events').select('event_date').is('deleted_at', null)),
-    rows<{ created_at?: string | null }>(supabase.from('question_answers').select('created_at')),
   ])
 
   let count = 0
-  for (const s of pastSelfies) {
-    if (typeof s.day === 'string' && matchOnThisDay(day, s.day)) count += 1
-  }
   for (const n of pastNotes) {
     if (typeof n.created_at === 'string') {
       const ms = Date.parse(n.created_at)
@@ -341,12 +336,6 @@ async function loadOnThisDayCountLegacy(day: string, timeZone: string): Promise<
   }
   for (const te of pastTimeline) {
     if (typeof te.event_date === 'string' && matchOnThisDay(day, te.event_date)) count += 1
-  }
-  for (const qa of pastAnswers) {
-    if (typeof qa.created_at === 'string') {
-      const ms = Date.parse(qa.created_at)
-      if (Number.isFinite(ms) && matchOnThisDay(day, todayIn(timeZone, new Date(ms)))) count += 1
-    }
   }
   return count
 }

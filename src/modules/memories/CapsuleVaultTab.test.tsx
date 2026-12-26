@@ -149,7 +149,10 @@ describe('CapsuleVaultTab', () => {
     expect(container.textContent).toContain('Sealed until unlock')
     expect(container.textContent).toContain('Mystery capsule')
     expect(container.textContent).toContain('Opened archive')
-    expect(container.textContent).toContain('Warm words from the past')
+    // Archive card stays minimal (content opens in popup, not inline)
+    expect(container.textContent).toContain('Old memory')
+    expect(container.textContent).toContain('Tap to read')
+    expect(container.textContent).not.toContain('Warm words from the past')
 
     // Only the recent capsule has Edit / Delete buttons (the 45m-old one is locked).
     expect(Array.from(container.querySelectorAll('button')).filter((b) => b.textContent?.includes('Edit capsule'))).toHaveLength(1)
@@ -162,6 +165,41 @@ describe('CapsuleVaultTab', () => {
       unsealBtn.click()
     })
     expect(updates.some((u) => u.id === 'c-ready' && typeof u.opened_at === 'string')).toBe(true)
+
+    // Unsealing immediately opens the reveal popup with the capsule's content
+    const unsealDialog = document.body.querySelector('[role="dialog"]')!
+    expect(unsealDialog).not.toBeNull()
+    expect(unsealDialog.textContent).toContain('Time capsule unsealed!')
+    expect(unsealDialog.textContent).toContain('Hidden treasure')
+    expect(unsealDialog.textContent).toContain('Keep in archive')
+
+    const keepBtn = Array.from(unsealDialog.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Keep in archive'),
+    )!
+    await act(async () => {
+      keepBtn.click()
+    })
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+
+    // Clicking an archived capsule opens its content popup with voice clip controls
+    const archiveBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Old memory'),
+    )!
+    await act(async () => {
+      archiveBtn.click()
+    })
+    const archiveDialog = document.body.querySelector('[role="dialog"]')!
+    expect(archiveDialog).not.toBeNull()
+    expect(archiveDialog.textContent).toContain('Warm words from the past')
+    expect(archiveDialog.textContent).toContain('Play voice clip')
+
+    const closeArchiveBtn = Array.from(archiveDialog.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Close',
+    )!
+    await act(async () => {
+      closeArchiveBtn.click()
+    })
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
 
     // Edit recent sealed capsule & remove both attachments (DB null + Storage remove)
     const editBtn = Array.from(container.querySelectorAll('button')).find((b) =>

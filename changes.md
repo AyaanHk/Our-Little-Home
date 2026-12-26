@@ -1,3 +1,12 @@
+# Changes — Version 0.6.2
+
+- **Capsule Vault:** Unsealing a capsule now immediately opens a cozy reveal popup showing its message, photo, and voice clip; the Opened archive shows minimal clickable cards that open the same popup.
+- **On This Day (`0021_on_this_day_notes_timeline_only.sql`):** Excluded daily selfies and daily question answers across the database RPC, legacy fallback, `notify-due` push notifier, and UI; redesigned the view into 2-column tinted keepsake cards with subtle labels; long notes/descriptions (>200 chars or >4 lines) and photo-attached cards now start collapsed with `Tap to expand ▾` and a `Photo attached` badge.
+- **Daily Notes (Cards view):** Long notes (>260 chars or >5 lines) and notes with photo attachments now start collapsed with a subtle `Tap to expand ▾` cue and `Photo attached` badge when collapsed, expanding in place to show the full note and photo.
+- **Version sync:** Bumped to `0.6.2` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.6.1
 
 - **Gratitude Jar:** Removed the 24-hour age preference in `pickMemory()` so every unseen item in the jar has an equal random chance while still avoiding repeats until all items have been seen.

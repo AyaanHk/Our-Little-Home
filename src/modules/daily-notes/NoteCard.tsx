@@ -36,6 +36,7 @@ interface NoteCardProps {
   onDeleted?: () => void
   imageFit?: 'contain' | 'natural'
   onImageLoad?: (dims: ImageDimensions) => void
+  collapsible?: boolean
 }
 
 function noteDownloadName(note: Note, authorLabel: string): string {
@@ -49,10 +50,11 @@ function noteDownloadName(note: Note, authorLabel: string): string {
   return selfieFilename(day, authorLabel, mime)
 }
 
-export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: NoteCardProps) {
+export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, collapsible = false }: NoteCardProps) {
   const { profile, other } = useAuth()
   const { show } = useToast()
   const [editing, setEditing] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [confirmMode, setConfirmMode] = useState<ConfirmMode | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -121,6 +123,9 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
   }
 
   const isResolved = note.kind === 'wish' && note.status === 'resolved'
+  const hasLongBody = note.body.length > 260 || note.body.split('\n').length > 5
+  const needsExpand = Boolean(collapsible && (hasLongBody || note.photo_path))
+  const isCollapsed = needsExpand && !expanded
   const pendingResolve = Boolean(note.kind === 'wish' && !note.is_draft && !isResolved && note.resolve_requested_by)
   const iRequestedResolve = Boolean(pendingResolve && note.resolve_requested_by === profile.id)
   const awaitingMyApproval = Boolean(pendingResolve && mine)
@@ -287,9 +292,18 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
         </div>
       </header>
 
-      <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-ink">{note.body}</p>
+      <p
+        className={`whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-ink${isCollapsed ? ' note-body-clamped cursor-pointer' : ''}`}
+        onClick={() => {
+          if (!isCollapsed) return
+          if (typeof window !== 'undefined' && window.getSelection()?.toString()) return
+          setExpanded(true)
+        }}
+      >
+        {note.body}
+      </p>
 
-      {note.photo_path && (
+      {note.photo_path && !isCollapsed && (
         <SignedImage
           path={note.photo_path}
           alt={`Photo added by ${authorName}`}
@@ -298,6 +312,28 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad }: 
           downloadName={noteDownloadName(note, mine ? myName : authorName)}
           onImageLoad={onImageLoad}
         />
+      )}
+
+      {needsExpand && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {isCollapsed && note.photo_path && (
+            <span
+              className="inline-flex items-center gap-1 rounded-full border border-line bg-bg px-2.5 py-0.5 text-xs font-semibold text-ink-soft"
+              aria-label="Photo attached"
+            >
+              <span aria-hidden="true">📎</span>
+              <span>Photo attached</span>
+            </span>
+          )}
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((v) => !v)}
+            className="ml-auto inline-flex min-h-[36px] items-center gap-1 rounded-full px-2 text-xs font-semibold text-ink-soft transition-colors hover:text-primary"
+          >
+            {expanded ? 'Show less ▴' : 'Tap to expand ▾'}
+          </button>
+        </div>
       )}
 
       {note.kind === 'wish' && !note.is_draft && (

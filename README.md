@@ -2,7 +2,7 @@
 
 A cozy, private web app & installable phone PWA built for two. React + Vite + TypeScript + Tailwind CSS on the frontend, Supabase for sign-in, Postgres, Row Level Security, Realtime, Storage & Edge Functions, and GitHub Pages for hosting — everything runs on free plans.
 
-> **Current release:** version 0.6.1 (Phase 6 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), live Realtime + Presence, and optional Web Push notifications.
+> **Current release:** version 0.6.2 (Phase 6 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), live Realtime + Presence, and optional Web Push notifications.
 
 ---
 
@@ -41,7 +41,7 @@ A cozy, private web app & installable phone PWA built for two. React + Vite + Ty
   - **Capsule Vault:** Seal notes, compressed photos, and ≤60s voice clips until a future date/time (enforced by the database), with visible countdowns, unseal celebration, and a 30-minute edit & delete window while sealed.
   - **Timeline Path:** Constellation milestone path with year filter chips, historical cozy date picker, photo lightbox, 10-second Undo delete, and auto-appearing anniversaries from `app_settings.start_date`.
   - **Photo Corkboard:** Tactile corkboard with draggable Polaroids (touch-friendly Pointer Events + accessible Nudge/Rotate/Layer controls), `Caveat` captions, cute stickers, and 10-second Undo delete.
-  - **On This Day:** Automatically resurfaces selfies, published notes, timeline milestones, and revealed question answers from the same day in earlier months or years, plus a conditional Home card whenever memories match today.
+  - **On This Day:** Automatically resurfaces published notes and timeline milestones from the same day in earlier months or years as keepsake cards, plus a conditional Home card whenever memories match today.
 - **Notifications & Live Sync:** Always-on header 🔔 notification bell, per-module in-app & push toggles, timezone-aware quiet hours, optional phone Web Push (iOS 16.4+ Home Screen PWA & Android), and live Supabase Realtime with automatic polling fallback.
 - **Privacy First:** Locked strictly to **2 accounts** via PostgreSQL Row Level Security (RLS), private storage buckets, no public sign-ups, and a built-in **Password help** flow so either person can help the other back in without relying on email resets.
 
@@ -103,6 +103,7 @@ Open **Supabase Dashboard → SQL Editor → New query**. Copy and paste each fi
 18. `supabase/migrations/0018_capsule_edit_delete_window.sql` — Adds the 30-minute edit & delete window on newly sealed capsules (including removing attachments)
 19. `supabase/migrations/0019_timeline_windows_corkboard_stickers.sql` — Enforces Timeline 24h edit / 48h delete windows, strips legacy corkboard pushpin sticker and caps stickers at 2, and adds `profiles.on_this_day_notified_day` for once-a-day On This Day push notifications
 20. `supabase/migrations/0020_start_date_dec_22_2026.sql` — Sets "first day of us" (`app_settings.start_date`) to 22 December 2026 instead of waiting for both first sign-ins
+21. `supabase/migrations/0021_on_this_day_notes_timeline_only.sql` — Restricts `get_corner_snapshot()`'s `onThisDayCount` to published notes and timeline milestones (excluding daily selfies and daily questions)
 
 ---
 

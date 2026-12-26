@@ -34,6 +34,9 @@ const h = vi.hoisted(() => {
     activeLetterPaths: [] as string[],
     activeTimelinePaths: [] as string[],
     activeCorkboardPaths: [] as string[],
+    otdNotes: [] as Array<{ created_at: string }>,
+    otdTimeline: [] as Array<{ event_date: string }>,
+    queriedTables: [] as string[],
     bucketTree: {} as Record<string, Record<string, MockStorageEntry[]>>,
     removeError: null as { message: string } | null,
     removed: [] as Array<{ bucket: string; paths: string[] }>,
@@ -91,6 +94,7 @@ const h = vi.hoisted(() => {
     }
     b.then = (resolve: (v: unknown) => void) => {
       state.dbTouched++
+      state.queriedTables.push(table)
       if (table === 'profiles') {
         resolve({
           data: state.profileRows ?? state.profileIds.map((id) => ({ id })),
@@ -111,12 +115,16 @@ const h = vi.hoisted(() => {
         resolve({ data: state.activeSelfiePaths.map((storage_path) => ({ storage_path })), error: null })
       } else if (table === 'notes' && isRangeQuery) {
         resolve({ data: state.activeNotePaths.map((photo_path) => ({ photo_path })), error: null })
+      } else if (table === 'notes' && !patch) {
+        resolve({ data: state.otdNotes, error: null })
       } else if (table === 'voice_notes' && isRangeQuery) {
         resolve({ data: state.activeVoicePaths.map((storage_path) => ({ storage_path })), error: null })
       } else if (table === 'letters' && isRangeQuery) {
         resolve({ data: state.activeLetterPaths.map((photo_path) => ({ photo_path })), error: null })
       } else if (table === 'timeline_events' && isRangeQuery) {
         resolve({ data: state.activeTimelinePaths.map((photo_path) => ({ photo_path })), error: null })
+      } else if (table === 'timeline_events' && !patch) {
+        resolve({ data: state.otdTimeline, error: null })
       } else if (table === 'corkboard_items' && isRangeQuery) {
         resolve({ data: state.activeCorkboardPaths.map((photo_path) => ({ photo_path })), error: null })
       } else if (table === 'letters') {
@@ -256,6 +264,9 @@ beforeEach(async () => {
     activeLetterPaths: [],
     activeTimelinePaths: [],
     activeCorkboardPaths: [],
+    otdNotes: [],
+    otdTimeline: [],
+    queriedTables: [],
     bucketTree: {},
     removeError: null,
     removed: [],
@@ -643,6 +654,56 @@ describe('send-push', () => {
       fetchSpy.mockRestore()
     }
   })
+
+  it('sends On This Day push using only published notes and timeline events (never selfies or question_answers)', async () => {
+    const { vapidEnv, p256dh, auth_key } = await generateVapidAndUaKeys()
+    h.state.envExtra = vapidEnv
+    h.state.dueLetters = []
+    h.state.dueCapsules = []
+    h.state.queriedTables = []
+    const now = new Date()
+    const oneYearAgo = new Date(Date.UTC(now.getUTCFullYear() - 1, now.getUTCMonth(), now.getUTCDate(), 12, 0, 0))
+    h.state.otdNotes = [{ created_at: oneYearAgo.toISOString() }]
+    h.state.otdTimeline = [{ event_date: oneYearAgo.toISOString().slice(0, 10) }]
+    h.state.profileRows = [
+      {
+        id: 'B',
+        role: 'b',
+        display_name: 'Moonie',
+        nickname: null,
+        timezone: 'UTC',
+        notification_prefs: {
+          quietHours: { enabled: false, start: '22:30', end: '07:30' },
+          items: { onThisDay: true },
+          push: { onThisDay: true },
+        },
+        on_this_day_notified_day: null,
+      },
+    ]
+    h.state.pushSubs = [
+      { id: 'sub-b', user_id: 'B', endpoint: 'https://fcm.googleapis.com/fcm/send/b', p256dh, auth_key },
+    ]
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('Created', { status: 201 }))
+    try {
+      const res = await notifyDueHandler(req({ secret: 'open-sesame' }))
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        ok: true,
+        lettersNotified: 0,
+        capsulesNotified: 0,
+        onThisDayNotified: 1,
+        deferredQuiet: 0,
+        pruned: 0,
+      })
+      expect(h.state.queriedTables).toContain('notes')
+      expect(h.state.queriedTables).toContain('timeline_events')
+      expect(h.state.queriedTables).not.toContain('selfies')
+      expect(h.state.queriedTables).not.toContain('question_answers')
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
 })
 
 describe('notify-due', () => {
@@ -713,6 +774,56 @@ describe('notify-due', () => {
         })
         expect(h.state.letterUpdates).toHaveLength(0)
       }
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it('sends On This Day push using only published notes and timeline events (never selfies or question_answers)', async () => {
+    const { vapidEnv, p256dh, auth_key } = await generateVapidAndUaKeys()
+    h.state.envExtra = vapidEnv
+    h.state.dueLetters = []
+    h.state.dueCapsules = []
+    h.state.queriedTables = []
+    const now = new Date()
+    const oneYearAgo = new Date(Date.UTC(now.getUTCFullYear() - 1, now.getUTCMonth(), now.getUTCDate(), 12, 0, 0))
+    h.state.otdNotes = [{ created_at: oneYearAgo.toISOString() }]
+    h.state.otdTimeline = [{ event_date: oneYearAgo.toISOString().slice(0, 10) }]
+    h.state.profileRows = [
+      {
+        id: 'B',
+        role: 'b',
+        display_name: 'Moonie',
+        nickname: null,
+        timezone: 'UTC',
+        notification_prefs: {
+          quietHours: { enabled: false, start: '22:30', end: '07:30' },
+          items: { onThisDay: true },
+          push: { onThisDay: true },
+        },
+        on_this_day_notified_day: null,
+      },
+    ]
+    h.state.pushSubs = [
+      { id: 'sub-b', user_id: 'B', endpoint: 'https://fcm.googleapis.com/fcm/send/b', p256dh, auth_key },
+    ]
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('Created', { status: 201 }))
+    try {
+      const res = await notifyDueHandler(req({ secret: 'open-sesame' }))
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        ok: true,
+        lettersNotified: 0,
+        capsulesNotified: 0,
+        onThisDayNotified: 1,
+        deferredQuiet: 0,
+        pruned: 0,
+      })
+      expect(h.state.queriedTables).toContain('notes')
+      expect(h.state.queriedTables).toContain('timeline_events')
+      expect(h.state.queriedTables).not.toContain('selfies')
+      expect(h.state.queriedTables).not.toContain('question_answers')
     } finally {
       fetchSpy.mockRestore()
     }

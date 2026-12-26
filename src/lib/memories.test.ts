@@ -174,8 +174,8 @@ describe('memories pure helpers', () => {
     const items: OnThisDayItem[] = [
       { id: 'm3', kind: 'note', date: '2026-09-20', match: matchOnThisDay('2026-12-20', '2026-09-20')! },
       { id: 'y2', kind: 'timeline', date: '2024-12-20', match: matchOnThisDay('2026-12-20', '2024-12-20')! },
-      { id: 'y1a', kind: 'selfie', date: '2025-12-20', match: matchOnThisDay('2026-12-20', '2025-12-20')! },
-      { id: 'y1b', kind: 'answer', date: '2025-12-20', match: matchOnThisDay('2026-12-20', '2025-12-20')! },
+      { id: 'y1a', kind: 'note', date: '2025-12-20', match: matchOnThisDay('2026-12-20', '2025-12-20')! },
+      { id: 'y1b', kind: 'timeline', date: '2025-12-20', match: matchOnThisDay('2026-12-20', '2025-12-20')! },
       { id: 'm1', kind: 'note', date: '2026-11-20', match: matchOnThisDay('2026-12-20', '2026-11-20')! },
     ]
     const grouped = groupOnThisDay(items)

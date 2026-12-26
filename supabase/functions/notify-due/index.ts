@@ -465,25 +465,17 @@ Deno.serve(async (req) => {
     })
 
     if (dueForOtd.length > 0) {
-      const [selfiesRes, notesRes, timelineRes, answersRes] = await Promise.all([
-        admin.from('selfies').select('day').eq('status', 'confirmed').limit(400),
+      const [notesRes, timelineRes] = await Promise.all([
         admin.from('notes').select('created_at').eq('is_draft', false).is('deleted_at', null).limit(400),
         admin.from('timeline_events').select('event_date').is('deleted_at', null).limit(400),
-        admin.from('question_answers').select('created_at').limit(400),
       ])
 
-      const selfieDays = ((selfiesRes.data ?? []) as Array<{ day?: string | null }>)
-        .map((r) => r.day)
-        .filter((d): d is string => typeof d === 'string')
       const noteStamps = ((notesRes.data ?? []) as Array<{ created_at?: string | null }>)
         .map((r) => r.created_at)
         .filter((s): s is string => typeof s === 'string')
       const timelineDays = ((timelineRes.data ?? []) as Array<{ event_date?: string | null }>)
         .map((r) => r.event_date)
         .filter((d): d is string => typeof d === 'string')
-      const answerStamps = ((answersRes.data ?? []) as Array<{ created_at?: string | null }>)
-        .map((r) => r.created_at)
-        .filter((s): s is string => typeof s === 'string')
 
       for (const recipient of dueForOtd) {
         const tz = recipient.timezone || 'UTC'
@@ -496,13 +488,8 @@ Deno.serve(async (req) => {
             : {}
 
         let count = 0
-        for (const d of selfieDays) if (isOnThisDayMatch(todayStr, d)) count += 1
         for (const d of timelineDays) if (isOnThisDayMatch(todayStr, d)) count += 1
         for (const ts of noteStamps) {
-          const ms = Date.parse(ts)
-          if (Number.isFinite(ms) && isOnThisDayMatch(todayStr, localDayIn(tz, new Date(ms)))) count += 1
-        }
-        for (const ts of answerStamps) {
           const ms = Date.parse(ts)
           if (Number.isFinite(ms) && isOnThisDayMatch(todayStr, localDayIn(tz, new Date(ms)))) count += 1
         }

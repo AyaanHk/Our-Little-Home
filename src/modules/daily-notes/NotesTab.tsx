@@ -387,7 +387,7 @@ export function NotesTab() {
           ) : view === 'cards' ? (
             <div className="flex flex-col gap-4">
               {shown.map((n) => (
-                <NoteCard key={n.id} note={n} onChanged={handleChanged} />
+                <NoteCard key={n.id} note={n} onChanged={handleChanged} collapsible />
               ))}
             </div>
           ) : (

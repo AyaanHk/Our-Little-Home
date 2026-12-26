@@ -77,7 +77,8 @@ export function CapsuleVaultTab() {
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const [justOpenedId, setJustOpenedId] = useState<string | null>(null)
+  const [viewingCapsule, setViewingCapsule] = useState<CapsuleRow | null>(null)
+  const [viewingJustUnsealed, setViewingJustUnsealed] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [audioUrls, setAudioUrls] = useState<Record<string, string>>({})
   const [audioLoadingId, setAudioLoadingId] = useState<string | null>(null)
@@ -462,7 +463,8 @@ export function CapsuleVaultTab() {
     }
     softHaptic()
     playSoftSound('chime')
-    setJustOpenedId(cap.id)
+    setViewingCapsule({ ...cap, opened_at: nowIso })
+    setViewingJustUnsealed(true)
     show({ message: 'Time capsule unsealed ✨' })
     await Promise.all([loaded.reload(), refresh()])
   }
@@ -693,73 +695,134 @@ export function CapsuleVaultTab() {
       {openedArchive.length > 0 && (
         <section aria-label="Opened archive" className="flex flex-col gap-3">
           <h3 className="font-heading text-lg font-semibold text-ink">Opened archive 🔮</h3>
-          {openedArchive.map((cap) => {
-            const fromMe = cap.author_id === meId
-            const revealed = justOpenedId === cap.id
-            const voiceUrl = audioUrls[cap.id]
-            return (
-              <article
-                key={cap.id}
-                className={`card flex flex-col gap-3 ${revealed ? 'capsule-reveal' : ''}`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {openedArchive.map((cap) => {
+              const fromMe = cap.author_id === meId
+              return (
+                <button
+                  key={cap.id}
+                  type="button"
+                  onClick={() => {
+                    setViewingCapsule(cap)
+                    setViewingJustUnsealed(false)
+                  }}
+                  className="capsule-archive-card card flex min-h-[112px] w-full flex-col gap-2 text-left transition-transform active:scale-[0.99]"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
                     <p className="text-xs font-semibold text-ink-soft">
                       {fromMe ? 'Sealed by you' : `Sealed by ${otherName}`} · {recipientLabel(cap.to)}
                     </p>
-                    <h4 className="font-heading text-lg font-semibold text-ink">
-                      {cap.title || 'Opened capsule'}
-                    </h4>
+                    <span className="chip shrink-0 text-xs">
+                      Opened {formatShortDate(cap.opened_at ?? cap.unlock_at, timeZone)}
+                    </span>
                   </div>
-                  <span className="chip text-xs">
-                    Opened {formatShortDate(cap.opened_at ?? cap.unlock_at, timeZone)}
-                  </span>
-                </div>
 
-                {cap.body && (
-                  <p className="whitespace-pre-wrap font-hand text-xl leading-relaxed text-ink">
-                    {cap.body}
-                  </p>
-                )}
+                  <h4 className="font-heading text-base font-semibold leading-snug text-ink">
+                    {cap.title || 'Opened capsule'}
+                  </h4>
 
-                {cap.photo_path && (
-                  <SignedImage
-                    bucket="memories"
-                    path={cap.photo_path}
-                    alt={cap.title || 'Time capsule photo'}
-                    fit="contain"
-                    expandable
-                    downloadName={`capsule-${cap.id.slice(0, 8)}.webp`}
-                  />
-                )}
-
-                {cap.voice_path && (
-                  <div className="rounded-2xl bg-bg p-3">
-                    {voiceUrl ? (
-                      <audio
-                        controls
-                        src={voiceUrl}
-                        aria-label={`Voice message in ${cap.title || 'capsule'}`}
-                        className="w-full"
-                        onError={() => void loadVoiceAudio(cap, true)}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={audioLoadingId === cap.id}
-                        onClick={() => void loadVoiceAudio(cap)}
-                        className="btn-soft min-h-[44px] text-sm"
-                      >
-                        {audioLoadingId === cap.id ? 'Loading voice clip…' : '🎙️ Play voice clip'}
-                      </button>
-                    )}
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {cap.photo_path && (
+                        <span className="rounded-full border border-line bg-bg px-2 py-0.5 text-xs font-semibold text-ink-soft">
+                          📷 Photo
+                        </span>
+                      )}
+                      {cap.voice_path && (
+                        <span className="rounded-full border border-line bg-bg px-2 py-0.5 text-xs font-semibold text-ink-soft">
+                          🎙️ Voice
+                        </span>
+                      )}
+                    </div>
+                    <span className="ml-auto text-xs font-semibold text-primary">Tap to read ✨</span>
                   </div>
-                )}
-              </article>
-            )
-          })}
+                </button>
+              )
+            })}
+          </div>
         </section>
       )}
+
+      {/* Cutesy capsule content popup */}
+      <Sheet
+        open={Boolean(viewingCapsule)}
+        onClose={() => {
+          setViewingCapsule(null)
+          setViewingJustUnsealed(false)
+        }}
+        title={viewingCapsule?.title || 'Time capsule'}
+        autoFocusField={false}
+        size={viewingCapsule?.photo_path ? 'media' : 'default'}
+      >
+        {viewingCapsule && (
+          <div className={`capsule-popup-body flex flex-col gap-4 ${viewingJustUnsealed ? 'capsule-reveal' : ''}`}>
+            {viewingJustUnsealed && (
+              <div className="capsule-unsealed-pill self-start rounded-full px-3.5 py-1 text-xs font-semibold text-ink">
+                ✨ Time capsule unsealed!
+              </div>
+            )}
+
+            <p className="text-xs font-semibold text-ink-soft">
+              {viewingCapsule.author_id === meId ? 'Sealed by you' : `Sealed by ${otherName}`} ·{' '}
+              {recipientLabel(viewingCapsule.to)} · Opened{' '}
+              {formatShortDate(viewingCapsule.opened_at ?? viewingCapsule.unlock_at, timeZone)}
+            </p>
+
+            {viewingCapsule.body && (
+              <div className="capsule-letter-box rounded-2xl p-4">
+                <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-hand text-2xl leading-relaxed text-ink">
+                  {viewingCapsule.body}
+                </p>
+              </div>
+            )}
+
+            {viewingCapsule.photo_path && (
+              <SignedImage
+                bucket="memories"
+                path={viewingCapsule.photo_path}
+                alt={viewingCapsule.title || 'Time capsule photo'}
+                fit="contain"
+                expandable
+                downloadName={`capsule-${viewingCapsule.id.slice(0, 8)}.webp`}
+              />
+            )}
+
+            {viewingCapsule.voice_path && (
+              <div className="rounded-2xl bg-bg p-3">
+                {audioUrls[viewingCapsule.id] ? (
+                  <audio
+                    controls
+                    src={audioUrls[viewingCapsule.id]}
+                    aria-label={`Voice message in ${viewingCapsule.title || 'capsule'}`}
+                    className="w-full"
+                    onError={() => void loadVoiceAudio(viewingCapsule, true)}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    disabled={audioLoadingId === viewingCapsule.id}
+                    onClick={() => void loadVoiceAudio(viewingCapsule)}
+                    className="btn-soft min-h-[44px] text-sm"
+                  >
+                    {audioLoadingId === viewingCapsule.id ? 'Loading voice clip…' : '🎙️ Play voice clip'}
+                  </button>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setViewingCapsule(null)
+                setViewingJustUnsealed(false)
+              }}
+              className="btn-primary min-h-[44px] self-end"
+            >
+              {viewingJustUnsealed ? 'Keep in archive ✨' : 'Close'}
+            </button>
+          </div>
+        )}
+      </Sheet>
 
       {/* Seal / Edit composer Sheet */}
       <Sheet

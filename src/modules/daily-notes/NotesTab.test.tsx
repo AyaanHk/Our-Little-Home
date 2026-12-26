@@ -543,7 +543,7 @@ describe('NotesTab table preview and detail modal', () => {
     expect(reopenedTextDialog?.style.getPropertyValue('--sheet-media-width')).toBe('')
   })
 
-  it('frames attached images with object-contain in Card view without altering card/text layout, and opens the lightbox on click', async () => {
+  it('expands cards with attachments or long bodies on demand while keeping short text-only notes expanded', async () => {
     vi.useFakeTimers()
     await act(async () => {
       root.render(
@@ -553,12 +553,35 @@ describe('NotesTab table preview and detail modal', () => {
       )
     })
 
-    const firstCard = container.querySelector('article.card')
-    expect(firstCard).not.toBeNull()
-    const bodyP = firstCard?.querySelector('p')
-    expect(bodyP?.className).toBe('whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-ink')
+    const cards = Array.from(container.querySelectorAll('article.card'))
+    expect(cards).toHaveLength(2)
 
-    const photoFrame = firstCard?.querySelector<HTMLButtonElement>('button.note-photo-frame')
+    // First card (long note with photo) starts collapsed with subtle Photo attached badge + Tap to expand
+    const firstCard = cards[0]
+    const bodyP = firstCard.querySelector('p')
+    expect(bodyP?.className).toContain('note-body-clamped')
+    expect(firstCard.querySelector('button.note-photo-frame')).toBeNull()
+    expect(firstCard.querySelector('[aria-label="Photo attached"]')).not.toBeNull()
+    const expandBtn = Array.from(firstCard.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Tap to expand'),
+    )
+    expect(expandBtn).toBeDefined()
+
+    // Second card (short text-only wish) does NOT show Tap to expand
+    expect(cards[1].textContent).not.toContain('Tap to expand')
+    expect(cards[1].querySelector('[aria-label="Photo attached"]')).toBeNull()
+
+    // Expand first card -> full text and object-contain photo frame appear
+    await act(async () => {
+      expandBtn!.click()
+    })
+    expect(firstCard.querySelector('p')?.className).toBe(
+      'whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-ink',
+    )
+    expect(firstCard.querySelector('[aria-label="Photo attached"]')).toBeNull()
+    expect(firstCard.textContent).toContain('Show less')
+
+    const photoFrame = firstCard.querySelector<HTMLButtonElement>('button.note-photo-frame')
     expect(photoFrame).not.toBeNull()
 
     const cardImg = photoFrame?.querySelector<HTMLImageElement>('img')
@@ -596,6 +619,50 @@ describe('NotesTab table preview and detail modal', () => {
       vi.advanceTimersByTime(220)
     })
     expect(document.body.querySelector('[data-lightbox="true"]')).toBeNull()
+
+    // Collapsing again hides the photo and brings back Photo attached
+    const collapseBtn = Array.from(firstCard.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Show less'),
+    )!
+    await act(async () => {
+      collapseBtn.click()
+    })
+    expect(firstCard.querySelector('button.note-photo-frame')).toBeNull()
+    expect(firstCard.querySelector('[aria-label="Photo attached"]')).not.toBeNull()
+  })
+
+  it('shows Tap to expand without an attachment badge on long text-only notes in Card view', async () => {
+    store.notes = [
+      makeNote({
+        id: 'n-long-text',
+        created_at: new Date().toISOString(),
+        kind: 'sweet',
+        body: 'a '.repeat(150).trim(),
+        photo_path: null,
+      }),
+    ]
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <NotesTab />
+        </ToastProvider>,
+      )
+    })
+
+    const card = container.querySelector('article.card')!
+    expect(card.querySelector('p')?.className).toContain('note-body-clamped')
+    expect(card.querySelector('[aria-label="Photo attached"]')).toBeNull()
+    const expandBtn = Array.from(card.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Tap to expand'),
+    )!
+    expect(expandBtn).toBeDefined()
+
+    await act(async () => {
+      expandBtn.click()
+    })
+    expect(card.querySelector('p')?.className).not.toContain('note-body-clamped')
+    expect(card.textContent).toContain('Show less')
   })
 
   it('opens the lightbox above the Table-view Sheet and closes only the lightbox on Escape', async () => {

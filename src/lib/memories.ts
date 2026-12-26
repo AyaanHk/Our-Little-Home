@@ -49,7 +49,7 @@ export interface CorkboardItemRow {
   deleted_at: string | null
 }
 
-export type OnThisDayItemKind = 'selfie' | 'note' | 'timeline' | 'answer'
+export type OnThisDayItemKind = 'note' | 'timeline'
 
 export interface OnThisDayMatch {
   kind: 'year' | 'month'
@@ -67,8 +67,8 @@ export interface OnThisDayItem {
   body?: string | null
   emoji?: string | null
   photoPath?: string | null
-  bucket?: 'selfies' | 'memories'
-  questionText?: string | null
+  bucket?: 'memories'
+  noteKind?: 'sweet' | 'wish'
 }
 
 export interface OnThisDayGroup {

@@ -1426,5 +1426,52 @@ begin
     'anon called claim_first_login';
   perform t.logout();
 
+  -- 33. Migration 0021: onThisDayCount counts ONLY published notes and timeline events
+  declare
+    v_otd_base int;
+    v_otd_after_qa int;
+    v_otd_after_note int;
+    v_otd_q uuid;
+  begin
+    perform t.login('B');
+    v_otd_base := (public.get_corner_snapshot(d0)->>'onThisDayCount')::int;
+    perform t.logout();
+
+    select id into v_otd_q
+      from public.questions q
+     where not exists (select 1 from public.question_answers qa where qa.question_id = q.id)
+     limit 1;
+
+    if v_otd_q is not null then
+      insert into public.question_answers (question_id, author_id, body, created_at)
+      values (v_otd_q, a, 'Historical answer ignored by On This Day', (d0 - interval '1 year') + time '12:00');
+    end if;
+
+    perform t.login('B');
+    v_otd_after_qa := (public.get_corner_snapshot(d0)->>'onThisDayCount')::int;
+    perform t.logout();
+    assert v_otd_after_qa = v_otd_base,
+      'onThisDayCount must exclude question_answers';
+
+    insert into public.notes (author_id, kind, body, is_draft, created_at)
+    values (a, 'sweet', 'Historical sweet note counted by On This Day', false, (d0 - interval '1 year') + time '12:00');
+
+    perform t.login('B');
+    v_otd_after_note := (public.get_corner_snapshot(d0)->>'onThisDayCount')::int;
+    perform t.logout();
+    assert v_otd_after_note = v_otd_base + 1,
+      'onThisDayCount must include published notes';
+
+    perform t.login('C');
+    assert t.fails(format('select public.get_corner_snapshot(%L::date)', d0)),
+      'stranger called 0021 get_corner_snapshot';
+    perform t.logout();
+
+    perform set_config('role', 'anon', true);
+    assert t.fails(format('select public.get_corner_snapshot(%L::date)', d0)),
+      'anon called 0021 get_corner_snapshot';
+    perform t.logout();
+  end;
+
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;
