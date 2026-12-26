@@ -1616,5 +1616,345 @@ begin
     perform t.logout();
   end;
 
+  -- 35. Migration 0023: Play Together & Adventures & Dreams (35a-35h)
+  declare
+    v_qq uuid;
+    v_qq_ids uuid[];
+    v_qa_del uuid;
+    v_pz uuid;
+    v_pz_custom uuid;
+    v_pm uuid;
+    v_res jsonb;
+    v_pz_rec record;
+    v_stars_a int;
+    v_stars_b int;
+    v_tot uuid;
+    v_tot_ids uuid[];
+    v_goal uuid;
+    v_goal_row public.goals;
+    v_goal_done_at timestamptz;
+    v_bp uuid;
+    v_adv uuid;
+    v_wl uuid;
+    v_snap jsonb;
+  begin
+    -- 35a. quiz_questions + quiz_answers: seeds, unique triplet, scoped hidden-until-both, answer/guess guard, finality, 5/day cap, delete cleanup
+    assert (select count(*) from public.quiz_questions) >= 20, 'expected at least 20 seeded quiz questions';
+    select array_agg(id order by created_at) into v_qq_ids from (select id, created_at from public.quiz_questions limit 6) s;
+    v_qq := v_qq_ids[1];
+
+    perform t.login('A');
+    -- Wrong field rejected: guess when about_id = auth.uid()
+    assert t.fails(format('insert into public.quiz_answers(question_id, about_id, guess) values (%L, %L, ''tea'')', v_qq, a)),
+      'about self must require non-empty answer';
+    -- Wrong field rejected: answer when about_id <> auth.uid()
+    assert t.fails(format('insert into public.quiz_answers(question_id, about_id, answer) values (%L, %L, ''coffee'')', v_qq, b)),
+      'about other must require non-empty guess';
+    insert into public.quiz_answers(question_id, about_id, answer, guess)
+      values (v_qq, a, 'Chai', 'should be cleared') returning id into v_qa_del;
+    assert (select guess is null from public.quiz_answers where id = v_qa_del), 'guess must be cleared when answering about self';
+    -- Duplicate (question_id, about_id, answered_by) rejected
+    assert t.fails(format('insert into public.quiz_answers(question_id, about_id, answer) values (%L, %L, ''Coffee'')', v_qq, a)),
+      'duplicate quiz_answers triplet accepted';
+    -- Submitted row locked
+    assert t.fails(format('update public.quiz_answers set answer = ''Changed'' where id = %L', v_qa_del)),
+      'submitted quiz answer must be locked';
+    perform t.logout();
+
+    -- B answers about B; A answered about A MUST NOT let A peek at B's answer about B, and B MUST NOT peek at A's answer about A
+    perform t.login('B');
+    assert t.n(format('select count(*) from public.quiz_answers where question_id = %L and about_id = %L', v_qq, a)) = 0,
+      'B saw A answer about A before guessing';
+    insert into public.quiz_answers(question_id, about_id, answer) values (v_qq, b, 'Cocoa');
+    assert t.n(format('select count(*) from public.quiz_answers where question_id = %L and about_id = %L', v_qq, a)) = 0,
+      'B answering about B must NOT reveal A answer about A';
+    -- Now B guesses about A -> both rows for (v_qq, a) become visible!
+    insert into public.quiz_answers(question_id, about_id, guess) values (v_qq, a, 'Chai');
+    assert t.n(format('select count(*) from public.quiz_answers where question_id = %L and about_id = %L', v_qq, a)) = 2,
+      'B should see both rows for (q, a) after guessing';
+    perform t.logout();
+
+    perform t.login('A');
+    assert t.n(format('select count(*) from public.quiz_answers where question_id = %L and about_id = %L', v_qq, b)) = 0,
+      'A answering about A must NOT reveal B answer about B';
+    -- Submit 5 more quiz answers by A (total 6 today) -> stars capped at 5/local day
+    insert into public.quiz_answers(question_id, about_id, answer) values
+      (v_qq_ids[2], a, 'ans2'),
+      (v_qq_ids[3], a, 'ans3'),
+      (v_qq_ids[4], a, 'ans4'),
+      (v_qq_ids[5], a, 'ans5'),
+      (v_qq_ids[6], a, 'ans6');
+    perform t.logout();
+    assert (select count(*) from public.star_ledger where user_id = a and reason = 'quiz_answer') = 5,
+      'quiz_answer stars must cap at 5 per local day';
+    assert exists (select 1 from public.events_feed where type = 'quiz_answered' and payload->>'answer_id' = v_qa_del::text),
+      'quiz_answered event missing';
+    delete from public.quiz_answers where id = v_qa_del;
+    assert (select count(*) from public.events_feed where type = 'quiz_answered' and payload->>'answer_id' = v_qa_del::text) = 0,
+      'deleting quiz_answers row must remove quiz_answered event';
+
+    -- 35b. puzzles + puzzle_messages: seeds, column sealing, RPCs, star award once, clue chat CRUD, delete cleanup
+    assert (select count(*) from public.puzzles) >= 6, 'expected at least 6 seeded puzzles';
+    select id into v_pz from public.puzzles where lower(title) = 'warm light' limit 1;
+
+    perform t.login('A');
+    assert t.fails('select half_a from public.puzzles limit 1'), 'authenticated directly read puzzles.half_a';
+    assert t.fails('select half_b from public.puzzles limit 1'), 'authenticated directly read puzzles.half_b';
+    assert t.fails('select answer from public.puzzles limit 1'), 'authenticated directly read puzzles.answer';
+    assert t.fails(format('update public.puzzles set solved_at = now() where id = %L', v_pz)),
+      'authenticated directly updated puzzle solved_at';
+    select * into v_pz_rec from public.get_coop_puzzles() where id = v_pz;
+    assert v_pz_rec.my_half->>'clue' like 'I stand tall%', 'A must see half_a as my_half';
+    assert v_pz_rec.other_half is null, 'other_half must be null while unsolved';
+
+    v_res := public.solve_coop_puzzle(v_pz, 'wrong guess');
+    assert (v_res->>'solved')::boolean = false and (v_res->>'alreadySolved')::boolean = false, 'wrong guess must return solved=false';
+    assert v_res::text not like '%candle%', 'wrong guess must never leak answer';
+    perform t.logout();
+
+    perform t.login('B');
+    select * into v_pz_rec from public.get_coop_puzzles() where id = v_pz;
+    assert v_pz_rec.my_half->>'clue' like 'and I slowly melt%', 'B must see half_b as my_half';
+    assert v_pz_rec.other_half is null, 'B other_half must be null while unsolved';
+    v_stars_a := (select count(*) from public.star_ledger where user_id = a and reason = 'puzzle_solved');
+    v_stars_b := (select count(*) from public.star_ledger where user_id = b and reason = 'puzzle_solved');
+    v_res := public.solve_coop_puzzle(v_pz, '  CaNdLe  ');
+    assert (v_res->>'solved')::boolean = true and (v_res->>'alreadySolved')::boolean = false, 'normalized correct guess must solve';
+    v_res := public.solve_coop_puzzle(v_pz, 'candle');
+    assert (v_res->>'solved')::boolean = true and (v_res->>'alreadySolved')::boolean = true, 'second solve call must report alreadySolved';
+    select * into v_pz_rec from public.get_coop_puzzles() where id = v_pz;
+    assert v_pz_rec.other_half->>'clue' like 'I stand tall%', 'solving must unlock other_half for B';
+    perform t.logout();
+
+    assert (select count(*) from public.star_ledger where user_id = a and reason = 'puzzle_solved') = v_stars_a + 1, 'A must earn puzzle_solved stars once';
+    assert (select count(*) from public.star_ledger where user_id = b and reason = 'puzzle_solved') = v_stars_b + 1, 'B must earn puzzle_solved stars once';
+    assert exists (select 1 from public.events_feed where type = 'puzzle_solved' and payload->>'puzzle_id' = v_pz::text),
+      'puzzle_solved event missing';
+
+    -- puzzle_messages CRUD
+    perform t.login('A');
+    select * into v_pz_rec from public.get_coop_puzzles() where id = v_pz;
+    assert v_pz_rec.other_half->>'clue' like 'and I slowly melt%', 'solving must unlock other_half for A';
+    insert into public.puzzle_messages(puzzle_id, body) values (v_pz, 'Sounds like wax!') returning id into v_pm;
+    assert t.n(format('select count(*) from public.puzzle_messages where id = %L', v_pm)) = 1, 'A could not read own puzzle message';
+    perform t.logout();
+    perform t.login('B');
+    assert t.n(format('select count(*) from public.puzzle_messages where id = %L', v_pm)) = 1, 'B could not read puzzle message';
+    delete from public.puzzle_messages where id = v_pm;
+    perform t.logout();
+    assert (select count(*) from public.puzzle_messages where id = v_pm) = 1, 'B deleted A puzzle message';
+    perform t.login('A');
+    delete from public.puzzle_messages where id = v_pm;
+    perform t.logout();
+    assert (select count(*) from public.puzzle_messages where id = v_pm) = 0, 'A could not delete own puzzle message';
+
+    -- Custom puzzle solve + delete event cleanup
+    perform t.login('A');
+    insert into public.puzzles(title, half_a, half_b, answer)
+      values ('Custom riddle', '{"clue":"Red"}'::jsonb, '{"clue":"Fruit"}'::jsonb, 'apple')
+      returning id into v_pz_custom;
+    perform public.solve_coop_puzzle(v_pz_custom, 'apple');
+    assert exists (select 1 from public.events_feed where type = 'puzzle_solved' and payload->>'puzzle_id' = v_pz_custom::text),
+      'custom puzzle_solved event missing';
+    delete from public.puzzles where id = v_pz_custom;
+    perform t.logout();
+    assert (select count(*) from public.events_feed where type = 'puzzle_solved' and payload->>'puzzle_id' = v_pz_custom::text) = 0,
+      'deleting puzzle must clean up puzzle_solved event';
+
+    -- 35c. this_or_that_pairs + this_or_that_choices: seeds, hidden-until-both, locked choice, match event, 5/day cap, delete cleanup
+    assert (select count(*) from public.this_or_that_pairs) >= 24, 'expected at least 24 seeded this_or_that pairs';
+    select array_agg(id order by created_at) into v_tot_ids from (select id, created_at from public.this_or_that_pairs limit 6) s;
+    v_tot := v_tot_ids[1];
+
+    perform t.login('A');
+    insert into public.this_or_that_choices(pair_id, choice) values (v_tot, 'a');
+    assert t.fails(format('update public.this_or_that_choices set choice = ''b'' where pair_id = %L and user_id = %L', v_tot, a)),
+      'choice must be locked once picked';
+    perform t.logout();
+
+    perform t.login('B');
+    assert t.n(format('select count(*) from public.this_or_that_choices where pair_id = %L', v_tot)) = 0,
+      'B saw A choice before choosing';
+    insert into public.this_or_that_choices(pair_id, choice) values (v_tot, 'a');
+    assert t.n(format('select count(*) from public.this_or_that_choices where pair_id = %L', v_tot)) = 2,
+      'B should see both choices after picking';
+    perform t.logout();
+    assert exists (select 1 from public.events_feed where type = 'this_or_that_match' and payload->>'pair_id' = v_tot::text),
+      'this_or_that_match event missing';
+
+    perform t.login('A');
+    insert into public.this_or_that_choices(pair_id, choice) values
+      (v_tot_ids[2], 'a'),
+      (v_tot_ids[3], 'b'),
+      (v_tot_ids[4], 'a'),
+      (v_tot_ids[5], 'b'),
+      (v_tot_ids[6], 'a');
+    perform t.logout();
+    assert (select count(*) from public.star_ledger where user_id = a and reason = 'this_or_that') = 5,
+      'this_or_that stars must cap at 5 per local day';
+
+    delete from public.this_or_that_choices where pair_id = v_tot;
+    assert (select count(*) from public.events_feed where type = 'this_or_that_match' and payload->>'pair_id' = v_tot::text) = 0,
+      'deleting this_or_that choice must clean up match event';
+
+    -- 35d. goals: stage 0..4, sticky completed_at, water_goal RPC, event + cleanup
+    perform t.login('A');
+    insert into public.goals(title, target, progress, plant_type)
+      values ('Grow lavender', 4, 0, 'lavender')
+      returning id into v_goal;
+    select * into v_goal_row from public.water_goal(v_goal);
+    assert v_goal_row.progress = 1 and v_goal_row.stage = 1 and v_goal_row.completed_at is null, 'water_goal step 1 wrong';
+    perform public.water_goal(v_goal);
+    perform public.water_goal(v_goal);
+    select * into v_goal_row from public.water_goal(v_goal);
+    assert v_goal_row.progress = 4 and v_goal_row.stage = 4 and v_goal_row.completed_at is not null, 'water_goal completion wrong';
+    v_goal_done_at := v_goal_row.completed_at;
+    -- Watering again is a no-op and completed_at is sticky
+    select * into v_goal_row from public.water_goal(v_goal);
+    assert v_goal_row.progress = 4 and v_goal_row.completed_at = v_goal_done_at, 'completed goal changed on extra water';
+    update public.goals set progress = 1, completed_at = null where id = v_goal;
+    assert (select progress = 4 and completed_at = v_goal_done_at from public.goals where id = v_goal),
+      'completed_at and progress must be sticky once bloomed';
+    assert exists (select 1 from public.events_feed where type = 'goal_completed' and payload->>'goal_id' = v_goal::text),
+      'goal_completed event missing';
+    delete from public.goals where id = v_goal;
+    perform t.logout();
+    assert (select count(*) from public.events_feed where type = 'goal_completed' and payload->>'goal_id' = v_goal::text) = 0,
+      'deleting goal must clean up goal_completed event';
+
+    -- 35e. bucket_places + storage folder rules + visited + delete cleanup
+    perform t.login('A');
+    assert t.fails('insert into public.bucket_places(title, lat, lng) values (''Bad lat'', 91, 0)'), 'lat > 90 accepted';
+    assert t.fails('insert into public.bucket_places(title, lat, lng) values (''Bad lng'', 0, -181)'), 'lng < -180 accepted';
+    assert t.fails(format('insert into storage.objects(bucket_id, name, owner_id) values (''memories'', %L, %L)', 'bucket/' || b || '/hijack.webp', a)),
+      'A uploaded bucket photo to B folder';
+    insert into storage.objects(bucket_id, name, owner_id) values ('memories', 'bucket/' || a || '/kyoto.webp', a);
+    insert into public.bucket_places(title, lat, lng, status, photo_path)
+      values ('Kyoto', 35.01, 135.76, 'dreaming', 'bucket/' || a || '/kyoto.webp')
+      returning id into v_bp;
+    perform t.logout();
+
+    perform t.login('B');
+    assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', 'bucket/' || a || '/kyoto.webp')) = 1,
+      'B could not open linked bucket photo';
+    delete from public.bucket_places where id = v_bp;
+    perform t.logout();
+    assert (select count(*) from public.bucket_places where id = v_bp) = 1, 'B deleted A bucket place';
+
+    perform t.login('A');
+    update public.bucket_places set status = 'visited' where id = v_bp;
+    assert (select visited_on is not null from public.bucket_places where id = v_bp), 'marking visited must set visited_on';
+    assert exists (select 1 from public.events_feed where type = 'bucket_visited' and payload->>'bucket_id' = v_bp::text),
+      'bucket_visited event missing';
+    delete from public.bucket_places where id = v_bp;
+    perform t.logout();
+    assert (select count(*) from public.events_feed where type in ('bucket_place', 'bucket_visited') and payload->>'bucket_id' = v_bp::text) = 0,
+      'deleting bucket place must clean up events';
+
+    -- 35f. adventure_ideas: role-scoped ratings, storage folder rules, done_on, delete cleanup
+    perform t.login('A');
+    assert t.fails(format('insert into storage.objects(bucket_id, name, owner_id) values (''memories'', %L, %L)', 'adventures/' || b || '/hijack.webp', a)),
+      'A uploaded adventure photo to B folder';
+    insert into storage.objects(bucket_id, name, owner_id) values ('memories', 'adventures/' || a || '/picnic.webp', a);
+    assert t.fails('insert into public.adventure_ideas(title, category, rating_b) values (''Bad'', ''cozy'', 5)'),
+      'role a set rating_b on insert';
+    insert into public.adventure_ideas(title, category, long_distance_ok, photo_path, rating_a)
+      values ('Stargaze picnic', 'cozy', false, 'adventures/' || a || '/picnic.webp', 5)
+      returning id into v_adv;
+    assert t.fails(format('update public.adventure_ideas set rating_b = 4 where id = %L', v_adv)),
+      'role a updated rating_b';
+    perform t.logout();
+
+    perform t.login('B');
+    assert t.fails(format('update public.adventure_ideas set rating_a = 1 where id = %L', v_adv)),
+      'role b updated rating_a';
+    update public.adventure_ideas set rating_b = 4, status = 'done' where id = v_adv;
+    perform t.logout();
+    assert (select rating_a = 5 and rating_b = 4 and done_on is not null from public.adventure_ideas where id = v_adv),
+      'adventure ratings or done_on missing';
+    assert exists (select 1 from public.events_feed where type = 'adventure_done' and payload->>'adventure_id' = v_adv::text),
+      'adventure_done event missing';
+    perform t.login('A');
+    delete from public.adventure_ideas where id = v_adv;
+    perform t.logout();
+    assert (select count(*) from public.events_feed where type = 'adventure_done' and payload->>'adventure_id' = v_adv::text) = 0,
+      'deleting adventure must clean up event';
+
+    -- 35g. wishlist_items: javascript: URL blocked, partner got_it only when revealed
+    perform t.login('A');
+    assert t.fails('insert into public.wishlist_items(title, link) values (''XSS'', ''javascript:alert(1)'')'),
+      'javascript: link accepted on wishlist_items';
+    insert into public.wishlist_items(title, link, occasion, revealed)
+      values ('Cozy scarf', 'https://example.com/scarf', 'Winter', false)
+      returning id into v_wl;
+    perform t.logout();
+
+    perform t.login('B');
+    assert t.n(format('select count(*) from public.wishlist_items where id = %L', v_wl)) = 0,
+      'B saw unrevealed wishlist item';
+    perform t.logout();
+
+    perform t.login('A');
+    update public.wishlist_items set revealed = true where id = v_wl;
+    perform t.logout();
+
+    perform t.login('B');
+    assert t.fails(format('update public.wishlist_items set title = ''Hacked'' where id = %L', v_wl)),
+      'B edited revealed wishlist title';
+    assert t.fails(format('update public.wishlist_items set revealed = false where id = %L', v_wl)),
+      'B hid revealed wishlist item';
+    update public.wishlist_items set got_it = true where id = v_wl;
+    perform t.logout();
+    assert (select got_it = true from public.wishlist_items where id = v_wl), 'B could not mark revealed wishlist item got_it';
+
+    -- 35h. get_corner_snapshot Phase 7 counts + privilege hygiene
+    perform t.login('A');
+    insert into public.goals(title, target, progress, plant_type)
+      values ('Snapshot active goal', 3, 0, 'sprout') returning id into v_goal;
+    insert into public.bucket_places(title, lat, lng, status)
+      values ('Snapshot dreaming place', 48.85, 2.35, 'dreaming') returning id into v_bp;
+    insert into public.wishlist_items(title, revealed, got_it)
+      values ('Snapshot revealed wish', true, false) returning id into v_wl;
+    perform t.logout();
+
+    perform t.login('B');
+    v_snap := public.get_corner_snapshot(d0);
+    perform t.logout();
+    assert v_snap ? 'quizWaiting' and v_snap ? 'puzzlesUnsolved' and v_snap ? 'thisOrThatWaiting'
+       and v_snap ? 'activeGoals' and v_snap ? 'bucketDreaming' and v_snap ? 'revealedWishlistForMe',
+      'get_corner_snapshot missing Phase 7 keys';
+    assert (v_snap->>'quizWaiting')::int >= 5, 'expected quizWaiting >= 5 for B, got ' || coalesce(v_snap->>'quizWaiting', 'null');
+    assert (v_snap->>'puzzlesUnsolved')::int = 5, 'expected 5 unsolved puzzles, got ' || coalesce(v_snap->>'puzzlesUnsolved', 'null');
+    assert (v_snap->>'thisOrThatWaiting')::int >= 5, 'expected thisOrThatWaiting >= 5 for B, got ' || coalesce(v_snap->>'thisOrThatWaiting', 'null');
+    assert (v_snap->>'activeGoals')::int >= 1, 'expected activeGoals >= 1';
+    assert (v_snap->>'bucketDreaming')::int >= 1, 'expected bucketDreaming >= 1';
+    assert (v_snap->>'revealedWishlistForMe')::int >= 1, 'expected revealedWishlistForMe >= 1';
+
+    -- Stranger C & anon blocked from Phase 7 RPCs & internal triggers
+    perform t.login('A');
+    assert t.fails('select public.quiz_answers_guard()'), 'authenticated called quiz_answers_guard';
+    assert t.fails('select public.puzzles_guard()'), 'authenticated called puzzles_guard';
+    assert t.fails('select public.goals_guard()'), 'authenticated called goals_guard';
+    assert t.fails('select public.wishlist_items_guard()'), 'authenticated called wishlist_items_guard';
+    perform t.logout();
+
+    perform t.login('C');
+    assert t.fails('select * from public.get_coop_puzzles()'), 'stranger called get_coop_puzzles';
+    assert t.fails(format('select public.solve_coop_puzzle(%L, ''x'')', v_pz)), 'stranger called solve_coop_puzzle';
+    assert t.fails(format('select public.water_goal(%L)', gen_random_uuid())), 'stranger called water_goal';
+    assert t.fails(format('select public.snapshot_play_adventures(%L, %L::date, now())', a, d0)), 'stranger called snapshot_play_adventures';
+    assert t.fails(format('select public.get_corner_snapshot(%L::date)', d0)), 'stranger called get_corner_snapshot';
+    perform t.logout();
+
+    perform set_config('role', 'anon', true);
+    assert t.fails('select * from public.get_coop_puzzles()'), 'anon called get_coop_puzzles';
+    assert t.fails(format('select public.solve_coop_puzzle(%L, ''x'')', v_pz)), 'anon called solve_coop_puzzle';
+    assert t.fails(format('select public.water_goal(%L)', gen_random_uuid())), 'anon called water_goal';
+    assert t.fails(format('select public.snapshot_play_adventures(%L, %L::date, now())', a, d0)), 'anon called snapshot_play_adventures';
+    assert t.fails('select public.quiz_answers_events_trg()'), 'anon called quiz_answers_events_trg';
+    assert t.fails('select public.goals_events_trg()'), 'anon called goals_events_trg';
+    perform t.logout();
+  end;
+
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

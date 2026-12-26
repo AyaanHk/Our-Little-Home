@@ -1,3 +1,28 @@
+# Changes — Version 0.7.0 (Phase 7 — Play Together & Adventures & Dreams)
+
+## 1. Database, RLS & Edge Functions (`0023`)
+- **Play Together hardening (`0023_play_together_adventures.sql`):** Scoped hidden-until-both `quiz_answers` (`unique (question_id, about_id, answered_by)` + `i_answered_quiz_about()`), locked submitted answers, column-sealed `puzzles` (`half_a`/`half_b`/`answer` revoked from direct `SELECT`, exposed via `get_coop_puzzles()` / `solve_coop_puzzle()`), new `puzzle_messages` clue chat table, hidden-until-both `this_or_that_choices` (`i_chose_this_or_that()`), and curated warm seeds (20 quiz questions, 24 This or That pairs, 6 puzzles).
+- **Adventures & Dreams hardening (`0023`):** `goals_guard()` computing `stage` `0..4` + sticky `completed_at` + `water_goal()` RPC (preserving `0005` confirmed-selfie auto-watering), `bucket_places` coordinate & own-folder `bucket/<uid>/` rules, role-scoped `adventure_ideas` ratings + `adventures/<uid>/` folder rules, `wishlist_items` safe `https://` URL check + `occasion` + non-owner `got_it`-only update once revealed.
+- **Snapshot, Realtime & Cleanup:** Added `snapshot_play_adventures()` merged backwards-compatibly into `get_corner_snapshot()`, added Phase 7 tables to `supabase_realtime` with `REPLICA IDENTITY FULL`, synced `supabase/reset_before_launch.sql` through `0023`, added Section 35 (`35a`–`35h`) to `supabase/tests/rls_test.sql`, extended `cleanup-selfies` `ORPHAN_TARGETS` for `memories/bucket/` & `memories/adventures/`, and extended `send-push` `TAG_RE` with 3-way notification default parity (items ON, push opt-in OFF).
+
+## 2. Play Together Module (`src/modules/play-together/`)
+- **Know-Me Quiz:** About-me and Guess-other modes, hidden-until-both reveal cards, score pill, category filters, and add custom question sheet.
+- **Co-op Puzzles:** Half-clue view via `get_coop_puzzles()`, real-time clue chat (`puzzle_messages`), server-checked guessing via `solve_coop_puzzle()`, unlock celebration, and add custom puzzle sheet.
+- **This or That:** Tap/swipe A-vs-B cards, hidden-until-both reveal, heart-burst match celebration, mismatch reaction, match counter, and add custom pair sheet.
+- **Us Trivia:** Auto-built multiple-choice trivia from `timeline_events`, `bucket_places`, revealed `wishlist_items`, and `quiz_answers` (graceful empty state below 3 facts), score tracking, and replay.
+
+## 3. Adventures & Dreams Module (`src/modules/adventures/`)
+- **Bucket List Map:** Offline-friendly pastel SVG world map (no paid API keys or external tiles), tappable pins, city preset lookup, tap-to-place coordinates, visited date stamps, compressed photo uploads (`uploadWithRollback`), lightbox viewer, and C2 delete-then-storage cleanup.
+- **Adventure Wheel:** Pure SVG animated spin wheel (CSS transform respecting `prefers-reduced-motion`, no `framer-motion`), category and long-distance filters, "We did this!" photo completion flow, role-scoped 1–5 heart ratings, and completed history with averages.
+- **Goals Garden:** 5-stage illustrated SVG plant garden, manual "Water 🌱" RPC button, confirmed-selfie auto-watering note, permanent bloomed flower shelf, and add/delete goal controls.
+- **Secret Wishlist:** Private-by-default items, safe `https://` link validation, individual and by-occasion reveals, and partner "Got it / done 🎁" toggle.
+
+## 4. Tests & Version Sync
+- Added `src/lib/play.test.ts`, `src/lib/adventures.test.ts`, and component tests for all 8 Phase 7 tabs.
+- Synced version to `0.7.0` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.6.5
 
 - **On This Day RPC fix:** Read `memory_date` (with `event_date` fallback) from `public.on_this_day_memories()` and avoid double-prefixing `note-`/`timeline-` IDs in [OnThisDayTab.tsx](src/modules/memories/OnThisDayTab.tsx).

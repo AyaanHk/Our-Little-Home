@@ -106,7 +106,7 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     vi.useRealTimers()
   })
 
-  it('subscribes to all 19 tables, debounces burst events, dismisses local notifications on delete, and polls when disconnected', async () => {
+  it('subscribes to all 29 tables, debounces burst events, dismisses local notifications on delete, and polls when disconnected', async () => {
     function Probe() {
       const { realtimeConnected, realtimeTick } = useCornerData()
       return <div data-testid="probe">{`${realtimeConnected}|${realtimeTick}`}</div>
@@ -121,7 +121,7 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     })
 
     expect(loadMock).toHaveBeenCalledTimes(1)
-    expect(channelState.handlers.length).toBe(19)
+    expect(channelState.handlers.length).toBe(29)
 
     // Subscribe succeeds -> connected = true, safety poll is 60s
     await act(async () => {
@@ -140,12 +140,22 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     const capsulesHandler = channelState.handlers.find((h) => h.table === 'capsules')!
     const timelineHandler = channelState.handlers.find((h) => h.table === 'timeline_events')!
     const corkboardHandler = channelState.handlers.find((h) => h.table === 'corkboard_items')!
+    const puzzlesHandler = channelState.handlers.find((h) => h.table === 'puzzles')!
+    const goalsHandler = channelState.handlers.find((h) => h.table === 'goals')!
+    const bucketHandler = channelState.handlers.find((h) => h.table === 'bucket_places')!
+    const adventureHandler = channelState.handlers.find((h) => h.table === 'adventure_ideas')!
+    const wishlistHandler = channelState.handlers.find((h) => h.table === 'wishlist_items')!
     await act(async () => {
       channelState.handlers[0].cb()
       notesHandler.cb({ eventType: 'DELETE', old: { id: 'n-42' } })
       capsulesHandler.cb({ eventType: 'DELETE', old: { id: 'c-7' } })
       timelineHandler.cb({ eventType: 'UPDATE', new: { id: 'tl-9', deleted_at: '2026-12-16T10:00:00Z' } })
       corkboardHandler.cb({ eventType: 'UPDATE', new: { id: 'cb-3', deleted_at: '2026-12-16T10:00:00Z' } })
+      puzzlesHandler.cb({ eventType: 'DELETE', old: { id: 'pz-5' } })
+      goalsHandler.cb({ eventType: 'DELETE', old: { id: 'g-2' } })
+      bucketHandler.cb({ eventType: 'DELETE', old: { id: 'b-4' } })
+      adventureHandler.cb({ eventType: 'DELETE', old: { id: 'a-6' } })
+      wishlistHandler.cb({ eventType: 'DELETE', old: { id: 'w-8' } })
       channelState.handlers[2].cb()
       vi.advanceTimersByTime(450)
     })
@@ -153,6 +163,11 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     expect(dismissLocalMock).toHaveBeenCalledWith('capsule-c-7')
     expect(dismissLocalMock).toHaveBeenCalledWith('timeline-tl-9')
     expect(dismissLocalMock).toHaveBeenCalledWith('corkboard-cb-3')
+    expect(dismissLocalMock).toHaveBeenCalledWith('puzzle-pz-5')
+    expect(dismissLocalMock).toHaveBeenCalledWith('goal-g-2')
+    expect(dismissLocalMock).toHaveBeenCalledWith('bucket-b-4')
+    expect(dismissLocalMock).toHaveBeenCalledWith('adventure-a-6')
+    expect(dismissLocalMock).toHaveBeenCalledWith('wishlist-w-8')
     expect(loadMock).toHaveBeenCalledTimes(2)
     expect(container.textContent).toBe('true|1')
 

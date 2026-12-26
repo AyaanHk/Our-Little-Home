@@ -92,6 +92,12 @@ export interface CornerData {
   capsulesWaiting: number
   unlockedCapsulesWaiting?: { id: string; author_id: string; title?: string | null; to?: string | null; unlock_at: string }[]
   onThisDayCount?: number
+  quizWaiting?: number
+  puzzlesUnsolved?: number
+  thisOrThatWaiting?: number
+  activeGoals?: number
+  bucketDreaming?: number
+  revealedWishlistForMe?: number
   recentNotes: number
   events: FeedEvent[]
   upcomingLetters: { id: string; from_id: string; deliver_at: string }[]
@@ -247,6 +253,12 @@ interface AssembleInput {
     opened_b_at?: string | null
   }[]
   onThisDayCount?: number
+  quizWaiting?: number
+  puzzlesUnsolved?: number
+  thisOrThatWaiting?: number
+  activeGoals?: number
+  bucketDreaming?: number
+  revealedWishlistForMe?: number
   recentNotes: number
   events: FeedEvent[]
   upcomingLetters: CornerData['upcomingLetters']
@@ -323,6 +335,12 @@ function assembleCornerData(input: AssembleInput): CornerData {
     capsulesWaiting: unlockedCapsulesWaiting.length,
     unlockedCapsulesWaiting,
     onThisDayCount: input.onThisDayCount ?? 0,
+    quizWaiting: input.quizWaiting ?? 0,
+    puzzlesUnsolved: input.puzzlesUnsolved ?? 0,
+    thisOrThatWaiting: input.thisOrThatWaiting ?? 0,
+    activeGoals: input.activeGoals ?? 0,
+    bucketDreaming: input.bucketDreaming ?? 0,
+    revealedWishlistForMe: input.revealedWishlistForMe ?? 0,
     recentNotes: input.recentNotes,
     events: input.events,
     upcomingLetters: input.upcomingLetters,
@@ -398,6 +416,10 @@ async function loadCornerDataLegacy(
     upLetters,
     upCapsules,
     onThisDayCount,
+    puzzles,
+    goals,
+    bucketPlaces,
+    wishlistItems,
   ] = await Promise.all([
     rows<CornerMood>(
       supabase
@@ -462,6 +484,12 @@ async function loadCornerDataLegacy(
     rows<CornerData['upcomingLetters'][number]>(supabase.rpc('upcoming_letters')),
     rows<CornerData['upcomingCapsules'][number]>(supabase.rpc('upcoming_capsules')),
     loadOnThisDayCountLegacy(day, timeZone),
+    rows<{ id: string; solved_at?: string | null }>(supabase.from('puzzles').select('id, solved_at')),
+    rows<{ id: string; completed_at?: string | null }>(supabase.from('goals').select('id, completed_at')),
+    rows<{ id: string; status: string }>(supabase.from('bucket_places').select('id, status')),
+    rows<{ id: string; owner_id: string; revealed: boolean; got_it: boolean }>(
+      supabase.from('wishlist_items').select('id, owner_id, revealed, got_it'),
+    ),
   ])
 
   return assembleCornerData({
@@ -488,6 +516,12 @@ async function loadCornerDataLegacy(
     voiceNotes,
     capsules,
     onThisDayCount,
+    quizWaiting: 0,
+    puzzlesUnsolved: puzzles.filter((p) => !p.solved_at).length,
+    thisOrThatWaiting: 0,
+    activeGoals: goals.filter((g) => !g.completed_at).length,
+    bucketDreaming: bucketPlaces.filter((b) => b.status === 'dreaming').length,
+    revealedWishlistForMe: wishlistItems.filter((w) => w.owner_id !== meId && w.revealed && !w.got_it).length,
     recentNotes: notes.length,
     events,
     upcomingLetters: upLetters,
@@ -582,6 +616,30 @@ export async function loadCornerData(
       onThisDayCount:
         typeof snap.onThisDayCount === 'number' && Number.isFinite(snap.onThisDayCount)
           ? Math.max(0, Math.floor(snap.onThisDayCount))
+          : 0,
+      quizWaiting:
+        typeof snap.quizWaiting === 'number' && Number.isFinite(snap.quizWaiting)
+          ? Math.max(0, Math.floor(snap.quizWaiting))
+          : 0,
+      puzzlesUnsolved:
+        typeof snap.puzzlesUnsolved === 'number' && Number.isFinite(snap.puzzlesUnsolved)
+          ? Math.max(0, Math.floor(snap.puzzlesUnsolved))
+          : 0,
+      thisOrThatWaiting:
+        typeof snap.thisOrThatWaiting === 'number' && Number.isFinite(snap.thisOrThatWaiting)
+          ? Math.max(0, Math.floor(snap.thisOrThatWaiting))
+          : 0,
+      activeGoals:
+        typeof snap.activeGoals === 'number' && Number.isFinite(snap.activeGoals)
+          ? Math.max(0, Math.floor(snap.activeGoals))
+          : 0,
+      bucketDreaming:
+        typeof snap.bucketDreaming === 'number' && Number.isFinite(snap.bucketDreaming)
+          ? Math.max(0, Math.floor(snap.bucketDreaming))
+          : 0,
+      revealedWishlistForMe:
+        typeof snap.revealedWishlistForMe === 'number' && Number.isFinite(snap.revealedWishlistForMe)
+          ? Math.max(0, Math.floor(snap.revealedWishlistForMe))
           : 0,
       recentNotes: Number(snap.recentNotes) || 0,
       events: asArray<FeedEvent>(snap.events),

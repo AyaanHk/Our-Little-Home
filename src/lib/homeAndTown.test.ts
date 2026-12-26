@@ -129,6 +129,10 @@ describe('badges', () => {
     const withPromises = empty({ feelingsUnseen: 1, lettersWaiting: 0, unredeemedPromisesForMe: 2 })
     expect(buildBadges(withPromises, ME)).toEqual({ 'reach-out': 3 })
   })
+  it('adds Phase 7 badges for play-together and adventures when waiting', () => {
+    const withP7 = empty({ quizWaiting: 2, puzzlesUnsolved: 1, revealedWishlistForMe: 3 })
+    expect(buildBadges(withP7, ME)).toEqual({ 'play-together': 3, adventures: 3 })
+  })
 })
 
 describe('"Today" feed', () => {
@@ -251,6 +255,32 @@ describe('"Today" feed', () => {
       { key: 'event-t1', emoji: '☕', text: 'You added a milestone: First tea', to: PATHS.timeline },
       { key: 'event-p1', emoji: '📌', text: 'Moonie pinned a photo to the corkboard', to: PATHS.corkboard },
       { key: 'capsule-uc1', emoji: '🔮', text: 'New capsule unlocks today', to: PATHS.capsules },
+    ])
+  })
+  it('renders Phase 7 Play Together and Adventures feed events with links', () => {
+    const d = empty({
+      events: [
+        { id: 'q1', type: 'quiz_answered', actor_id: OTHER, payload: {}, created_at: NOW.toISOString() },
+        { id: 'pz1', type: 'puzzle_solved', actor_id: ME, payload: { title: 'Warm light' }, created_at: NOW.toISOString() },
+        { id: 'tt1', type: 'this_or_that_match', actor_id: OTHER, payload: { label: 'Chai' }, created_at: NOW.toISOString() },
+        { id: 'g1', type: 'goal_completed', actor_id: ME, payload: { title: 'Daily walks' }, created_at: NOW.toISOString() },
+        { id: 'bp1', type: 'bucket_place', actor_id: OTHER, payload: { title: 'Kyoto' }, created_at: NOW.toISOString() },
+        { id: 'bp2', type: 'bucket_visited', actor_id: ME, payload: { title: 'Istanbul' }, created_at: NOW.toISOString() },
+      ],
+    })
+    expect(buildFeed(d, names, ME, 'UTC', NOW)).toEqual([
+      { key: 'event-q1', emoji: '🎲', text: 'Moonie answered a Know-Me Quiz question', to: PATHS.quiz },
+      { key: 'event-pz1', emoji: '🧩', text: 'Solved a co-op puzzle: Warm light', to: PATHS.puzzles },
+      { key: 'event-tt1', emoji: '💞', text: 'This or That match: Chai!', to: PATHS.thisOrThat },
+      { key: 'event-g1', emoji: '🌸', text: 'Goal bloomed: Daily walks', to: PATHS.goalsGarden },
+      { key: 'event-bp1', emoji: '🗺️', text: 'Moonie pinned a dream place: Kyoto', to: PATHS.bucketList },
+      { key: 'event-bp2', emoji: '📍', text: 'Stamped as visited: Istanbul', to: PATHS.bucketList },
+    ])
+    const advOnly = empty({
+      events: [{ id: 'a1', type: 'adventure_done', actor_id: OTHER, payload: { title: 'Picnic' }, created_at: NOW.toISOString() }],
+    })
+    expect(buildFeed(advOnly, names, ME, 'UTC', NOW)).toEqual([
+      { key: 'event-a1', emoji: '🎡', text: 'We did this: Picnic', to: PATHS.adventureWheel },
     ])
   })
 })

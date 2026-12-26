@@ -2,7 +2,7 @@
 
 A cozy, private web app & installable phone PWA built for two. React + Vite + TypeScript + Tailwind CSS on the frontend, Supabase for sign-in, Postgres, Row Level Security, Realtime, Storage & Edge Functions, and GitHub Pages for hosting — everything runs on free plans.
 
-> **Current release:** version 0.6.5 (Phase 6 of 8 — audit hardened) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), live Realtime + Presence, and optional Web Push notifications.
+> **Current release:** version 0.7.0 (Phase 7 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), Play Together (Know-Me Quiz, Co-op Puzzles, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), live Realtime + Presence, and optional Web Push notifications.
 
 ---
 
@@ -42,10 +42,20 @@ A cozy, private web app & installable phone PWA built for two. React + Vite + Ty
   - **Timeline Path:** Constellation milestone path with year filter chips, historical cozy date picker, photo lightbox, 10-second Undo delete, and auto-appearing anniversaries from `app_settings.start_date`.
   - **Photo Corkboard:** Tactile corkboard with draggable Polaroids (touch-friendly Pointer Events + accessible Nudge/Rotate/Layer controls), `Caveat` captions, cute stickers, and 10-second Undo delete.
   - **On This Day:** Automatically resurfaces published notes and timeline milestones from the same day in earlier months or years as keepsake cards, plus a conditional Home card whenever memories match today.
+- **Play Together:**
+  - **Know-Me Quiz:** Answer questions about yourself and guess each other's answers — hidden in the database until both submit for that exact question and person, with match scoring, category chips, and custom questions.
+  - **Co-op Puzzles:** Two-half riddles where each person sees only their own clue until solved together, with built-in clue chat (`puzzle_messages`), server-checked guessing, and custom puzzle creation.
+  - **This or That:** Tap or swipe A-vs-B pairs hidden until both choose, with heart-burst matches, match counters, playful mismatch reactions, and custom pairs.
+  - **Us Trivia:** Multiple-choice trivia automatically built from your Timeline milestones, Bucket List places, revealed Wishlist items, and Know-Me Quiz answers.
+- **Adventures & Dreams:**
+  - **Bucket List Map:** Offline-friendly pastel SVG world map (no paid map keys) with tappable Dreaming & Visited pins, city lookup, tap-to-place coordinates, visited date stamps, and compressed photo memories.
+  - **Adventure Wheel:** Animated SVG spin wheel with category and "Long-distance friendly" filters, "We did this!" photo completion flow, role-scoped 1–5 heart ratings, and average rating history.
+  - **Goals Garden:** Shared 5-stage illustrated plant garden watered automatically by confirmed daily selfies and manually with "Water 🌱", plus a permanent bloomed shelf.
+  - **Secret Wishlist:** Private-by-default wishlist with safe `https://` link validation, individual and by-occasion reveal toggles, and a partner "Got it / done 🎁" toggle.
 - **Notifications & Live Sync:** Always-on header 🔔 notification bell, per-module in-app & push toggles, timezone-aware quiet hours, optional phone Web Push (iOS 16.4+ Home Screen PWA & Android), and live Supabase Realtime with automatic polling fallback.
 - **Privacy First:** Locked strictly to **2 accounts** via PostgreSQL Row Level Security (RLS), private storage buckets, no public sign-ups, and a built-in **Password help** flow so either person can help the other back in without relying on email resets.
 
-> **Planned next:** Play Together & Adventures & Dreams (Phase 7), Surprises & Rewards, full offline PWA shell & data export ZIP (Phase 8).
+> **Planned next:** Surprises & Rewards, full offline PWA shell & data export ZIP (Phase 8).
 
 ---
 
@@ -105,6 +115,7 @@ Open **Supabase Dashboard → SQL Editor → New query**. Copy and paste each fi
 20. `supabase/migrations/0020_start_date_dec_22_2026.sql` — Sets "first day of us" (`app_settings.start_date`) to 22 December 2026 instead of waiting for both first sign-ins
 21. `supabase/migrations/0021_on_this_day_notes_timeline_only.sql` — Restricts `get_corner_snapshot()`'s `onThisDayCount` to published notes and timeline milestones (excluding daily selfies and daily questions)
 22. `supabase/migrations/0022_phase6_audit_hardening.sql` — Hardens Phase 6: per-person `opened_a_at`/`opened_b_at` & `notified_a_at`/`notified_b_at` on capsules, recipient-only unsealing, locked capsule storage delete after 30 min, content-free `capsule_sealed` feed sync, creator-only Timeline & Corkboard caption edits, unified `on_this_day_memories()`/`on_this_day_count()` RPCs, server-clock `purge_expired_soft_deleted_memories()`, and extracted `snapshot_reach_out()`/`snapshot_memories()` helpers
+23. `supabase/migrations/0023_play_together_adventures.sql` — Hardens Phase 7: scoped hidden-until-both `quiz_answers` (`unique (question_id, about_id, answered_by)`), column-sealed `puzzles` (`get_coop_puzzles()` / `solve_coop_puzzle()`) + `puzzle_messages`, hidden-until-both `this_or_that_choices`, guarded `goals` + `water_goal()` (preserving selfie auto-watering), `bucket_places`, role-scoped `adventure_ideas` ratings, `wishlist_items` safe `https://` links + partner `got_it`, `bucket/` & `adventures/` storage policies, curated seeds, `snapshot_play_adventures()` inside `get_corner_snapshot()`, and Realtime + `REPLICA IDENTITY FULL`
 
 ---
 
@@ -124,7 +135,7 @@ This project includes 4 self-contained Edge Functions under `supabase/functions/
 
 | Function Name | File | Verify JWT | Required? | Secrets Needed | Purpose |
 | :--- | :--- | :---: | :---: | :--- | :--- |
-| `cleanup-selfies` | `supabase/functions/cleanup-selfies/index.ts` | **OFF** | Required | `CLEANUP_SECRET` | Deletes expired 24h selfie photos, calls `purge_expired_soft_deleted_memories()`, & sweeps orphaned storage files (selfies, notes, voice + capsule voice, letters, capsule photos, timeline, corkboard) |
+| `cleanup-selfies` | `supabase/functions/cleanup-selfies/index.ts` | **OFF** | Required | `CLEANUP_SECRET` | Deletes expired 24h selfie photos, calls `purge_expired_soft_deleted_memories()`, & sweeps orphaned storage files (selfies, notes, voice + capsule voice, letters, capsule photos, timeline, corkboard, bucket, adventures) |
 | `reset-other-password` | `supabase/functions/reset-other-password/index.ts` | **ON** | Recommended | *None* | **Password help:** lets either person set a temporary password if the other forgets theirs |
 | `send-push` | `supabase/functions/send-push/index.ts` | **ON** | Optional (Web Push) | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Delivers lock-screen push notifications to subscribed phones |
 | `notify-due` | `supabase/functions/notify-due/index.ts` | **OFF** | Optional (Web Push) | `CLEANUP_SECRET` + `VAPID_*` | Sends spoiler-free push alerts when delayed letters or capsules arrive |
@@ -164,7 +175,7 @@ In **Supabase Dashboard → Edge Functions → Secrets**:
    - `YOUR_CLEANUP_WORD` → the exact `CLEANUP_SECRET` passphrase you set in Step 5
 3. Paste the updated SQL into **Supabase Dashboard → SQL Editor → New query** and click **Run**.
    - This schedules `cleanup-selfies-hourly` (every hour) and `notify-due-every-5m` (every 5 minutes).
-   - **Note if upgrading from v0.6.3:** After deploying `0022`, redeploy `cleanup-selfies`, `notify-due`, and `send-push`, and make sure `cleanup-selfies-hourly` is enabled in `supabase/cron.sql`.
+   - **Note if upgrading from v0.6.5:** Run `supabase/migrations/0023_play_together_adventures.sql` in **SQL Editor → New query** (choose **Run with RLS**), then redeploy **`cleanup-selfies`** (**Verify JWT OFF**) and **`send-push`** (**Verify JWT ON**). Push notifications for Phase 7 modules start **opt-in (OFF)** by default in Settings → Notifications.
 
 ---
 

@@ -52,6 +52,16 @@ const REALTIME_TABLES = [
   'capsules',
   'timeline_events',
   'corkboard_items',
+  'quiz_questions',
+  'quiz_answers',
+  'this_or_that_pairs',
+  'this_or_that_choices',
+  'puzzles',
+  'puzzle_messages',
+  'goals',
+  'bucket_places',
+  'adventure_ideas',
+  'wishlist_items',
 ] as const
 
 interface RealtimeChangePayload {
@@ -90,6 +100,21 @@ function dismissTagForChange(table: string, payload?: RealtimeChangePayload): st
     (payload.eventType === 'DELETE' || (payload.eventType === 'UPDATE' && payload.new?.deleted_at != null))
   ) {
     return `corkboard-${id}`
+  }
+  if (table === 'puzzles' && payload.eventType === 'DELETE') {
+    return `puzzle-${id}`
+  }
+  if (table === 'goals' && payload.eventType === 'DELETE') {
+    return `goal-${id}`
+  }
+  if (table === 'bucket_places' && payload.eventType === 'DELETE') {
+    return `bucket-${id}`
+  }
+  if (table === 'adventure_ideas' && payload.eventType === 'DELETE') {
+    return `adventure-${id}`
+  }
+  if (table === 'wishlist_items' && payload.eventType === 'DELETE') {
+    return `wishlist-${id}`
   }
   return null
 }

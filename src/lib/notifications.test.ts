@@ -54,9 +54,24 @@ describe('notification preferences and quiet hours', () => {
     expect(DEFAULT_ITEM_PREFS.timeline).toBe(true)
     expect(DEFAULT_ITEM_PREFS.corkboard).toBe(true)
     expect(DEFAULT_ITEM_PREFS.onThisDay).toBe(true)
-    expect(DEFAULT_ITEM_PREFS.quiz).toBe(false)
-    expect(DEFAULT_ITEM_PREFS.bucketList).toBe(false)
+    expect(DEFAULT_ITEM_PREFS.quiz).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.puzzles).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.thisOrThat).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.trivia).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.bucketList).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.adventureWheel).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.goalsGarden).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.wishlist).toBe(true)
     expect(DEFAULT_ITEM_PREFS.badges).toBe(false)
+
+    expect(DEFAULT_PUSH_PREFS.quiz).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.puzzles).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.thisOrThat).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.trivia).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.bucketList).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.adventureWheel).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.goalsGarden).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.wishlist).toBe(false)
 
     expect(DEFAULT_PUSH_PREFS.selfies).toBe(true)
     expect(DEFAULT_PUSH_PREFS.notes).toBe(true)
@@ -218,6 +233,43 @@ describe('buildNotifications', () => {
   it('keeps client and server notification preference defaults in exact parity (zero key drift)', () => {
     expect(DEFAULT_ITEM_BY_TYPE).toEqual(DEFAULT_ITEM_PREFS)
     expect(DEFAULT_PUSH_BY_TYPE).toEqual(DEFAULT_PUSH_PREFS)
+    const sendPushSrc = readFileSync('supabase/functions/send-push/index.ts', 'utf8')
+    const sharedSrc = readFileSync('supabase/functions/_shared/webpush.ts', 'utf8')
+    const itemBlock = sharedSrc.match(/export const DEFAULT_ITEM_BY_TYPE[\s\S]*?\n\}/)?.[0].replace('export ', '')
+    const pushBlock = sharedSrc.match(/export const DEFAULT_PUSH_BY_TYPE[\s\S]*?\n\}/)?.[0].replace('export ', '')
+    expect(itemBlock && sendPushSrc.includes(itemBlock)).toBe(true)
+    expect(pushBlock && sendPushSrc.includes(pushBlock)).toBe(true)
+  })
+
+  it('surfaces Phase 7 waiting turns and partner events when enabled and marks Phase 7 keys deletable', () => {
+    const corner = emptyCorner({
+      quizWaiting: 2,
+      puzzlesUnsolved: 1,
+      thisOrThatWaiting: 1,
+      revealedWishlistForMe: 3,
+      events: [
+        { id: 'e-qz', type: 'quiz_answered', actor_id: 'other', payload: { answer_id: 'qa-1' }, created_at: NOW.toISOString() },
+        { id: 'e-pz', type: 'puzzle_solved', actor_id: 'other', payload: { puzzle_id: 'pz-1', title: 'Warm light' }, created_at: NOW.toISOString() },
+        { id: 'e-tt', type: 'this_or_that_match', actor_id: 'other', payload: { label: 'Chai' }, created_at: NOW.toISOString() },
+        { id: 'e-gl', type: 'goal_completed', actor_id: 'other', payload: { goal_id: 'g-1', title: 'Read more' }, created_at: NOW.toISOString() },
+        { id: 'e-bp', type: 'bucket_visited', actor_id: 'other', payload: { bucket_id: 'b-1', title: 'Kyoto' }, created_at: NOW.toISOString() },
+        { id: 'e-ad', type: 'adventure_done', actor_id: 'other', payload: { adventure_id: 'a-1', title: 'Picnic' }, created_at: NOW.toISOString() },
+      ],
+    })
+    const list = buildNotifications(corner, names, 'me', 'UTC', NOW)
+    expect(list.some((i) => i.key.startsWith('notif-quiz-waiting-') && i.unread && i.to === PATHS.quiz)).toBe(true)
+    expect(list.some((i) => i.key.startsWith('notif-tot-waiting-') && i.unread && i.to === PATHS.thisOrThat)).toBe(true)
+    expect(list.some((i) => i.key.startsWith('notif-wishlist-for-me-') && i.unread && i.to === PATHS.wishlist)).toBe(true)
+    expect(list.some((i) => i.key.startsWith('notif-puzzles-open-') && !i.unread && i.to === PATHS.puzzles)).toBe(true)
+    expect(list.some((i) => i.key === 'notif-puzzle-pz-1' && i.title.includes('Warm light'))).toBe(true)
+    expect(list.some((i) => i.key === 'notif-goal-g-1' && i.title.includes('Read more'))).toBe(true)
+    expect(list.some((i) => i.key === 'notif-bucket-b-1' && i.title.includes('Kyoto'))).toBe(true)
+    expect(list.some((i) => i.key === 'notif-adventure-a-1' && i.title.includes('Picnic'))).toBe(true)
+    expect(isDeletableNotificationKey('notif-bucket-b-1')).toBe(true)
+    expect(isDeletableNotificationKey('notif-adventure-a-1')).toBe(true)
+    expect(isDeletableNotificationKey('notif-goal-g-1')).toBe(true)
+    expect(isDeletableNotificationKey('notif-puzzle-pz-1')).toBe(true)
+    expect(isDeletableNotificationKey('notif-wishlist-w-1')).toBe(true)
   })
 
   it('persists per-device bell last-opened timestamp and generates spoiler-free push titles', () => {

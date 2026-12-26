@@ -7,6 +7,8 @@
 //   - memories/letters/ (letters.photo_path)
 //   - memories/timeline/ (timeline_events.photo_path)
 //   - memories/corkboard/ (corkboard_items.photo_path)
+//   - memories/bucket/ (bucket_places.photo_path)
+//   - memories/adventures/ (adventure_ideas.photo_path)
 // Runs every hour from the database scheduler (see supabase/cron.sql).
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 
@@ -23,7 +25,16 @@ interface StorageListItem {
 }
 
 interface OrphanSource {
-  table: 'selfies' | 'notes' | 'voice_notes' | 'letters' | 'capsules' | 'timeline_events' | 'corkboard_items'
+  table:
+    | 'selfies'
+    | 'notes'
+    | 'voice_notes'
+    | 'letters'
+    | 'capsules'
+    | 'timeline_events'
+    | 'corkboard_items'
+    | 'bucket_places'
+    | 'adventure_ideas'
   column: 'storage_path' | 'photo_path' | 'voice_path'
 }
 
@@ -36,6 +47,8 @@ interface OrphanTarget {
     | 'orphanedLetterPhotos'
     | 'orphanedTimelinePhotos'
     | 'orphanedCorkboardPhotos'
+    | 'orphanedBucketPhotos'
+    | 'orphanedAdventurePhotos'
   bucket: 'selfies' | 'memories' | 'voice'
   prefix: string
   sources: readonly OrphanSource[]
@@ -86,6 +99,18 @@ const ORPHAN_TARGETS: readonly OrphanTarget[] = [
     bucket: 'memories',
     prefix: 'corkboard',
     sources: [{ table: 'corkboard_items', column: 'photo_path' }],
+  },
+  {
+    resultKey: 'orphanedBucketPhotos',
+    bucket: 'memories',
+    prefix: 'bucket',
+    sources: [{ table: 'bucket_places', column: 'photo_path' }],
+  },
+  {
+    resultKey: 'orphanedAdventurePhotos',
+    bucket: 'memories',
+    prefix: 'adventures',
+    sources: [{ table: 'adventure_ideas', column: 'photo_path' }],
   },
 ]
 
@@ -220,7 +245,7 @@ Deno.serve(async (req) => {
     // Safe if 0022 has not been applied yet.
   }
 
-  // 3. Table-driven orphan sweep across selfies, notes, voice (+ capsule voice), capsule/letter/timeline/corkboard photos.
+  // 3. Table-driven orphan sweep across selfies, notes, voice (+ capsule voice), capsule/letter/timeline/corkboard/bucket/adventure photos.
   const counts: Record<OrphanTarget['resultKey'], number> = {
     orphanedSelfies: 0,
     orphanedNotePhotos: 0,
@@ -229,6 +254,8 @@ Deno.serve(async (req) => {
     orphanedLetterPhotos: 0,
     orphanedTimelinePhotos: 0,
     orphanedCorkboardPhotos: 0,
+    orphanedBucketPhotos: 0,
+    orphanedAdventurePhotos: 0,
   }
 
   for (const target of ORPHAN_TARGETS) {

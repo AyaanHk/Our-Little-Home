@@ -131,10 +131,10 @@ export const NOTIFICATION_MODULES: readonly NotificationModuleDef[] = [
     emoji: '🎮',
     label: 'Play Together',
     submodules: [
-      { key: 'quiz', label: 'Know-Me Quiz', defaultEnabled: false, defaultPush: false },
-      { key: 'puzzles', label: 'Co-op Puzzles', defaultEnabled: false, defaultPush: false },
-      { key: 'thisOrThat', label: 'This or That', defaultEnabled: false, defaultPush: false },
-      { key: 'trivia', label: 'Us Trivia', defaultEnabled: false, defaultPush: false },
+      { key: 'quiz', label: 'Know-Me Quiz', defaultEnabled: true, defaultPush: false },
+      { key: 'puzzles', label: 'Co-op Puzzles', defaultEnabled: true, defaultPush: false },
+      { key: 'thisOrThat', label: 'This or That', defaultEnabled: true, defaultPush: false },
+      { key: 'trivia', label: 'Us Trivia', defaultEnabled: true, defaultPush: false },
     ],
   },
   {
@@ -142,10 +142,10 @@ export const NOTIFICATION_MODULES: readonly NotificationModuleDef[] = [
     emoji: '🗺️',
     label: 'Adventures & Dreams',
     submodules: [
-      { key: 'bucketList', label: 'Bucket List Map', defaultEnabled: false, defaultPush: false },
-      { key: 'adventureWheel', label: 'Adventure Wheel', defaultEnabled: false, defaultPush: false },
-      { key: 'goalsGarden', label: 'Goals Garden', defaultEnabled: false, defaultPush: false },
-      { key: 'wishlist', label: 'Secret Wishlist', defaultEnabled: false, defaultPush: false },
+      { key: 'bucketList', label: 'Bucket List Map', defaultEnabled: true, defaultPush: false },
+      { key: 'adventureWheel', label: 'Adventure Wheel', defaultEnabled: true, defaultPush: false },
+      { key: 'goalsGarden', label: 'Goals Garden', defaultEnabled: true, defaultPush: false },
+      { key: 'wishlist', label: 'Secret Wishlist', defaultEnabled: true, defaultPush: false },
     ],
   },
   {
@@ -520,6 +520,52 @@ export function buildNotifications(
     })
   }
 
+  // 6d. Phase 7 waiting items (Play Together & Adventures)
+  if (prefs.items.quiz && (corner.quizWaiting ?? 0) > 0) {
+    const n = corner.quizWaiting!
+    items.push({
+      key: `notif-quiz-waiting-${corner.day}-${n}`,
+      emoji: '🎲',
+      title: n === 1 ? '1 Know-Me Quiz turn is waiting' : `${n} Know-Me Quiz turns are waiting`,
+      subtitle: 'Answer to reveal both side by side',
+      to: PATHS.quiz,
+      unread: true,
+    })
+  }
+  if (prefs.items.thisOrThat && (corner.thisOrThatWaiting ?? 0) > 0) {
+    const n = corner.thisOrThatWaiting!
+    items.push({
+      key: `notif-tot-waiting-${corner.day}-${n}`,
+      emoji: '💞',
+      title: n === 1 ? '1 This or That pick is waiting for you' : `${n} This or That picks are waiting for you`,
+      subtitle: 'Pick yours to see if you matched',
+      to: PATHS.thisOrThat,
+      unread: true,
+    })
+  }
+  if (prefs.items.wishlist && (corner.revealedWishlistForMe ?? 0) > 0) {
+    const n = corner.revealedWishlistForMe!
+    items.push({
+      key: `notif-wishlist-for-me-${corner.day}-${n}`,
+      emoji: '🎁',
+      title: n === 1 ? '1 revealed wishlist item is waiting' : `${n} revealed wishlist items are waiting`,
+      subtitle: 'Open Secret Wishlist to peek',
+      to: PATHS.wishlist,
+      unread: true,
+    })
+  }
+  if (prefs.items.puzzles && (corner.puzzlesUnsolved ?? 0) > 0) {
+    const n = corner.puzzlesUnsolved!
+    items.push({
+      key: `notif-puzzles-open-${corner.day}-${n}`,
+      emoji: '🧩',
+      title: n === 1 ? '1 co-op puzzle is ready to solve' : `${n} co-op puzzles are ready to solve`,
+      subtitle: 'Share your clue to unlock the answer together',
+      to: PATHS.puzzles,
+      unread: false,
+    })
+  }
+
   // 7. Sealed letters on the way (non-unread info)
   if (prefs.items.letters) {
     for (const u of corner.upcomingLetters) {
@@ -615,6 +661,83 @@ export function buildNotifications(
         unread: false,
         createdAt: e.created_at,
       })
+    } else if (e.type === 'quiz_answered' && e.actor_id !== meId && prefs.items.quiz) {
+      const ansId = typeof e.payload?.answer_id === 'string' ? e.payload.answer_id : e.id
+      items.push({
+        key: `notif-quiz-${ansId}`,
+        emoji: '🎲',
+        title: `${who} answered a Know-Me Quiz question`,
+        subtitle: 'Open Know-Me Quiz to play',
+        to: PATHS.quiz,
+        unread: false,
+        createdAt: e.created_at,
+      })
+    } else if (e.type === 'puzzle_solved' && e.actor_id !== meId && prefs.items.puzzles) {
+      const pzId = typeof e.payload?.puzzle_id === 'string' ? e.payload.puzzle_id : e.id
+      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
+      items.push({
+        key: `notif-puzzle-${pzId}`,
+        emoji: '🧩',
+        title: title ? `${who} solved "${title}"!` : `${who} solved a co-op puzzle!`,
+        subtitle: 'Both halves are unlocked now',
+        to: PATHS.puzzles,
+        unread: false,
+        createdAt: e.created_at,
+      })
+    } else if (e.type === 'this_or_that_match' && e.actor_id !== meId && prefs.items.thisOrThat) {
+      const label = typeof e.payload?.label === 'string' ? e.payload.label.trim() : ''
+      items.push({
+        key: `notif-tot-${e.id}`,
+        emoji: '💞',
+        title: label ? `You both picked ${label}!` : 'You matched on This or That!',
+        subtitle: 'Open This or That',
+        to: PATHS.thisOrThat,
+        unread: false,
+        createdAt: e.created_at,
+      })
+    } else if (e.type === 'goal_completed' && e.actor_id !== meId && prefs.items.goalsGarden) {
+      const gId = typeof e.payload?.goal_id === 'string' ? e.payload.goal_id : e.id
+      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
+      items.push({
+        key: `notif-goal-${gId}`,
+        emoji: '🌸',
+        title: title ? `Goal bloomed: ${title}` : 'A garden goal bloomed!',
+        subtitle: 'Open Goals Garden',
+        to: PATHS.goalsGarden,
+        unread: false,
+        createdAt: e.created_at,
+      })
+    } else if ((e.type === 'bucket_place' || e.type === 'bucket_visited') && e.actor_id !== meId && prefs.items.bucketList) {
+      const bId = typeof e.payload?.bucket_id === 'string' ? e.payload.bucket_id : e.id
+      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
+      items.push({
+        key: `notif-bucket-${bId}`,
+        emoji: e.type === 'bucket_visited' ? '📍' : '🗺️',
+        title:
+          e.type === 'bucket_visited'
+            ? title
+              ? `${who} stamped ${title} as visited`
+              : `${who} stamped a place as visited`
+            : title
+              ? `${who} pinned ${title} to our bucket list`
+              : `${who} pinned a dream place`,
+        subtitle: 'Open Bucket List Map',
+        to: PATHS.bucketList,
+        unread: false,
+        createdAt: e.created_at,
+      })
+    } else if (e.type === 'adventure_done' && e.actor_id !== meId && prefs.items.adventureWheel) {
+      const aId = typeof e.payload?.adventure_id === 'string' ? e.payload.adventure_id : e.id
+      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
+      items.push({
+        key: `notif-adventure-${aId}`,
+        emoji: '🎡',
+        title: title ? `${who} marked "${title}" as done!` : `${who} marked an adventure as done!`,
+        subtitle: 'Open Adventure Wheel to add your rating',
+        to: PATHS.adventureWheel,
+        unread: false,
+        createdAt: e.created_at,
+      })
     } else if (e.type === 'password_reset' && e.actor_id !== meId) {
       items.push({
         key: `notif-event-${e.id}`,
@@ -694,7 +817,12 @@ export function isDeletableNotificationKey(key: string): boolean {
     key.startsWith('notif-notes-') ||
     key.startsWith('notif-capsule-') ||
     key.startsWith('notif-timeline-') ||
-    key.startsWith('notif-corkboard-')
+    key.startsWith('notif-corkboard-') ||
+    key.startsWith('notif-bucket-') ||
+    key.startsWith('notif-adventure-') ||
+    key.startsWith('notif-goal-') ||
+    key.startsWith('notif-puzzle-') ||
+    key.startsWith('notif-wishlist-')
   )
 }
 

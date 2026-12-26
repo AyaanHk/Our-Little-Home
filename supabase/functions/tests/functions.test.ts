@@ -34,6 +34,8 @@ const h = vi.hoisted(() => {
     activeLetterPaths: [] as string[],
     activeTimelinePaths: [] as string[],
     activeCorkboardPaths: [] as string[],
+    activeBucketPaths: [] as string[],
+    activeAdventurePaths: [] as string[],
     activeCapsulePhotoPaths: [] as string[],
     activeCapsuleVoicePaths: [] as string[],
     failCapsuleLookup: false,
@@ -135,6 +137,10 @@ const h = vi.hoisted(() => {
         resolve({ data: state.otdTimeline, error: null })
       } else if (table === 'corkboard_items' && isRangeQuery) {
         resolve({ data: state.activeCorkboardPaths.map((photo_path) => ({ photo_path })), error: null })
+      } else if (table === 'bucket_places' && isRangeQuery) {
+        resolve({ data: state.activeBucketPaths.map((photo_path) => ({ photo_path })), error: null })
+      } else if (table === 'adventure_ideas' && isRangeQuery) {
+        resolve({ data: state.activeAdventurePaths.map((photo_path) => ({ photo_path })), error: null })
       } else if (table === 'capsules' && isRangeQuery) {
         if (state.failCapsuleLookup) {
           resolve({ data: null, error: { message: 'db unavailable' } })
@@ -287,6 +293,8 @@ beforeEach(async () => {
     activeLetterPaths: [],
     activeTimelinePaths: [],
     activeCorkboardPaths: [],
+    activeBucketPaths: [],
+    activeAdventurePaths: [],
     activeCapsulePhotoPaths: [],
     activeCapsuleVoicePaths: [],
     failCapsuleLookup: false,
@@ -375,6 +383,8 @@ describe('cleanup-selfies', () => {
       orphanedLetterPhotos: 0,
       orphanedTimelinePhotos: 0,
       orphanedCorkboardPhotos: 0,
+      orphanedBucketPhotos: 0,
+      orphanedAdventurePhotos: 0,
     })
     expect(h.state.removed).toEqual([])
     expect(h.state.rpcCalls).toContain('purge_deleted_notes')
@@ -395,6 +405,8 @@ describe('cleanup-selfies', () => {
       orphanedLetterPhotos: 0,
       orphanedTimelinePhotos: 0,
       orphanedCorkboardPhotos: 0,
+      orphanedBucketPhotos: 0,
+      orphanedAdventurePhotos: 0,
     })
     expect(h.state.removed).toEqual([{ bucket: 'selfies', paths: ['A/d/a.jpg', 'B/d/b.jpg'] }])
     const pending = h.state.updates.find((u) => u.ids.includes('1'))!
@@ -447,6 +459,8 @@ describe('cleanup-selfies', () => {
       orphanedLetterPhotos: 0,
       orphanedTimelinePhotos: 0,
       orphanedCorkboardPhotos: 0,
+      orphanedBucketPhotos: 0,
+      orphanedAdventurePhotos: 0,
     })
     expect(h.state.removed).toEqual([
       { bucket: 'voice', paths: ['capsules/A/orphan-cap-voice.webm'] },
@@ -471,6 +485,8 @@ describe('cleanup-selfies', () => {
     h.state.activeLetterPaths = ['letters/A/kept-letter.webp']
     h.state.activeTimelinePaths = ['timeline/A/kept-trip.webp']
     h.state.activeCorkboardPaths = ['corkboard/A/kept-pin.webp']
+    h.state.activeBucketPaths = ['bucket/A/kept-place.webp']
+    h.state.activeAdventurePaths = ['adventures/A/kept-adv.webp']
     h.state.bucketTree = {
       selfies: {
         '': [{ id: null, name: 'A' }],
@@ -505,6 +521,18 @@ describe('cleanup-selfies', () => {
           { id: 'c2', name: 'orphan-pin.webp', created_at: oldIso },
           { id: 'c3', name: 'fresh-pin.webp', created_at: freshIso },
         ],
+        bucket: [{ id: null, name: 'A' }],
+        'bucket/A': [
+          { id: 'b1', name: 'kept-place.webp', created_at: oldIso },
+          { id: 'b2', name: 'orphan-place.webp', created_at: oldIso },
+          { id: 'b3', name: 'fresh-place.webp', created_at: freshIso },
+        ],
+        adventures: [{ id: null, name: 'A' }],
+        'adventures/A': [
+          { id: 'a1', name: 'kept-adv.webp', created_at: oldIso },
+          { id: 'a2', name: 'orphan-adv.webp', created_at: oldIso },
+          { id: 'a3', name: 'fresh-adv.webp', created_at: freshIso },
+        ],
       },
       voice: {
         '': [{ id: null, name: 'A' }],
@@ -525,6 +553,8 @@ describe('cleanup-selfies', () => {
       orphanedLetterPhotos: 1,
       orphanedTimelinePhotos: 1,
       orphanedCorkboardPhotos: 1,
+      orphanedBucketPhotos: 1,
+      orphanedAdventurePhotos: 1,
     })
     expect(h.state.removed).toEqual([
       { bucket: 'selfies', paths: ['A/2026-12-10/orphan-old.jpg'] },
@@ -533,6 +563,8 @@ describe('cleanup-selfies', () => {
       { bucket: 'memories', paths: ['letters/A/orphan-letter.webp'] },
       { bucket: 'memories', paths: ['timeline/A/orphan-trip.webp'] },
       { bucket: 'memories', paths: ['corkboard/A/orphan-pin.webp'] },
+      { bucket: 'memories', paths: ['bucket/A/orphan-place.webp'] },
+      { bucket: 'memories', paths: ['adventures/A/orphan-adv.webp'] },
     ])
   })
 })
@@ -732,6 +764,62 @@ describe('send-push', () => {
           keepDeletedSkip: true,
         })
         expect(phase6Res.status).toBe(200)
+      }
+
+      // Accepts Phase 7 TAG_RE prefixes and keeps Phase 7 push opt-in by default
+      h.state.profileRows = [
+        { id: 'A', timezone: 'UTC', notification_prefs: {} },
+        { id: 'B', timezone: 'UTC', notification_prefs: {} },
+      ]
+      for (const [type, tag] of [
+        ['quiz', 'quiz-q-1'],
+        ['puzzles', 'puzzle-p-1'],
+        ['thisOrThat', 'tot-t-1'],
+        ['goalsGarden', 'goal-g-1'],
+        ['bucketList', 'bucket-b-1'],
+        ['adventureWheel', 'adventure-a-1'],
+        ['wishlist', 'wishlist-w-1'],
+      ] as const) {
+        const p7DefaultRes = await send({
+          type,
+          tag,
+          title: 'Our Little Home',
+          body: 'Phase 7 update.',
+        })
+        expect(p7DefaultRes.status).toBe(200)
+        expect(await p7DefaultRes.json()).toEqual({ ok: true, skipped: 'disabled' })
+      }
+      h.state.profileRows = [
+        { id: 'A', timezone: 'UTC', notification_prefs: {} },
+        {
+          id: 'B',
+          timezone: 'UTC',
+          notification_prefs: {
+            keepDeletedNotifications: false,
+            items: { quiz: true, puzzles: true, thisOrThat: true, goalsGarden: true, bucketList: true, adventureWheel: true, wishlist: true },
+            push: { quiz: true, puzzles: true, thisOrThat: true, goalsGarden: true, bucketList: true, adventureWheel: true, wishlist: true },
+          },
+        },
+      ]
+      for (const [type, tag] of [
+        ['quiz', 'quiz-q-1'],
+        ['puzzles', 'puzzle-p-1'],
+        ['thisOrThat', 'tot-t-1'],
+        ['goalsGarden', 'goal-g-1'],
+        ['bucketList', 'bucket-b-1'],
+        ['adventureWheel', 'adventure-a-1'],
+        ['wishlist', 'wishlist-w-1'],
+      ] as const) {
+        const p7Res = await send({
+          type,
+          tag,
+          title: 'Our Little Home',
+          body: 'Phase 7 update.',
+          renotify: false,
+          keepDeletedSkip: true,
+        })
+        expect(p7Res.status).toBe(200)
+        expect(await p7Res.json()).toMatchObject({ ok: true, sent: 1 })
       }
     } finally {
       fetchSpy.mockRestore()
@@ -949,6 +1037,19 @@ describe('notify-due', () => {
     expect(hostReMatch(notifyDue)).toBe(hostReMatch(shared))
 
     for (const key of ['capsules: true', 'timeline: false', 'corkboard: false', 'onThisDay: true']) {
+      expect(shared).toContain(key)
+      expect(sendPush).toContain(key)
+    }
+    for (const key of [
+      'quiz: true',
+      'puzzles: true',
+      'thisOrThat: true',
+      'trivia: true',
+      'bucketList: true',
+      'adventureWheel: true',
+      'goalsGarden: true',
+      'wishlist: true',
+    ]) {
       expect(shared).toContain(key)
       expect(sendPush).toContain(key)
     }

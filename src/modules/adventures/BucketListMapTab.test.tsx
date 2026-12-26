@@ -1,0 +1,155 @@
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const { authState, fromMock, storageRemoveMock, toastShowMock, refreshMock } = vi.hoisted(() => ({
+  authState: {
+    profile: { id: 'me', display_name: 'Sunny', nickname: null, timezone: 'UTC', avatar: null, role: 'a' as const, first_login_at: null, names_chosen: true },
+    other: { id: 'other', display_name: 'Moonie', nickname: null, timezone: 'UTC', avatar: null, role: 'b' as const, first_login_at: null, names_chosen: true },
+  },
+  fromMock: vi.fn(),
+  storageRemoveMock: vi.fn(async () => ({ error: null })),
+  toastShowMock: vi.fn(),
+  refreshMock: vi.fn(async () => undefined),
+}))
+
+vi.mock('../../app/AuthProvider', () => ({ useAuth: () => authState }))
+vi.mock('../../app/CornerData', () => ({
+  useCornerData: () => ({ refresh: refreshMock, tableTicks: {} }),
+  useRealtimeTables: () => undefined,
+}))
+vi.mock('../../app/Toast', () => ({ useToast: () => ({ show: toastShowMock }) }))
+vi.mock('../../lib/notifications', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/notifications')>()
+  return { ...actual, sendPushNotice: vi.fn(async () => undefined) }
+})
+vi.mock('../../lib/supabase', () => ({
+  supabase: {
+    from: fromMock,
+    storage: {
+      from: () => ({
+        upload: vi.fn(async () => ({ error: null })),
+        remove: storageRemoveMock,
+        createSignedUrl: vi.fn(async () => ({ data: { signedUrl: 'https://example.test/pic' }, error: null })),
+      }),
+    },
+  },
+}))
+
+import { BucketListMapTab } from './BucketListMapTab'
+
+function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+  Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, value)
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+describe('BucketListMapTab', () => {
+  let container: HTMLDivElement
+  let root: ReturnType<typeof createRoot>
+
+  beforeEach(() => {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    fromMock.mockReset()
+    storageRemoveMock.mockClear()
+    toastShowMock.mockClear()
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  it('renders SVG world map + pins, filters, adds from city preset, stamps visited, and guards storage delete with select(id)', async () => {
+    const inserts: Record<string, unknown>[] = []
+    const updates: Array<{ id: string; patch: Record<string, unknown> }> = []
+    let deleteReturnsRow = false
+    const places = [
+      { id: 'b1', created_at: 't1', created_by: 'me', title: 'Istanbul', lat: 41.0082, lng: 28.9784, status: 'visited', visited_on: '2026-05-01', note: 'Bosporus ferry', photo_path: 'bucket/me/ist.webp' },
+      { id: 'b2', created_at: 't2', created_by: 'other', title: 'Reykjavik', lat: 64.1466, lng: -21.9426, status: 'dreaming', visited_on: null, note: 'Aurora sky', photo_path: null },
+    ]
+
+    fromMock.mockImplementation(() => ({
+      select: () => ({ order: async () => ({ data: places, error: null }) }),
+      insert: (row: Record<string, unknown>) => {
+        inserts.push(row)
+        return { select: () => ({ single: async () => ({ data: { id: 'b-new' }, error: null }) }) }
+      },
+      update: (patch: Record<string, unknown>) => ({
+        eq: async (_c: string, id: string) => {
+          updates.push({ id, patch })
+          return { error: null }
+        },
+      }),
+      delete: () => ({
+        eq: () => ({
+          select: async () => ({ data: deleteReturnsRow ? [{ id: 'b1' }] : [], error: null }),
+        }),
+      }),
+    }))
+
+    await act(async () => {
+      root.render(<BucketListMapTab />)
+    })
+
+    expect(container.querySelector('svg[aria-label="Pastel world map of bucket list places"]')).not.toBeNull()
+    expect(container.textContent).toContain('Istanbul')
+    expect(container.textContent).toContain('Reykjavik')
+
+    // Filter to Dreaming only
+    const dreamingBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.startsWith('Dreaming ('))!
+    await act(async () => {
+      dreamingBtn.click()
+    })
+    expect(container.textContent).toContain('Reykjavik')
+    expect(container.textContent).not.toContain('Bosporus ferry')
+
+    // Stamp Reykjavik visited
+    const stampBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Stamp visited'))!
+    await act(async () => {
+      stampBtn.click()
+    })
+    expect(updates.some((u) => u.id === 'b2' && u.patch.status === 'visited')).toBe(true)
+
+    // Switch back to All and test C2 storage guard (no row returned -> no storage remove)
+    const allBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.startsWith('All ('))!
+    await act(async () => {
+      allBtn.click()
+    })
+    const delBtn = container.querySelector('button[aria-label="Delete Istanbul"]') as HTMLButtonElement
+    await act(async () => {
+      delBtn.click()
+    })
+    expect(storageRemoveMock).not.toHaveBeenCalled()
+
+    // When DB delete returns a row -> storage file IS removed
+    deleteReturnsRow = true
+    await act(async () => {
+      delBtn.click()
+    })
+    expect(storageRemoveMock).toHaveBeenCalledWith(['bucket/me/ist.webp'])
+
+    // Add place using city preset lookup
+    const addBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('+ Add place'))!
+    await act(async () => {
+      addBtn.click()
+    })
+    const dialog = document.body.querySelector('[role="dialog"]')!
+    const searchInput = dialog.querySelector('#bucket-city-search') as HTMLInputElement
+    await act(async () => {
+      setNativeValue(searchInput, 'kyoto')
+    })
+    const kyotoPreset = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent?.includes('Kyoto, Japan'))!
+    await act(async () => {
+      kyotoPreset.click()
+    })
+    await act(async () => {
+      dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    })
+    expect(inserts[0]).toMatchObject({ title: 'Kyoto', lat: 35.0116, lng: 135.7681, status: 'dreaming' })
+  })
+})

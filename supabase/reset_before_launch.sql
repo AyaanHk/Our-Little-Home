@@ -2,7 +2,7 @@
 -- DANGER / WARNING: DESTRUCTIVE RESET SCRIPT — NEVER RUN ON A LIVE DATABASE!
 -- =============================================================================
 -- This script PERMANENTLY DELETES ALL tables, data, triggers, functions, and
--- storage policies created by migrations 0001 through 0022.
+-- storage policies created by migrations 0001 through 0023.
 --
 -- Use this ONLY on a brand-new or throwaway database BEFORE launch when you
 -- have NOT saved anything real yet (no notes, no selfies, nothing you'd miss).
@@ -31,6 +31,7 @@
 --  20. supabase/migrations/0020_start_date_dec_22_2026.sql
 --  21. supabase/migrations/0021_on_this_day_notes_timeline_only.sql
 --  22. supabase/migrations/0022_phase6_audit_hardening.sql
+--  23. supabase/migrations/0023_play_together_adventures.sql
 -- Then run:
 --   select public.setup_two_profiles();
 -- =============================================================================
@@ -56,7 +57,7 @@ drop policy if exists "memories+voice: remove own" on storage.objects;
 
 -- Drop all application tables (CASCADE drops table triggers, policies, indexes, constraints).
 drop table if exists
-  public.push_subscriptions,
+  public.push_subscriptions, public.puzzle_messages,
   public.daily_surprises, public.events_feed, public.star_ledger, public.badges_earned, public.puzzles,
   public.this_or_that_choices, public.this_or_that_pairs, public.quiz_answers, public.quiz_questions,
   public.comfort_items, public.moods, public.corkboard_items, public.timeline_events, public.capsules,
@@ -66,7 +67,7 @@ drop table if exists
   public.questions, public.gratitude_items, public.notes, public.app_settings, public.profiles
   cascade;
 
--- Drop all functions created across 0001 through 0022.
+-- Drop all functions created across 0001 through 0023.
 drop function if exists
   -- 0001_init.sql
   public.limit_profiles(), public.is_member(), public.my_role(), public.i_answered_question(uuid),
@@ -117,7 +118,34 @@ drop function if exists
   public.on_this_day_count(date, text),
   public.purge_expired_soft_deleted_memories(int),
   public.snapshot_reach_out(uuid, timestamptz, timestamptz),
-  public.snapshot_memories(uuid, date, text, timestamptz);
+  public.snapshot_memories(uuid, date, text, timestamptz),
+  -- 0023_play_together_adventures.sql
+  public.quiz_questions_guard(),
+  public.i_answered_quiz_about(uuid, uuid),
+  public.quiz_answers_guard(),
+  public.quiz_answers_events_trg(),
+  public.quiz_answers_cleanup_events_trg(),
+  public.puzzles_guard(),
+  public.get_coop_puzzles(),
+  public.solve_coop_puzzle(uuid, text),
+  public.puzzles_cleanup_events_trg(),
+  public.i_chose_this_or_that(uuid),
+  public.this_or_that_choices_guard(),
+  public.this_or_that_choices_events_trg(),
+  public.this_or_that_pairs_cleanup_events_trg(),
+  public.this_or_that_choices_cleanup_events_trg(),
+  public.goals_guard(),
+  public.goals_events_trg(),
+  public.goals_cleanup_events_trg(),
+  public.water_goal(uuid),
+  public.bucket_places_guard(),
+  public.bucket_places_events_trg(),
+  public.bucket_places_cleanup_events_trg(),
+  public.adventure_ideas_guard(),
+  public.adventure_ideas_events_trg(),
+  public.adventure_ideas_cleanup_events_trg(),
+  public.wishlist_items_guard(),
+  public.snapshot_play_adventures(uuid, date, timestamptz);
 
 notify pgrst, 'reload schema';
 commit;

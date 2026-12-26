@@ -1,0 +1,388 @@
+import { useMemo, useState, type FormEvent } from 'react'
+import { useAuth } from '../../app/AuthProvider'
+import { useCornerData, useRealtimeTables } from '../../app/CornerData'
+import { useToast } from '../../app/Toast'
+import { EmptyState } from '../../components/EmptyState'
+import { LoadError } from '../../components/LoadError'
+import { Sheet } from '../../components/Sheet'
+import { GOAL_PLANTS, computeGoalStage, type GoalPlantType, type GoalRow } from '../../lib/adventures'
+import { SAVE_PROBLEM } from '../../lib/errors'
+import { preferredName } from '../../lib/names'
+import { sendPushNotice } from '../../lib/notifications'
+import { PATHS } from '../../lib/paths'
+import { supabase } from '../../lib/supabase'
+import { formatShortDate } from '../../lib/time'
+import { useLoad } from '../../lib/useLoad'
+import { softHaptic } from '../../lib/world'
+
+const GOAL_COLUMNS = 'id, created_at, created_by, title, target, progress, plant_type, stage, completed_at'
+
+function PlantIllustration({ type, stage }: { type: GoalPlantType | null; stage: number }) {
+  const petalColor: Record<GoalPlantType, string> = {
+    sprout: 'var(--mint)',
+    tulip: 'var(--rose)',
+    sunflower: 'var(--butter)',
+    sakura: 'var(--blush)',
+    lavender: 'var(--lavender)',
+    cactus: 'var(--mint)',
+  }
+  const color = petalColor[type ?? 'sprout'] ?? 'var(--mint)'
+  const s = Math.max(0, Math.min(4, stage))
+
+  return (
+    <svg viewBox="0 0 100 100" width="84" height="84" aria-hidden="true" className="mx-auto">
+      {/* Pot */}
+      <path d="M28 68 H72 L66 92 H34 Z" fill="var(--peach)" stroke="var(--ink)" strokeWidth="2.5" strokeLinejoin="round" />
+      <rect x="24" y="62" width="52" height="9" rx="4" fill="var(--rose)" stroke="var(--ink)" strokeWidth="2.5" />
+
+      {/* Stage 0: tiny seed mound */}
+      {s === 0 && (
+        <ellipse cx="50" cy="61" rx="8" ry="4" fill="var(--ink-soft)" />
+      )}
+
+      {/* Stage 1+: stem */}
+      {s >= 1 && (
+        <path
+          d={s === 1 ? 'M50 62 V50' : s === 2 ? 'M50 62 V40' : 'M50 62 V28'}
+          stroke="var(--ink)"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+        />
+      )}
+
+      {/* Stage 1+: small leaves */}
+      {s >= 1 && (
+        <>
+          <ellipse cx="42" cy="52" rx="7" ry="4" transform="rotate(-24 42 52)" fill="var(--mint)" stroke="var(--ink)" strokeWidth="2" />
+          <ellipse cx="58" cy="52" rx="7" ry="4" transform="rotate(24 58 52)" fill="var(--mint)" stroke="var(--ink)" strokeWidth="2" />
+        </>
+      )}
+
+      {/* Stage 2+: upper leaves */}
+      {s >= 2 && (
+        <>
+          <ellipse cx="40" cy="40" rx="8" ry="4.5" transform="rotate(-20 40 40)" fill="var(--mint)" stroke="var(--ink)" strokeWidth="2" />
+          <ellipse cx="60" cy="40" rx="8" ry="4.5" transform="rotate(20 60 40)" fill="var(--mint)" stroke="var(--ink)" strokeWidth="2" />
+        </>
+      )}
+
+      {/* Stage 3: bud */}
+      {s === 3 && (
+        <circle cx="50" cy="27" r="8" fill={color} stroke="var(--ink)" strokeWidth="2.2" />
+      )}
+
+      {/* Stage 4: full bloom */}
+      {s === 4 && (
+        <g transform="translate(50 26)">
+          {[0, 72, 144, 216, 288].map((deg) => (
+            <ellipse
+              key={deg}
+              cx="0"
+              cy="-10"
+              rx="6.5"
+              ry="9"
+              transform={`rotate(${deg})`}
+              fill={color}
+              stroke="var(--ink)"
+              strokeWidth="2"
+            />
+          ))}
+          <circle cx="0" cy="0" r="6" fill="var(--butter)" stroke="var(--ink)" strokeWidth="2" />
+        </g>
+      )}
+    </svg>
+  )
+}
+
+export function GoalsGardenTab() {
+  const { profile } = useAuth()
+  const { refresh } = useCornerData()
+  const { show } = useToast()
+
+  const meId = profile?.id ?? ''
+  const myName = preferredName(profile, 'You')
+
+  const [wateringId, setWateringId] = useState<string | null>(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [title, setTitle] = useState('')
+  const [plantType, setPlantType] = useState<GoalPlantType>('tulip')
+  const [target, setTarget] = useState('7')
+  const [formError, setFormError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const loaded = useLoad<GoalRow[]>(
+    async () => {
+      if (!meId) return []
+      const { data, error } = await supabase
+        .from('goals')
+        .select(GOAL_COLUMNS)
+        .order('created_at', { ascending: false })
+      if (error) throw error
+      return (data ?? []) as GoalRow[]
+    },
+    `adventures-goals|${meId}`,
+  )
+
+  useRealtimeTables(['goals'], () => {
+    void loaded.reload()
+  })
+
+  const goals = useMemo(() => loaded.data ?? [], [loaded.data])
+  const activeGoals = useMemo(() => goals.filter((g) => !g.completed_at), [goals])
+  const bloomedGoals = useMemo(() => goals.filter((g) => Boolean(g.completed_at)), [goals])
+
+  if (!profile) return null
+  if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />
+
+  async function waterGoal(goal: GoalRow) {
+    if (wateringId) return
+    setWateringId(goal.id)
+    try {
+      const { data, error } = await supabase.rpc('water_goal', { p_goal_id: goal.id })
+      if (error) throw error
+      const updated = data as GoalRow | null
+      softHaptic()
+      const justBloomed = !goal.completed_at && Boolean(updated?.completed_at)
+      show({
+        message: justBloomed ? `🌸 "${goal.title}" bloomed into a flower!` : `Watered "${goal.title}" 🌱`,
+      })
+      if (justBloomed) {
+        void sendPushNotice({
+          type: 'goalsGarden',
+          title: `🌸 Goal bloomed: ${goal.title}`,
+          body: `${myName} gave the final water drop!`,
+          url: PATHS.goalsGarden,
+          tag: `goal-${goal.id}`,
+        })
+      }
+      await Promise.all([loaded.reload(), refresh()])
+    } catch {
+      show({ message: SAVE_PROBLEM })
+    } finally {
+      setWateringId(null)
+    }
+  }
+
+  async function addGoal(e: FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    const trimmed = title.trim()
+    const numTarget = Math.floor(Number(target))
+    if (!trimmed || trimmed.length > 80) {
+      setFormError('Give your goal a short name (1–80 characters).')
+      return
+    }
+    if (!Number.isFinite(numTarget) || numTarget < 1 || numTarget > 100) {
+      setFormError('Choose a target between 1 and 100.')
+      return
+    }
+    setBusy(true)
+    setFormError('')
+    try {
+      const { error } = await supabase.from('goals').insert({
+        title: trimmed,
+        plant_type: plantType,
+        target: numTarget,
+        progress: 0,
+      })
+      if (error) throw error
+      setTitle('')
+      setTarget('7')
+      setSheetOpen(false)
+      softHaptic()
+      show({ message: 'Planted a new seed! 🌱' })
+      await Promise.all([loaded.reload(), refresh()])
+    } catch {
+      setFormError(SAVE_PROBLEM)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function deleteGoal(goal: GoalRow) {
+    if (goal.created_by !== meId) return
+    try {
+      const { data, error } = await supabase.from('goals').delete().eq('id', goal.id).select('id')
+      if (error) throw error
+      if (data && data.length > 0) {
+        show({ message: 'Plant removed.' })
+        await Promise.all([loaded.reload(), refresh()])
+      }
+    } catch {
+      show({ message: SAVE_PROBLEM })
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="card flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold">Goals Garden</h2>
+          <p className="text-sm text-ink-soft">
+            Confirmed daily selfies automatically water every active plant — or tap Water whenever you make progress!
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn-primary !px-4 text-sm"
+          onClick={() => {
+            setFormError('')
+            setSheetOpen(true)
+          }}
+        >
+          + Plant goal
+        </button>
+      </div>
+
+      {/* Active plants */}
+      {activeGoals.length === 0 ? (
+        <EmptyState title="No growing plants right now">
+          Plant a shared goal and watch it bloom across 5 gentle stages!
+        </EmptyState>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {activeGoals.map((goal) => {
+            const stage = computeGoalStage(goal.progress, goal.target)
+            const pct = Math.min(100, Math.round((goal.progress / Math.max(1, goal.target)) * 100))
+            const plantMeta = GOAL_PLANTS.find((p) => p.id === goal.plant_type)
+            return (
+              <article key={goal.id} className="goal-pot-card card flex flex-col gap-3 text-center">
+                <PlantIllustration type={goal.plant_type} stage={stage} />
+                <div>
+                  <span className="text-xs font-semibold text-ink-soft">
+                    {plantMeta?.emoji ?? '🌱'} Stage {stage}/4
+                  </span>
+                  <h3 className="mt-0.5 text-lg font-semibold text-ink">{goal.title}</h3>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-card2">
+                    <div
+                      className="h-full rounded-full bg-primary transition-all duration-300"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <p className="text-xs font-semibold text-ink-soft">
+                    {goal.progress} / {goal.target} steps
+                  </p>
+                </div>
+                <div className="mt-auto flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    disabled={wateringId === goal.id}
+                    className="btn-primary !px-4 text-sm"
+                    onClick={() => void waterGoal(goal)}
+                  >
+                    {wateringId === goal.id ? 'Watering…' : 'Water 🌱'}
+                  </button>
+                  {goal.created_by === meId && (
+                    <button
+                      type="button"
+                      className="btn-soft !px-3 text-xs"
+                      aria-label={`Delete ${goal.title}`}
+                      onClick={() => void deleteGoal(goal)}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Permanent bloomed flower shelf */}
+      {bloomedGoals.length > 0 && (
+        <section className="goal-bloom-shelf flex flex-col gap-3 rounded-card p-5" aria-label="Bloomed flower shelf">
+          <h3 className="font-heading text-lg font-semibold">Bloomed shelf ({bloomedGoals.length})</h3>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {bloomedGoals.map((goal) => (
+              <article key={goal.id} className="flex flex-col items-center gap-2 rounded-2xl bg-bg p-4 text-center">
+                <PlantIllustration type={goal.plant_type} stage={4} />
+                <p className="font-semibold text-ink">{goal.title}</p>
+                {goal.completed_at && (
+                  <p className="text-xs text-ink-soft">Bloomed {formatShortDate(goal.completed_at)}</p>
+                )}
+                {goal.created_by === meId && (
+                  <button
+                    type="button"
+                    className="btn-soft !min-h-[44px] !px-3 text-xs"
+                    onClick={() => void deleteGoal(goal)}
+                  >
+                    Delete
+                  </button>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title="Plant a new goal" autoFocusField={false}>
+        <form data-typing-box="true" className="flex flex-col gap-3" onSubmit={(e) => void addGoal(e)}>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="goal-new-title" className="text-sm font-semibold text-ink">
+              Goal name
+            </label>
+            <input
+              id="goal-new-title"
+              type="text"
+              maxLength={80}
+              className="field"
+              placeholder="Take 10 sunset walks"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label htmlFor="goal-new-target" className="text-sm font-semibold text-ink">
+              Target steps (1–100)
+            </label>
+            <input
+              id="goal-new-target"
+              type="number"
+              min={1}
+              max={100}
+              className="field"
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-semibold text-ink">Choose a plant</span>
+            <div className="flex flex-wrap gap-2">
+              {GOAL_PLANTS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={plantType === p.id}
+                  className={plantType === p.id ? 'btn-primary !px-3 text-sm' : 'btn-soft !px-3 text-sm'}
+                  onClick={() => setPlantType(p.id)}
+                >
+                  {p.emoji} {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {formError && (
+            <p role="alert" className="text-sm font-semibold text-primary">
+              {formError}
+            </p>
+          )}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" className="btn-soft" onClick={() => setSheetOpen(false)}>
+              Cancel
+            </button>
+            <button type="submit" disabled={busy} className="btn-primary">
+              {busy ? 'Planting…' : 'Plant seed 🌱'}
+            </button>
+          </div>
+        </form>
+      </Sheet>
+    </div>
+  )
+}

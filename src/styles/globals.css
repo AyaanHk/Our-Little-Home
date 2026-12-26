@@ -1430,3 +1430,187 @@ textarea {
     width: clamp(112px, 20vw, 152px);
   }
 }
+
+/* ------------------------------------------------------------------ Phase 7 (Play Together & Adventures) */
+.quiz-reveal-card {
+  background: color-mix(in srgb, var(--lavender) 38%, var(--card));
+  border: 1.5px solid color-mix(in srgb, var(--periwinkle) 50%, transparent);
+}
+:root[data-theme='night'] .quiz-reveal-card {
+  background: color-mix(in srgb, var(--card2) 88%, var(--primary));
+  border-color: color-mix(in srgb, var(--periwinkle) 42%, transparent);
+}
+.quiz-badge-match {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.6rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--mint) 82%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--ink-soft) 28%, transparent);
+}
+:root[data-theme='night'] .quiz-badge-match {
+  background: color-mix(in srgb, var(--mint) 24%, var(--card2));
+  border-color: color-mix(in srgb, var(--mint) 48%, transparent);
+}
+.quiz-badge-close {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.6rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--butter) 82%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--ink-soft) 24%, transparent);
+}
+:root[data-theme='night'] .quiz-badge-close {
+  background: color-mix(in srgb, var(--butter) 22%, var(--card2));
+  border-color: color-mix(in srgb, var(--butter) 44%, transparent);
+}
+
+@keyframes tot-burst {
+  0% { transform: translate(-50%, 0) scale(0.6); opacity: 0; }
+  35% { transform: translate(-50%, -18px) scale(1.25); opacity: 1; }
+  100% { transform: translate(-50%, -46px) scale(1.4); opacity: 0; }
+}
+.tot-heart-burst {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  font-size: 1.75rem;
+  line-height: 1;
+  animation: tot-burst 0.9s ease-out both;
+}
+
+.bucket-map-wrap {
+  overflow: hidden;
+}
+.bucket-map-ocean {
+  fill: color-mix(in srgb, var(--sky) 68%, var(--bg));
+}
+.bucket-map-land {
+  fill: color-mix(in srgb, var(--mint) 62%, var(--butter));
+  stroke: color-mix(in srgb, var(--ink-soft) 35%, transparent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.bucket-map-grid {
+  stroke: color-mix(in srgb, var(--ink-soft) 16%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 4 6;
+}
+:root[data-theme='night'] .bucket-map-ocean {
+  fill: color-mix(in srgb, var(--card2) 82%, var(--bg));
+}
+:root[data-theme='night'] .bucket-map-land {
+  fill: color-mix(in srgb, var(--lavender) 28%, var(--card));
+  stroke: color-mix(in srgb, var(--ink-soft) 40%, transparent);
+}
+.bucket-pin {
+  fill: var(--peach);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.bucket-pin-visited {
+  fill: var(--mint);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.bucket-pin-selected {
+  fill: var(--primary);
+  stroke: var(--on-primary);
+  stroke-width: 2.5;
+}
+.bucket-pin-selected + text {
+  fill: var(--on-primary);
+}
+.bucket-pin + text,
+.bucket-pin-visited + text {
+  fill: var(--ink);
+}
+:root[data-theme='night'] .bucket-pin,
+:root[data-theme='night'] .bucket-pin-visited {
+  stroke: var(--bg);
+}
+:root[data-theme='night'] .bucket-pin + text,
+:root[data-theme='night'] .bucket-pin-visited + text {
+  fill: var(--bg);
+}
+
+.adventure-wheel-wrap {
+  width: min(320px, 86vw);
+  height: min(320px, 86vw);
+}
+.adventure-wheel-rotor {
+  transition: transform 3.8s cubic-bezier(0.16, 1, 0.3, 1);
+  border-radius: 9999px;
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--plum) 16%, transparent);
+}
+.adventure-wheel-pointer {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--primary);
+  filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--plum) 25%, transparent));
+}
+.adventure-wheel-center {
+  position: absolute;
+  z-index: 2;
+}
+.wheel-label {
+  fill: var(--ink);
+}
+.wheel-slice-0 { fill: color-mix(in srgb, var(--blush) 82%, var(--bg)); stroke: var(--bg); stroke-width: 2; }
+.wheel-slice-1 { fill: color-mix(in srgb, var(--lavender) 82%, var(--bg)); stroke: var(--bg); stroke-width: 2; }
+.wheel-slice-2 { fill: color-mix(in srgb, var(--butter) 82%, var(--bg)); stroke: var(--bg); stroke-width: 2; }
+.wheel-slice-3 { fill: color-mix(in srgb, var(--mint) 82%, var(--bg)); stroke: var(--bg); stroke-width: 2; }
+.wheel-slice-4 { fill: color-mix(in srgb, var(--peach) 82%, var(--bg)); stroke: var(--bg); stroke-width: 2; }
+.wheel-slice-5 { fill: color-mix(in srgb, var(--sky) 82%, var(--bg)); stroke: var(--bg); stroke-width: 2; }
+:root[data-theme='night'] .wheel-slice-0 { fill: color-mix(in srgb, var(--primary) 26%, var(--card2)); }
+:root[data-theme='night'] .wheel-slice-1 { fill: color-mix(in srgb, var(--periwinkle) 24%, var(--card2)); }
+:root[data-theme='night'] .wheel-slice-2 { fill: color-mix(in srgb, var(--butter) 18%, var(--card2)); }
+:root[data-theme='night'] .wheel-slice-3 { fill: color-mix(in srgb, var(--mint) 18%, var(--card2)); }
+:root[data-theme='night'] .wheel-slice-4 { fill: color-mix(in srgb, var(--peach) 20%, var(--card2)); }
+:root[data-theme='night'] .wheel-slice-5 { fill: color-mix(in srgb, var(--sky) 20%, var(--card2)); }
+
+.goal-pot-card {
+  background: linear-gradient(180deg, var(--card) 0%, color-mix(in srgb, var(--card2) 50%, var(--card)) 100%);
+}
+.goal-bloom-shelf {
+  background: color-mix(in srgb, var(--mint) 30%, var(--card));
+  border: 1.5px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+:root[data-theme='night'] .goal-bloom-shelf {
+  background: color-mix(in srgb, var(--card2) 78%, var(--bg));
+  border-color: color-mix(in srgb, var(--mint) 28%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tot-heart-burst { display: none; animation: none !important; }
+  .adventure-wheel-rotor { transition-duration: 0.01ms !important; }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .bucket-map-wrap svg {
+    max-height: 220px;
+    width: auto;
+    max-width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    display: block;
+  }
+  .adventure-wheel-wrap {
+    width: 210px;
+    height: 210px;
+  }
+  .goal-pot-card {
+    padding: 0.9rem;
+  }
+}

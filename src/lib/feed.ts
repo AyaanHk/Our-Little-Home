@@ -204,6 +204,63 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
       const who = (e.actor_id && names[e.actor_id]) || 'Someone'
       const text = e.actor_id === meId ? 'You pinned a photo to the corkboard' : `${who} pinned a photo to the corkboard`
       items.push({ key: `event-${e.id}`, emoji: '📌', text, to: PATHS.corkboard })
+      continue
+    }
+
+    if (e.type === 'quiz_answered') {
+      const who = (e.actor_id && names[e.actor_id]) || 'Someone'
+      const text = e.actor_id === meId ? 'You answered a Know-Me Quiz question' : `${who} answered a Know-Me Quiz question`
+      items.push({ key: `event-${e.id}`, emoji: '🎲', text, to: PATHS.quiz })
+      continue
+    }
+
+    if (e.type === 'puzzle_solved') {
+      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
+      const text = title ? `Solved a co-op puzzle: ${title}` : 'Solved a co-op puzzle together!'
+      items.push({ key: `event-${e.id}`, emoji: '🧩', text, to: PATHS.puzzles })
+      continue
+    }
+
+    if (e.type === 'this_or_that_match') {
+      const label = typeof e.payload?.label === 'string' ? e.payload.label.trim() : ''
+      const text = label ? `This or That match: ${label}!` : 'You both matched on This or That!'
+      items.push({ key: `event-${e.id}`, emoji: '💞', text, to: PATHS.thisOrThat })
+      continue
+    }
+
+    if (e.type === 'goal_completed') {
+      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
+      const text = title ? `Goal bloomed: ${title}` : 'A garden goal bloomed!'
+      items.push({ key: `event-${e.id}`, emoji: '🌸', text, to: PATHS.goalsGarden })
+      continue
+    }
+
+    if (e.type === 'bucket_place') {
+      const who = (e.actor_id && names[e.actor_id]) || 'Someone'
+      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
+      const text =
+        e.actor_id === meId
+          ? title
+            ? `You pinned a dream place: ${title}`
+            : 'You pinned a dream place'
+          : title
+            ? `${who} pinned a dream place: ${title}`
+            : `${who} pinned a dream place`
+      items.push({ key: `event-${e.id}`, emoji: '🗺️', text, to: PATHS.bucketList })
+      continue
+    }
+
+    if (e.type === 'bucket_visited') {
+      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
+      const text = title ? `Stamped as visited: ${title}` : 'Stamped a bucket list place as visited!'
+      items.push({ key: `event-${e.id}`, emoji: '📍', text, to: PATHS.bucketList })
+      continue
+    }
+
+    if (e.type === 'adventure_done') {
+      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
+      const text = title ? `We did this: ${title}` : 'Finished an adventure together!'
+      items.push({ key: `event-${e.id}`, emoji: '🎡', text, to: PATHS.adventureWheel })
     }
   }
 
