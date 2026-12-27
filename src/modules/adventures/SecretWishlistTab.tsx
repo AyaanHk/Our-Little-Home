@@ -19,15 +19,24 @@ import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
 import { PATHS } from '../../lib/paths'
+import { scrollPanelIntoView } from '../../lib/scrollIntoView'
 import { supabase } from '../../lib/supabase'
 import { useLoad } from '../../lib/useLoad'
 import { softHaptic } from '../../lib/world'
 
-const WISHLIST_COLUMNS = 'id, created_at, owner_id, title, link, note, occasion, revealed, got_it'
+const WISHLIST_COLUMNS =
+  'id, created_at, owner_id, title, link, note, occasion, revealed, got_it, fulfill_requested_by, fulfill_requested_at, fulfilled_at'
 
 type RevealConfirm =
   | { kind: 'single'; item: WishlistItemRow }
   | { kind: 'occasion'; label: string; items: WishlistItemRow[] }
+
+type StatusFilter = 'all' | 'private' | 'revealed' | 'pending' | 'fulfilled'
+
+function occKeyOf(occasion: string | null | undefined): string {
+  const raw = occasion?.trim() ?? ''
+  return raw ? raw.toLowerCase() : '__anytime__'
+}
 
 export function SecretWishlistTab() {
   const { profile, other } = useAuth()
@@ -39,8 +48,10 @@ export function SecretWishlistTab() {
   const otherName = preferredName(other, 'the other person')
 
   const [view, setView] = useState<'mine' | 'for-me'>('mine')
-  const [filterOpen, setFilterOpen] = useState(false)
   const [selectedOccasion, setSelectedOccasion] = useState('__all__')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [openDeckKey, setOpenDeckKey] = useState<string | null>(null)
+
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editing, setEditing] = useState<WishlistItemRow | null>(null)
   const [title, setTitle] = useState('')
@@ -49,7 +60,10 @@ export function SecretWishlistTab() {
   const [note, setNote] = useState('')
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
+
   const [confirmReveal, setConfirmReveal] = useState<RevealConfirm | null>(null)
+  const [confirmFulfillRequest, setConfirmFulfillRequest] = useState<WishlistItemRow | null>(null)
+  const [confirmFulfillApprove, setConfirmFulfillApprove] = useState<WishlistItemRow | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   const loaded = useLoad<WishlistItemRow[]>(
@@ -75,21 +89,47 @@ export function SecretWishlistTab() {
     () => items.filter((i) => i.owner_id !== meId && i.revealed),
     [items, meId],
   )
+  const viewItems = view === 'mine' ? myItems : forMeItems
 
-  const myGroups = useMemo(() => groupWishlistByOccasion(myItems), [myItems])
-  const forMeGroups = useMemo(() => groupWishlistByOccasion(forMeItems), [forMeItems])
-  const activeGroups = view === 'mine' ? myGroups : forMeGroups
-  const occKeyOf = (g: { occasion: string }) => (g.occasion ? g.occasion.toLowerCase() : '__anytime__')
-  const visibleGroups = useMemo(() => {
-    if (selectedOccasion === '__all__') return activeGroups
-    return activeGroups.filter((g) => occKeyOf(g) === selectedOccasion)
-  }, [activeGroups, selectedOccasion])
+  const allViewGroups = useMemo(() => groupWishlistByOccasion(viewItems), [viewItems])
+
+  const filteredItems = useMemo(() => {
+    return viewItems.filter((item) => {
+      if (selectedOccasion !== '__all__' && occKeyOf(item.occasion) !== selectedOccasion) {
+        return false
+      }
+      if (statusFilter === 'private') return !item.revealed
+      if (statusFilter === 'revealed') return item.revealed && !item.got_it && !item.fulfill_requested_by
+      if (statusFilter === 'pending') return !item.got_it && Boolean(item.fulfill_requested_by)
+      if (statusFilter === 'fulfilled') return item.got_it
+      return true
+    })
+  }, [viewItems, selectedOccasion, statusFilter])
+
+  const visibleGroups = useMemo(() => groupWishlistByOccasion(filteredItems), [filteredItems])
+
+  const activeDeck = useMemo(() => {
+    if (!openDeckKey) return null
+    return visibleGroups.find((g) => occKeyOf(g.occasion) === openDeckKey) ?? null
+  }, [openDeckKey, visibleGroups])
+
+  const activeFilterCount = (selectedOccasion !== '__all__' ? 1 : 0) + (statusFilter !== 'all' ? 1 : 0)
 
   useEffect(() => {
     if (selectedOccasion === '__all__') return
-    const exists = activeGroups.some((g) => occKeyOf(g) === selectedOccasion)
+    const exists = allViewGroups.some((g) => occKeyOf(g.occasion) === selectedOccasion)
     if (!exists) setSelectedOccasion('__all__')
-  }, [activeGroups, selectedOccasion])
+  }, [allViewGroups, selectedOccasion])
+
+  useEffect(() => {
+    if (view === 'for-me' && statusFilter === 'private') {
+      setStatusFilter('all')
+    }
+  }, [view, statusFilter])
+
+  useEffect(() => {
+    if (openDeckKey && !activeDeck) setOpenDeckKey(null)
+  }, [openDeckKey, activeDeck])
 
   useEffect(() => {
     let nextCutoff = Infinity
@@ -114,6 +154,7 @@ export function SecretWishlistTab() {
   if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />
 
   function openAdd() {
+    setOpenDeckKey(null)
     setEditing(null)
     setTitle('')
     setLink('')
@@ -124,6 +165,7 @@ export function SecretWishlistTab() {
   }
 
   function openEdit(item: WishlistItemRow) {
+    setOpenDeckKey(null)
     if (!canEditWishlistItem(item, meId, new Date())) {
       setNowMs(Date.now())
       show({
@@ -280,20 +322,58 @@ export function SecretWishlistTab() {
     }
   }
 
-  async function toggleGotIt(item: WishlistItemRow) {
-    const next = !item.got_it
+  async function submitFulfillRequest() {
+    if (!confirmFulfillRequest || busy) return
+    const item = confirmFulfillRequest
+    setBusy(true)
     try {
-      // Non-owners can ONLY update got_it (enforced by wishlist_items_guard).
-      const { error } = await supabase
-        .from('wishlist_items')
-        .update({ got_it: next })
-        .eq('id', item.id)
+      const { error } = await supabase.rpc('request_wishlist_fulfill', { p_item: item.id })
       if (error) throw error
+      setConfirmFulfillRequest(null)
       softHaptic()
-      show({ message: next ? `Marked "${item.title}" as got it! 🎁` : 'Unmarked.' })
+      show({ message: `Sent to ${otherName} to confirm ✨` })
+      void sendPushNotice({
+        type: 'wishlist',
+        title: `🎁 ${myName} marked "${item.title}" fulfilled`,
+        body: 'Open Secret Wishlist to approve & complete it!',
+        url: PATHS.wishlist,
+        tag: `wishlist-${item.id}`,
+      })
       await Promise.all([loaded.reload(), refresh()])
     } catch {
       show({ message: SAVE_PROBLEM })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function respondFulfill(item: WishlistItemRow, approve: boolean) {
+    if (busy) return
+    setBusy(true)
+    try {
+      const { error } = await supabase.rpc('respond_wishlist_fulfill', { p_item: item.id, p_approve: approve })
+      if (error) throw error
+      if (approve) setConfirmFulfillApprove(null)
+      softHaptic()
+      if (approve) {
+        show({ message: `Wish "${item.title}" completed! 🎁✨` })
+        void sendPushNotice({
+          type: 'wishlist',
+          title: `✨ ${myName} confirmed "${item.title}" fulfilled!`,
+          body: 'That wish is officially complete.',
+          url: PATHS.wishlist,
+          tag: `wishlist-${item.id}`,
+        })
+      } else if (item.owner_id === meId) {
+        show({ message: 'Kept open for now.' })
+      } else {
+        show({ message: 'Fulfillment request cancelled.' })
+      }
+      await Promise.all([loaded.reload(), refresh()])
+    } catch {
+      show({ message: SAVE_PROBLEM })
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -321,13 +401,172 @@ export function SecretWishlistTab() {
     }
   }
 
+  function renderWishCard(item: WishlistItemRow) {
+    const safeLink = safeHttpUrl(item.link)
+    const isMine = item.owner_id === meId
+    const canEdit = isMine && canEditWishlistItem(item, meId, nowDate)
+    const canDelete = isMine && canDeleteWishlistItem(item, meId, nowDate)
+    const pendingApproval = Boolean(item.revealed && !item.got_it && item.fulfill_requested_by)
+
+    return (
+      <article
+        key={item.id}
+        className="wishlist-item-card card flex flex-col gap-2"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {isMine ? (
+                <span className={item.revealed ? 'quiz-badge-match' : 'day-of-us-stamp'}>
+                  {item.revealed ? 'Revealed' : 'Private 🤫'}
+                </span>
+              ) : null}
+              {item.got_it && (
+                <span className="quiz-badge-match">
+                  {isMine ? 'Fulfilled ✓ 🎁' : 'Wish fulfilled ✓ 🎁'}
+                </span>
+              )}
+              {pendingApproval && (
+                <span className="rounded-full bg-card2 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                  {isMine ? 'Approval needed ⏳' : 'Awaiting confirmation ⏳'}
+                </span>
+              )}
+            </div>
+            <h4 className="break-words text-sm font-semibold leading-snug text-ink sm:text-base">
+              {item.title}
+            </h4>
+          </div>
+          {safeLink && (
+            <a
+              href={safeLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="prose-link shrink-0 text-xs"
+            >
+              Link ↗
+            </a>
+          )}
+        </div>
+
+        {item.note && (
+          <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-xs leading-relaxed text-ink-soft sm:text-sm">
+            <LinkedText text={item.note} />
+          </p>
+        )}
+
+        {isMine ? (
+          <>
+            {pendingApproval && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card2 px-3 py-2 text-xs"
+              >
+                <span className="font-semibold text-ink">
+                  {otherName} marked this fulfilled 🎁
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="btn-primary !min-h-[34px] !px-3 text-xs"
+                    onClick={() => {
+                      setOpenDeckKey(null)
+                      setConfirmFulfillApprove(item)
+                    }}
+                  >
+                    Approve &amp; complete ✓
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="btn-soft !min-h-[34px] !px-2.5 text-xs"
+                    onClick={() => void respondFulfill(item, false)}
+                  >
+                    Not yet
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {(!item.revealed || canEdit || canDelete) && (
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {!item.revealed && (
+                  <button
+                    type="button"
+                    className="btn-primary !min-h-[36px] !px-3 text-xs"
+                    onClick={() => {
+                      setOpenDeckKey(null)
+                      setConfirmReveal({ kind: 'single', item })
+                    }}
+                  >
+                    Reveal
+                  </button>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="btn-soft !min-h-[36px] !px-3 text-xs"
+                    onClick={() => openEdit(item)}
+                  >
+                    Edit
+                  </button>
+                )}
+                {canDelete && (
+                  <button
+                    type="button"
+                    className="btn-soft !min-h-[36px] !px-3 text-xs"
+                    aria-label={`Delete ${item.title}`}
+                    onClick={() => void deleteItem(item)}
+                  >
+                    Delete
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        ) : item.got_it ? null : pendingApproval ? (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card2 px-3 py-2 text-xs"
+          >
+            <span className="text-ink-soft">
+              Waiting for {otherName} to confirm ✨
+            </span>
+            <button
+              type="button"
+              disabled={busy}
+              className="btn-soft !min-h-[34px] !px-3 text-xs"
+              onClick={() => void respondFulfill(item, false)}
+            >
+              Cancel request
+            </button>
+          </div>
+        ) : (
+          <div className="pt-0.5">
+            <button
+              type="button"
+              disabled={busy}
+              className="btn-primary !min-h-[36px] !px-3.5 text-xs"
+              onClick={() => {
+                setOpenDeckKey(null)
+                setConfirmFulfillRequest(item)
+              }}
+            >
+              Mark as fulfilled 🎁
+            </button>
+          </div>
+        )}
+      </article>
+    )
+  }
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <div className="card flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold">Secret Wishlist</h2>
           <p className="text-sm text-ink-soft">
-            Items stay completely private until you reveal them (permanent once revealed). You can edit or delete wishes for 24 hours after adding.
+            Private until revealed permanently. Edits &amp; deletes stay open for 24h.
           </p>
         </div>
         <button type="button" className="btn-primary !px-4 text-sm" onClick={openAdd}>
@@ -335,248 +574,277 @@ export function SecretWishlistTab() {
         </button>
       </div>
 
-      <div className="flex flex-col gap-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Wishlist view">
-            <button
-              type="button"
-              aria-pressed={view === 'mine'}
-              onClick={() => setView('mine')}
-              className={view === 'mine' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
-            >
-              My Wishlist ({myItems.length})
-            </button>
-            <button
-              type="button"
-              aria-pressed={view === 'for-me'}
-              onClick={() => setView('for-me')}
-              className={view === 'for-me' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
-            >
-              Revealed for Me ({forMeItems.length})
-            </button>
-          </div>
+      {/* View switcher stays in its own steady row */}
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Wishlist view">
+        <button
+          type="button"
+          aria-pressed={view === 'mine'}
+          onClick={() => {
+            setOpenDeckKey(null)
+            setView('mine')
+          }}
+          className={view === 'mine' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+        >
+          My Wishlist ({myItems.length})
+        </button>
+        <button
+          type="button"
+          aria-pressed={view === 'for-me'}
+          onClick={() => {
+            setOpenDeckKey(null)
+            setView('for-me')
+          }}
+          className={view === 'for-me' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+        >
+          Revealed for Me ({forMeItems.length})
+        </button>
+      </div>
 
-          {activeGroups.length > 0 && (
-            <button
-              type="button"
-              aria-expanded={filterOpen}
-              aria-label="Filter wishes by occasion"
-              onClick={() => setFilterOpen((o) => !o)}
-              className={
-                filterOpen || selectedOccasion !== '__all__'
-                  ? 'btn-primary !min-h-[44px] shrink-0 !px-3.5 text-xs'
-                  : 'btn-soft !min-h-[44px] shrink-0 !px-3.5 text-xs'
-              }
+      {/* Dedicated NotesTab-style collapsible Filter card */}
+      <details
+        className="card scroll-panel !px-4 !py-3"
+        onToggle={(e) => {
+          if (e.currentTarget.open) scrollPanelIntoView(e.currentTarget)
+        }}
+      >
+        <summary className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 font-heading text-base font-semibold">
+          <span className="inline-flex items-center gap-2">
+            <svg
+              viewBox="0 0 20 20"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
             >
-              <svg
-                viewBox="0 0 20 20"
-                width="15"
-                height="15"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+              <path d="M3 5h14M6 10h8M9 15h2" />
+            </svg>
+            <span>Filters {activeFilterCount > 0 ? `(${activeFilterCount})` : ''}</span>
+          </span>
+          <span className="text-xs text-ink-soft">Tap to filter</span>
+        </summary>
+
+        <div className="mt-3 flex flex-col gap-3">
+          {allViewGroups.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-semibold text-ink">Occasion</span>
+              <div
+                role="group"
+                aria-label="Filter by occasion"
+                className="wishlist-filter-strip flex flex-nowrap items-center gap-2 pb-1"
               >
-                <path d="M3 5h14M6 10h8M9 15h2" />
-              </svg>
-              <span>
-                {selectedOccasion === '__all__'
-                  ? 'Filter'
-                  : activeGroups.find((g) => occKeyOf(g) === selectedOccasion)?.label ?? 'Filter'}
-              </span>
-            </button>
-          )}
-        </div>
-
-        {filterOpen && activeGroups.length > 0 && (
-          <div
-            role="group"
-            aria-label="Filter by occasion"
-            className="wishlist-filter-strip flex flex-nowrap items-center gap-2 pb-1"
-          >
-            <button
-              type="button"
-              aria-pressed={selectedOccasion === '__all__'}
-              onClick={() => setSelectedOccasion('__all__')}
-              className={
-                selectedOccasion === '__all__'
-                  ? 'pill-tab !min-h-[40px] shrink-0 bg-primary text-on-primary shadow-soft text-xs'
-                  : 'pill-tab !min-h-[40px] shrink-0 bg-card2 text-xs'
-              }
-            >
-              All ({view === 'mine' ? myItems.length : forMeItems.length})
-            </button>
-            {activeGroups.map((g) => {
-              const key = occKeyOf(g)
-              const active = selectedOccasion === key
-              return (
                 <button
-                  key={key}
                   type="button"
-                  aria-pressed={active}
-                  onClick={() => setSelectedOccasion(key)}
+                  aria-pressed={selectedOccasion === '__all__'}
+                  onClick={() => setSelectedOccasion('__all__')}
                   className={
-                    active
+                    selectedOccasion === '__all__'
                       ? 'pill-tab !min-h-[40px] shrink-0 bg-primary text-on-primary shadow-soft text-xs'
                       : 'pill-tab !min-h-[40px] shrink-0 bg-card2 text-xs'
                   }
                 >
-                  {g.occasion ? `🎀 ${g.label}` : '✨ Anytime'} ({g.items.length})
+                  All ({viewItems.length})
                 </button>
-              )
-            })}
-          </div>
-        )}
-      </div>
+                {allViewGroups.map((g) => {
+                  const key = occKeyOf(g.occasion)
+                  const active = selectedOccasion === key
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelectedOccasion(key)}
+                      className={
+                        active
+                          ? 'pill-tab !min-h-[40px] shrink-0 bg-primary text-on-primary shadow-soft text-xs'
+                          : 'pill-tab !min-h-[40px] shrink-0 bg-card2 text-xs'
+                      }
+                    >
+                      {g.occasion ? `🎀 ${g.label}` : '✨ Anytime'} ({g.items.length})
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
 
-      {view === 'mine' ? (
-        visibleGroups.length === 0 ? (
+          <label className="flex flex-col gap-1 text-sm font-semibold text-ink sm:max-w-xs">
+            Status
+            <select
+              className="field"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+            >
+              <option value="all">All statuses</option>
+              {view === 'mine' && <option value="private">Private</option>}
+              <option value="revealed">{view === 'mine' ? 'Revealed (open)' : 'Open'}</option>
+              <option value="pending">{view === 'mine' ? 'Awaiting my approval' : 'Awaiting confirmation'}</option>
+              <option value="fulfilled">Fulfilled</option>
+            </select>
+          </label>
+
+          {activeFilterCount > 0 && (
+            <button
+              type="button"
+              className="btn-soft self-start text-sm"
+              onClick={() => {
+                setSelectedOccasion('__all__')
+                setStatusFilter('all')
+              }}
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+      </details>
+
+      {/* Content area */}
+      {viewItems.length === 0 ? (
+        view === 'mine' ? (
           <EmptyState title="Your secret wishlist is empty">
             Tuck in gift ideas, books, or little experiences — {otherName} won&apos;t see them until you say so!
           </EmptyState>
         ) : (
-          <div className="flex flex-col gap-5">
-            {visibleGroups.map((group) => {
-              const hiddenCount = group.items.filter((i) => !i.revealed).length
-              return (
-                <section key={group.label} className="flex flex-col gap-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-heading text-lg font-semibold">
-                      {group.occasion ? `🎀 ${group.label}` : '✨ Anytime'}
-                    </h3>
-                    {group.occasion && hiddenCount > 0 && (
-                      <button
-                        type="button"
-                        className="btn-soft !px-4 text-xs"
-                        onClick={() => setConfirmReveal({ kind: 'occasion', label: group.label, items: group.items })}
-                      >
-                        Reveal all for {group.label}
-                      </button>
-                    )}
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {group.items.map((item) => {
-                      const safeLink = safeHttpUrl(item.link)
-                      const canEdit = canEditWishlistItem(item, meId, nowDate)
-                      const canDelete = canDeleteWishlistItem(item, meId, nowDate)
-                      return (
-                        <article key={item.id} className="card flex flex-col gap-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className={item.revealed ? 'quiz-badge-match' : 'day-of-us-stamp'}>
-                              {item.revealed ? 'Revealed' : 'Private 🤫'}
-                            </span>
-                            {item.got_it && (
-                              <span className="rounded-full bg-card2 px-2.5 py-0.5 text-xs font-bold text-ink">
-                                Got it 🎁
-                              </span>
-                            )}
-                          </div>
-                          <h4 className="text-base font-semibold text-ink">{item.title}</h4>
-                          {item.note && (
-                            <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-ink-soft">
-                              <LinkedText text={item.note} />
-                            </p>
-                          )}
-                          {safeLink && (
-                            <a
-                              href={safeLink}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="w-fit text-sm font-semibold text-primary underline"
-                            >
-                              Open link ↗
-                            </a>
-                          )}
-                          {(!item.revealed || canEdit || canDelete) && (
-                            <div className="mt-auto flex flex-wrap gap-2 pt-1">
-                              {!item.revealed && (
-                                <button
-                                  type="button"
-                                  className="btn-primary !px-3 text-xs"
-                                  onClick={() => setConfirmReveal({ kind: 'single', item })}
-                                >
-                                  Reveal
-                                </button>
-                              )}
-                              {canEdit && (
-                                <button type="button" className="btn-soft !px-3 text-xs" onClick={() => openEdit(item)}>
-                                  Edit
-                                </button>
-                              )}
-                              {canDelete && (
-                                <button
-                                  type="button"
-                                  className="btn-soft !px-3 text-xs"
-                                  aria-label={`Delete ${item.title}`}
-                                  onClick={() => void deleteItem(item)}
-                                >
-                                  Delete
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </article>
-                      )
-                    })}
-                  </div>
-                </section>
-              )
-            })}
-          </div>
+          <EmptyState title="Nothing revealed yet">
+            When {otherName} shares items from their wishlist, they&apos;ll appear right here!
+          </EmptyState>
         )
-      ) : visibleGroups.length === 0 ? (
-        <EmptyState title="Nothing revealed yet">
-          When {otherName} shares items from their wishlist, they&apos;ll appear right here!
+      ) : filteredItems.length === 0 ? (
+        <EmptyState title="No wishes match those filters">
+          Try loosening or clearing your filters.
         </EmptyState>
-      ) : (
-        <div className="flex flex-col gap-5">
-          {visibleGroups.map((group) => (
-            <section key={group.label} className="flex flex-col gap-3">
-              <h3 className="font-heading text-lg font-semibold">
-                {group.occasion ? `🎀 ${group.label}` : '✨ Anytime'}
-              </h3>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {group.items.map((item) => {
-                  const safeLink = safeHttpUrl(item.link)
-                  return (
-                    <article key={item.id} className="card flex flex-col gap-2.5">
-                      <h4 className="text-base font-semibold text-ink">{item.title}</h4>
-                      {item.note && (
-                        <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-ink-soft">
-                          <LinkedText text={item.note} />
-                        </p>
+      ) : selectedOccasion === '__all__' ? (
+        <div className="grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3 sm:gap-x-5">
+          {visibleGroups.map((group) => {
+            const key = occKeyOf(group.occasion)
+            const hiddenCount = group.items.filter((i) => !i.revealed).length
+            const pendingCount = group.items.filter((i) => !i.got_it && Boolean(i.fulfill_requested_by)).length
+            const fulfilledCount = group.items.filter((i) => i.got_it).length
+            return (
+              <div key={key} className="flex min-w-0 flex-col">
+                <div className="mb-1.5 flex items-center justify-between gap-1 px-1">
+                  <span className="truncate font-heading text-xs font-semibold text-ink sm:text-sm">
+                    {group.occasion ? `🎀 ${group.label}` : '✨ Anytime'}
+                  </span>
+                  <span className="shrink-0 rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-ink-soft">
+                    {group.items.length}
+                  </span>
+                </div>
+                <div className="adventure-deck-wrap" data-deck-count={group.items.length}>
+                  {group.items.length >= 3 && (
+                    <span aria-hidden="true" className="adventure-deck-layer adventure-deck-layer-2" />
+                  )}
+                  {group.items.length >= 2 && (
+                    <span aria-hidden="true" className="adventure-deck-layer adventure-deck-layer-1" />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setOpenDeckKey(key)}
+                    aria-label={`Open ${group.label} wishes (${group.items.length})`}
+                    className="adventure-deck-front wishlist-deck-card card flex w-full flex-col justify-between gap-2 !p-3 text-left"
+                  >
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="rounded-full bg-card2 px-2 py-0.5 text-[10px] font-semibold text-ink-soft">
+                        {group.items.length} {group.items.length === 1 ? 'wish' : 'wishes'}
+                      </span>
+                      {view === 'mine' && hiddenCount > 0 && (
+                        <span className="rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-ink-soft" title="Private">
+                          🤫 {hiddenCount}
+                        </span>
                       )}
-                      {safeLink && (
-                        <a
-                          href={safeLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="w-fit text-sm font-semibold text-primary underline"
-                        >
-                          Open link ↗
-                        </a>
+                      {pendingCount > 0 && (
+                        <span className="rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-primary" title="Awaiting approval">
+                          ⏳ {pendingCount}
+                        </span>
                       )}
-                      <div className="mt-auto pt-1">
-                        <button
-                          type="button"
-                          aria-pressed={item.got_it}
-                          className={item.got_it ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
-                          onClick={() => void toggleGotIt(item)}
-                        >
-                          {item.got_it ? 'Got it ✓ 🎁' : 'Got it / done 🎁'}
-                        </button>
-                      </div>
-                    </article>
-                  )
-                })}
+                      {fulfilledCount > 0 && (
+                        <span className="rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-ink-soft" title="Fulfilled">
+                          ✓ {fulfilledCount}
+                        </span>
+                      )}
+                    </div>
+                    <p className="line-clamp-2 break-words text-xs font-semibold leading-snug text-ink sm:text-sm">
+                      {group.items[0].title}
+                    </p>
+                    <span className="text-[11px] font-semibold text-primary">
+                      Tap to open ▸
+                    </span>
+                  </button>
+                </div>
               </div>
-            </section>
-          ))}
+            )
+          })}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {visibleGroups.map((group) => {
+            const hiddenCount = group.items.filter((i) => !i.revealed).length
+            return (
+              <section key={group.label} className="flex flex-col gap-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-heading text-base font-semibold sm:text-lg">
+                    {group.occasion ? `🎀 ${group.label}` : '✨ Anytime'}
+                  </h3>
+                  {view === 'mine' && group.occasion && hiddenCount > 0 && (
+                    <button
+                      type="button"
+                      className="btn-soft !min-h-[38px] !px-3.5 text-xs"
+                      onClick={() => setConfirmReveal({ kind: 'occasion', label: group.label, items: group.items })}
+                    >
+                      Reveal all for {group.label}
+                    </button>
+                  )}
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {group.items.map(renderWishCard)}
+                </div>
+              </section>
+            )
+          })}
         </div>
       )}
 
+      {/* Occasion Deck Popup Window */}
+      <Sheet
+        open={Boolean(activeDeck)}
+        onClose={() => setOpenDeckKey(null)}
+        title={activeDeck ? (activeDeck.occasion ? `🎀 ${activeDeck.label}` : '✨ Anytime') : 'Wishes'}
+        autoFocusField={false}
+      >
+        {activeDeck && (() => {
+          const hiddenCount = activeDeck.items.filter((i) => !i.revealed).length
+          return (
+            <div className="flex flex-col gap-3">
+              {view === 'mine' && activeDeck.occasion && hiddenCount > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-card2 px-3.5 py-2.5">
+                  <span className="text-xs font-semibold text-ink-soft">
+                    🤫 {hiddenCount} private {hiddenCount === 1 ? 'wish' : 'wishes'}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-primary !min-h-[36px] !px-3 text-xs"
+                    onClick={() => {
+                      const target = activeDeck
+                      setOpenDeckKey(null)
+                      setConfirmReveal({ kind: 'occasion', label: target.label, items: target.items })
+                    }}
+                  >
+                    Reveal all for {activeDeck.label}
+                  </button>
+                </div>
+              )}
+              <div className="flex flex-col gap-2.5">
+                {activeDeck.items.map(renderWishCard)}
+              </div>
+            </div>
+          )
+        })()}
+      </Sheet>
+
+      {/* Add / Edit Wish Sheet */}
       <Sheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
@@ -660,6 +928,7 @@ export function SecretWishlistTab() {
         </form>
       </Sheet>
 
+      {/* Irreversible Reveal Confirmation Sheet */}
       <Sheet
         open={Boolean(confirmReveal)}
         onClose={() => {
@@ -695,6 +964,82 @@ export function SecretWishlistTab() {
                 onClick={() => void confirmAndReveal()}
               >
                 {busy ? 'Revealing…' : 'Yes, reveal permanently 🎁'}
+              </button>
+            </div>
+          </div>
+        )}
+      </Sheet>
+
+      {/* Partner Fulfillment Request Confirmation Sheet */}
+      <Sheet
+        open={Boolean(confirmFulfillRequest)}
+        onClose={() => {
+          if (!busy) setConfirmFulfillRequest(null)
+        }}
+        title="Mark this wish as fulfilled?"
+        autoFocusField={false}
+      >
+        {confirmFulfillRequest && (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-ink-soft">
+              {otherName} will be asked to approve marking{' '}
+              <strong className="text-ink">&ldquo;{confirmFulfillRequest.title}&rdquo;</strong> as fulfilled. Once
+              approved, it&apos;s permanently completed and can&apos;t be undone.
+            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                className="btn-soft"
+                disabled={busy}
+                onClick={() => setConfirmFulfillRequest(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={busy}
+                onClick={() => void submitFulfillRequest()}
+              >
+                {busy ? 'Sending…' : 'Send for approval 🎁'}
+              </button>
+            </div>
+          </div>
+        )}
+      </Sheet>
+
+      {/* Owner Approve Fulfillment Irreversible Confirmation Sheet */}
+      <Sheet
+        open={Boolean(confirmFulfillApprove)}
+        onClose={() => {
+          if (!busy) setConfirmFulfillApprove(null)
+        }}
+        title="Complete this wish?"
+        autoFocusField={false}
+      >
+        {confirmFulfillApprove && (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-ink-soft">
+              Once you approve{' '}
+              <strong className="text-ink">&ldquo;{confirmFulfillApprove.title}&rdquo;</strong> as fulfilled, it
+              will be permanently completed and can&apos;t be changed back.
+            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                className="btn-soft"
+                disabled={busy}
+                onClick={() => setConfirmFulfillApprove(null)}
+              >
+                Not yet
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={busy}
+                onClick={() => void respondFulfill(confirmFulfillApprove, true)}
+              >
+                {busy ? 'Completing…' : 'Yes, mark fulfilled ✓'}
               </button>
             </div>
           </div>

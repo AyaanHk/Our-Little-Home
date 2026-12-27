@@ -1899,13 +1899,19 @@ begin
     perform t.logout();
 
     perform t.login('B');
-    assert t.fails(format('update public.wishlist_items set title = ''Hacked'' where id = %L', v_wl)),
-      'B edited revealed wishlist title';
-    assert t.fails(format('update public.wishlist_items set revealed = false where id = %L', v_wl)),
-      'B hid revealed wishlist item';
-    update public.wishlist_items set got_it = true where id = v_wl;
+    -- Direct UPDATE by non-owner is now completely blocked by RLS (policy dropped in 0027)
+    update public.wishlist_items set title = 'Hacked' where id = v_wl;
+    update public.wishlist_items set revealed = false where id = v_wl;
     perform t.logout();
-    assert (select got_it = true from public.wishlist_items where id = v_wl), 'B could not mark revealed wishlist item got_it';
+    assert (select title = 'Cozy scarf' and revealed = true and got_it = false from public.wishlist_items where id = v_wl),
+      'B mutated revealed wishlist item directly';
+    perform t.login('B');
+    perform public.request_wishlist_fulfill(v_wl);
+    perform t.logout();
+    perform t.login('A');
+    perform public.respond_wishlist_fulfill(v_wl, true);
+    perform t.logout();
+    assert (select got_it = true and fulfilled_at is not null from public.wishlist_items where id = v_wl), 'A could not approve revealed wishlist fulfillment';
 
     -- 35h. get_corner_snapshot Phase 7 counts + privilege hygiene
     perform t.login('A');
@@ -2097,6 +2103,92 @@ begin
       select 1 from public.events_feed
        where type = 'adventure_done' and payload->>'adventure_id' = v_adv_shared::text
     ), 'shared adventure delete did not clean up events_feed';
+  end;
+
+  -- =========================================================================
+  -- Section 39: Wishlist fulfillment approval & irreversible completion (0027)
+  -- =========================================================================
+  declare
+    v_wl_priv uuid;
+    v_wl_rev  uuid;
+  begin
+    perform t.login('A');
+    insert into public.wishlist_items(title, revealed) values ('Priv fulfill test', false) returning id into v_wl_priv;
+    insert into public.wishlist_items(title, revealed) values ('Rev fulfill test', true) returning id into v_wl_rev;
+    -- Owner cannot request fulfillment on own wish
+    assert t.fails(format('select public.request_wishlist_fulfill(%L)', v_wl_rev)),
+      'owner requested fulfillment on own wish';
+    perform t.logout();
+
+    -- Partner cannot bypass approval via direct got_it update or request unrevealed item
+    perform t.login('B');
+    update public.wishlist_items set got_it = true where id = v_wl_rev;
+    assert (select got_it = false from public.wishlist_items where id = v_wl_rev),
+      'partner bypassed approval via direct update';
+    assert t.fails(format('select public.request_wishlist_fulfill(%L)', v_wl_priv)),
+      'partner requested fulfillment on unrevealed wish';
+
+    -- Partner requests fulfillment -> stays incomplete until owner approves
+    perform public.request_wishlist_fulfill(v_wl_rev);
+    assert coalesce(current_setting('olc.wishlist_fulfill', true), '0') = '0',
+      'olc.wishlist_fulfill flag leaked after request_wishlist_fulfill';
+    assert (select got_it = false and fulfill_requested_by = b and fulfill_requested_at is not null
+              from public.wishlist_items where id = v_wl_rev),
+      'request must set fulfill_requested_by without completing';
+    assert t.fails(format('select public.respond_wishlist_fulfill(%L, true)', v_wl_rev)),
+      'partner approved own fulfillment request';
+    -- Requester can cancel
+    perform public.respond_wishlist_fulfill(v_wl_rev, false);
+    assert (select fulfill_requested_by is null and got_it = false from public.wishlist_items where id = v_wl_rev),
+      'partner cancel must clear pending request';
+    -- Re-request for owner decline test
+    perform public.request_wishlist_fulfill(v_wl_rev);
+    perform t.logout();
+
+    -- Owner declines, then cannot approve without a request
+    perform t.login('A');
+    perform public.respond_wishlist_fulfill(v_wl_rev, false);
+    assert (select fulfill_requested_by is null and got_it = false from public.wishlist_items where id = v_wl_rev),
+      'owner decline must clear request';
+    assert t.fails(format('select public.respond_wishlist_fulfill(%L, true)', v_wl_rev)),
+      'owner approved with no pending request';
+    perform t.logout();
+
+    -- Partner re-requests, owner approves -> permanent & irreversible
+    perform t.login('B');
+    perform public.request_wishlist_fulfill(v_wl_rev);
+    perform t.logout();
+
+    perform t.login('A');
+    perform public.respond_wishlist_fulfill(v_wl_rev, true);
+    assert (select got_it = true and fulfilled_at is not null and fulfill_requested_by is null
+              from public.wishlist_items where id = v_wl_rev),
+      'owner approval must mark wish fulfilled and clear request';
+    assert t.fails(format('update public.wishlist_items set got_it = false where id = %L', v_wl_rev)),
+      'owner reverted completed wish';
+    assert t.fails(format('select public.respond_wishlist_fulfill(%L, false)', v_wl_rev)),
+      'owner reversed completed wish via RPC';
+    perform t.logout();
+
+    perform t.login('B');
+    assert t.fails(format('select public.request_wishlist_fulfill(%L)', v_wl_rev)),
+      'partner requested fulfillment on already completed wish';
+    perform t.logout();
+
+    -- Stranger C and anon blocked
+    perform t.login('C');
+    assert t.fails(format('select public.request_wishlist_fulfill(%L)', v_wl_rev)),
+      'stranger called request_wishlist_fulfill';
+    assert t.fails(format('select public.respond_wishlist_fulfill(%L, true)', v_wl_rev)),
+      'stranger called respond_wishlist_fulfill';
+    perform t.logout();
+
+    perform set_config('role', 'anon', true);
+    assert t.fails(format('select public.request_wishlist_fulfill(%L)', v_wl_rev)),
+      'anon called request_wishlist_fulfill';
+    assert t.fails(format('select public.respond_wishlist_fulfill(%L, true)', v_wl_rev)),
+      'anon called respond_wishlist_fulfill';
+    perform t.logout();
   end;
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';

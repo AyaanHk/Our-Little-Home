@@ -2,7 +2,7 @@
 -- DANGER / WARNING: DESTRUCTIVE RESET SCRIPT — NEVER RUN ON A LIVE DATABASE!
 -- =============================================================================
 -- This script PERMANENTLY DELETES ALL tables, data, triggers, functions, and
--- storage policies created by migrations 0001 through 0026.
+-- storage policies created by migrations 0001 through 0027.
 --
 -- Use this ONLY on a brand-new or throwaway database BEFORE launch when you
 -- have NOT saved anything real yet (no notes, no selfies, nothing you'd miss).
@@ -35,6 +35,7 @@
 --  24. supabase/migrations/0024_phase7_romantic_polish.sql
 --  25. supabase/migrations/0025_wishlist_windows_irreversible_reveal.sql
 --  26. supabase/migrations/0026_adventure_ideas_shared_delete.sql
+--  27. supabase/migrations/0027_wishlist_fulfill_approval.sql
 -- Then run:
 --   select public.setup_two_profiles();
 -- =============================================================================
@@ -70,7 +71,7 @@ drop table if exists
   public.questions, public.gratitude_items, public.notes, public.app_settings, public.profiles
   cascade;
 
--- Drop all functions created across 0001 through 0026.
+-- Drop all functions created across 0001 through 0027.
 drop function if exists
   -- 0001_init.sql
   public.limit_profiles(), public.is_member(), public.my_role(), public.i_answered_question(uuid),
@@ -149,6 +150,8 @@ drop function if exists
   public.adventure_ideas_cleanup_events_trg(),
   public.wishlist_items_guard(),
   public.wishlist_items_delete_guard(),
+  public.request_wishlist_fulfill(uuid),
+  public.respond_wishlist_fulfill(uuid, boolean),
   public.snapshot_play_adventures(uuid, date, timestamptz);
 
 notify pgrst, 'reload schema';

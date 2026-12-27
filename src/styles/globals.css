@@ -1625,6 +1625,68 @@ textarea {
     height: auto;
   }
 }
+.adventure-deck-wrap {
+  position: relative;
+  padding-left: 10px;
+  padding-bottom: 4px;
+  min-width: 0;
+}
+.adventure-deck-layer {
+  position: absolute;
+  inset: 0 0 4px 10px;
+  border-radius: 24px;
+  pointer-events: none;
+  transform-origin: 18% 92%;
+  transition: transform 0.2s ease;
+  border: 1.5px solid color-mix(in srgb, var(--line) 72%, transparent);
+}
+.adventure-deck-layer-1 {
+  background: color-mix(in srgb, var(--card2) 45%, var(--card));
+  transform: rotate(-4deg) translate(-4px, 1.5px);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--plum) 10%, transparent);
+}
+.adventure-deck-layer-2 {
+  background: color-mix(in srgb, var(--card2) 82%, var(--card));
+  transform: rotate(-8deg) translate(-8px, 3px);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--plum) 10%, transparent);
+}
+.adventure-deck-front {
+  position: relative;
+  z-index: 2;
+  border: 1.5px solid color-mix(in srgb, var(--line) 68%, transparent);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+.adventure-deck-wrap:hover .adventure-deck-layer-1 {
+  transform: rotate(-5.5deg) translate(-5.5px, 2px);
+}
+.adventure-deck-wrap:hover .adventure-deck-layer-2 {
+  transform: rotate(-10.5deg) translate(-10px, 4px);
+}
+.adventure-deck-wrap:hover .adventure-deck-front {
+  transform: translateY(-2px);
+}
+.adventure-deck-front:active {
+  transform: scale(0.985);
+}
+:root[data-theme='night'] .adventure-deck-layer {
+  border-color: color-mix(in srgb, var(--line) 85%, transparent);
+}
+:root[data-theme='night'] .adventure-deck-layer-1 {
+  background: color-mix(in srgb, var(--card2) 60%, var(--card));
+  box-shadow: 0 4px 12px color-mix(in srgb, #0e0a14 35%, transparent);
+}
+:root[data-theme='night'] .adventure-deck-layer-2 {
+  background: color-mix(in srgb, var(--card2) 92%, var(--bg));
+  box-shadow: 0 4px 12px color-mix(in srgb, #0e0a14 40%, transparent);
+}
+:root[data-theme='night'] .adventure-deck-front {
+  border-color: color-mix(in srgb, var(--line) 82%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .adventure-deck-wrap:hover .adventure-deck-layer-1 { transform: rotate(-4deg) translate(-4px, 1.5px); }
+  .adventure-deck-wrap:hover .adventure-deck-layer-2 { transform: rotate(-8deg) translate(-8px, 3px); }
+  .adventure-deck-wrap:hover .adventure-deck-front { transform: none; }
+}
 .adventure-done-card {
   min-width: 0;
   transition: transform 0.15s ease, background-color 0.15s ease;
@@ -1646,6 +1708,24 @@ textarea {
 .wishlist-filter-strip::-webkit-scrollbar-thumb {
   border-radius: 9999px;
   background: color-mix(in srgb, var(--line) 75%, transparent);
+}
+.wishlist-deck-card {
+  min-width: 0;
+  min-height: 118px;
+}
+@media (min-width: 640px) {
+  .wishlist-deck-card {
+    min-height: 112px;
+  }
+}
+.wishlist-item-card {
+  min-width: 0;
+  padding: 0.75rem 0.85rem;
+}
+@media (min-width: 640px) {
+  .wishlist-item-card {
+    padding: 0.7rem 1rem;
+  }
 }
 .goal-bloom-shelf {
   background: color-mix(in srgb, var(--mint) 30%, var(--card));

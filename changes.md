@@ -1,3 +1,24 @@
+# Changes — Version 0.7.4 (Secret Wishlist Decks, Dedicated Filter & Approval Flow)
+
+- **Secret Wishlist (`SecretWishlistTab.tsx`, `0027_wishlist_fulfill_approval.sql`, `src/styles/globals.css`):**
+  - Grouped wishes by occasion using **corner-fanned decks** (Anytime first, 2/1/0 fanned layers behind 1 front card); tapping a deck opens a popup **Sheet** listing all wishes in that occasion.
+  - Compacted card padding & heights responsively for phones and desktops (`.wishlist-deck-card`, `.wishlist-item-card`).
+  - Added owner-approval **irreversible fulfillment flow** (`request_wishlist_fulfill` / `respond_wishlist_fulfill`): partner clicks **`Mark as fulfilled 🎁`** (with confirmation) → owner approves via **`Approve & complete ✓`** (permanent, cannot be reversed) or declines via **`Not yet`**.
+  - Replaced the shifting inline Filter button with a dedicated **`NotesTab`-style collapsible `<details>` Filter card** featuring a stationary summary header, dynamic scrollable occasion strip, status dropdown, and `Clear filters`.
+- **Version sync:** Bumped to `0.7.4` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
+# Changes — Version 0.7.3 (Adventure Wheel Decks & Wheel Selection)
+
+- **Adventure Wheel (`AdventureWheelTab.tsx`, `src/styles/globals.css`):**
+  - Renamed **"Up next"** to **"Next to try"** and centered the `"Picked for us"` result card content.
+  - Grouped **"All"** view ideas by category as **corner-fanned deck cards** (3-card fan look for 3+ items, 2-layer for 2 items, single card for 1 item) with the category heading on top; tapping a deck opens a clean popup **Sheet** window showing all ideas in that category. Single-category views keep individual cards.
+  - Added **per-idea checkboxes** (plus **All / None** and per-category **Select all / Unselect all**, persisted in `localStorage`) so users choose exactly which ideas go onto the spin wheel.
+- **Version sync:** Bumped to `0.7.3` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.7.2 (Adventures & Dreams UX Polish)
 
 - **Adventure Wheel (`AdventureWheelTab.tsx`, `0026_adventure_ideas_shared_delete.sql`):**

@@ -95,6 +95,9 @@ export interface WishlistItemRow {
   occasion: string | null
   revealed: boolean
   got_it: boolean
+  fulfill_requested_by?: string | null
+  fulfill_requested_at?: string | null
+  fulfilled_at?: string | null
 }
 
 export interface CityPreset {
