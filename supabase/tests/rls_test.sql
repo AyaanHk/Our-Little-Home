@@ -1616,18 +1616,11 @@ begin
     perform t.logout();
   end;
 
-  -- 35. Migration 0023: Play Together & Adventures & Dreams (35a-35h)
+  -- 35. Migration 0023: Play Together & Adventures & Dreams (35a, 35c-35h; 35b puzzles removed by 0028)
   declare
     v_qq uuid;
     v_qq_ids uuid[];
     v_qa_del uuid;
-    v_pz uuid;
-    v_pz_custom uuid;
-    v_pm uuid;
-    v_res jsonb;
-    v_pz_rec record;
-    v_stars_a int;
-    v_stars_b int;
     v_tot uuid;
     v_tot_ids uuid[];
     v_goal uuid;
@@ -1692,74 +1685,6 @@ begin
     delete from public.quiz_answers where id = v_qa_del;
     assert (select count(*) from public.events_feed where type = 'quiz_answered' and payload->>'answer_id' = v_qa_del::text) = 0,
       'deleting quiz_answers row must remove quiz_answered event';
-
-    -- 35b. puzzles + puzzle_messages: seeds, column sealing, RPCs, star award once, clue chat CRUD, delete cleanup
-    assert (select count(*) from public.puzzles) >= 6, 'expected at least 6 seeded puzzles';
-    select id into v_pz from public.puzzles where lower(title) = 'warm light' limit 1;
-
-    perform t.login('A');
-    assert t.fails('select half_a from public.puzzles limit 1'), 'authenticated directly read puzzles.half_a';
-    assert t.fails('select half_b from public.puzzles limit 1'), 'authenticated directly read puzzles.half_b';
-    assert t.fails('select answer from public.puzzles limit 1'), 'authenticated directly read puzzles.answer';
-    assert t.fails(format('update public.puzzles set solved_at = now() where id = %L', v_pz)),
-      'authenticated directly updated puzzle solved_at';
-    select * into v_pz_rec from public.get_coop_puzzles() where id = v_pz;
-    assert v_pz_rec.my_half->>'clue' like 'I stand tall%', 'A must see half_a as my_half';
-    assert v_pz_rec.other_half is null, 'other_half must be null while unsolved';
-
-    v_res := public.solve_coop_puzzle(v_pz, 'wrong guess');
-    assert (v_res->>'solved')::boolean = false and (v_res->>'alreadySolved')::boolean = false, 'wrong guess must return solved=false';
-    assert v_res::text not like '%candle%', 'wrong guess must never leak answer';
-    perform t.logout();
-
-    perform t.login('B');
-    select * into v_pz_rec from public.get_coop_puzzles() where id = v_pz;
-    assert v_pz_rec.my_half->>'clue' like 'and I slowly melt%', 'B must see half_b as my_half';
-    assert v_pz_rec.other_half is null, 'B other_half must be null while unsolved';
-    v_stars_a := (select count(*) from public.star_ledger where user_id = a and reason = 'puzzle_solved');
-    v_stars_b := (select count(*) from public.star_ledger where user_id = b and reason = 'puzzle_solved');
-    v_res := public.solve_coop_puzzle(v_pz, '  CaNdLe  ');
-    assert (v_res->>'solved')::boolean = true and (v_res->>'alreadySolved')::boolean = false, 'normalized correct guess must solve';
-    v_res := public.solve_coop_puzzle(v_pz, 'candle');
-    assert (v_res->>'solved')::boolean = true and (v_res->>'alreadySolved')::boolean = true, 'second solve call must report alreadySolved';
-    select * into v_pz_rec from public.get_coop_puzzles() where id = v_pz;
-    assert v_pz_rec.other_half->>'clue' like 'I stand tall%', 'solving must unlock other_half for B';
-    perform t.logout();
-
-    assert (select count(*) from public.star_ledger where user_id = a and reason = 'puzzle_solved') = v_stars_a + 1, 'A must earn puzzle_solved stars once';
-    assert (select count(*) from public.star_ledger where user_id = b and reason = 'puzzle_solved') = v_stars_b + 1, 'B must earn puzzle_solved stars once';
-    assert exists (select 1 from public.events_feed where type = 'puzzle_solved' and payload->>'puzzle_id' = v_pz::text),
-      'puzzle_solved event missing';
-
-    -- puzzle_messages CRUD
-    perform t.login('A');
-    select * into v_pz_rec from public.get_coop_puzzles() where id = v_pz;
-    assert v_pz_rec.other_half->>'clue' like 'and I slowly melt%', 'solving must unlock other_half for A';
-    insert into public.puzzle_messages(puzzle_id, body) values (v_pz, 'Sounds like wax!') returning id into v_pm;
-    assert t.n(format('select count(*) from public.puzzle_messages where id = %L', v_pm)) = 1, 'A could not read own puzzle message';
-    perform t.logout();
-    perform t.login('B');
-    assert t.n(format('select count(*) from public.puzzle_messages where id = %L', v_pm)) = 1, 'B could not read puzzle message';
-    delete from public.puzzle_messages where id = v_pm;
-    perform t.logout();
-    assert (select count(*) from public.puzzle_messages where id = v_pm) = 1, 'B deleted A puzzle message';
-    perform t.login('A');
-    delete from public.puzzle_messages where id = v_pm;
-    perform t.logout();
-    assert (select count(*) from public.puzzle_messages where id = v_pm) = 0, 'A could not delete own puzzle message';
-
-    -- Custom puzzle solve + delete event cleanup
-    perform t.login('A');
-    insert into public.puzzles(title, half_a, half_b, answer)
-      values ('Custom riddle', '{"clue":"Red"}'::jsonb, '{"clue":"Fruit"}'::jsonb, 'apple')
-      returning id into v_pz_custom;
-    perform public.solve_coop_puzzle(v_pz_custom, 'apple');
-    assert exists (select 1 from public.events_feed where type = 'puzzle_solved' and payload->>'puzzle_id' = v_pz_custom::text),
-      'custom puzzle_solved event missing';
-    delete from public.puzzles where id = v_pz_custom;
-    perform t.logout();
-    assert (select count(*) from public.events_feed where type = 'puzzle_solved' and payload->>'puzzle_id' = v_pz_custom::text) = 0,
-      'deleting puzzle must clean up puzzle_solved event';
 
     -- 35c. this_or_that_pairs + this_or_that_choices: seeds, hidden-until-both, locked choice, match event, 5/day cap, delete cleanup
     assert (select count(*) from public.this_or_that_pairs) >= 24, 'expected at least 24 seeded this_or_that pairs';
@@ -1926,11 +1851,10 @@ begin
     perform t.login('B');
     v_snap := public.get_corner_snapshot(d0);
     perform t.logout();
-    assert v_snap ? 'quizWaiting' and v_snap ? 'puzzlesUnsolved' and v_snap ? 'thisOrThatWaiting'
+    assert v_snap ? 'quizWaiting' and v_snap ? 'thisOrThatWaiting'
        and v_snap ? 'activeGoals' and v_snap ? 'bucketDreaming' and v_snap ? 'revealedWishlistForMe',
       'get_corner_snapshot missing Phase 7 keys';
     assert (v_snap->>'quizWaiting')::int >= 5, 'expected quizWaiting >= 5 for B, got ' || coalesce(v_snap->>'quizWaiting', 'null');
-    assert (v_snap->>'puzzlesUnsolved')::int = 5, 'expected 5 unsolved puzzles, got ' || coalesce(v_snap->>'puzzlesUnsolved', 'null');
     assert (v_snap->>'thisOrThatWaiting')::int >= 5, 'expected thisOrThatWaiting >= 5 for B, got ' || coalesce(v_snap->>'thisOrThatWaiting', 'null');
     assert (v_snap->>'activeGoals')::int >= 1, 'expected activeGoals >= 1';
     assert (v_snap->>'bucketDreaming')::int >= 1, 'expected bucketDreaming >= 1';
@@ -1939,22 +1863,17 @@ begin
     -- Stranger C & anon blocked from Phase 7 RPCs & internal triggers
     perform t.login('A');
     assert t.fails('select public.quiz_answers_guard()'), 'authenticated called quiz_answers_guard';
-    assert t.fails('select public.puzzles_guard()'), 'authenticated called puzzles_guard';
     assert t.fails('select public.goals_guard()'), 'authenticated called goals_guard';
     assert t.fails('select public.wishlist_items_guard()'), 'authenticated called wishlist_items_guard';
     perform t.logout();
 
     perform t.login('C');
-    assert t.fails('select * from public.get_coop_puzzles()'), 'stranger called get_coop_puzzles';
-    assert t.fails(format('select public.solve_coop_puzzle(%L, ''x'')', v_pz)), 'stranger called solve_coop_puzzle';
     assert t.fails(format('select public.water_goal(%L)', gen_random_uuid())), 'stranger called water_goal';
     assert t.fails(format('select public.snapshot_play_adventures(%L, %L::date, now())', a, d0)), 'stranger called snapshot_play_adventures';
     assert t.fails(format('select public.get_corner_snapshot(%L::date)', d0)), 'stranger called get_corner_snapshot';
     perform t.logout();
 
     perform set_config('role', 'anon', true);
-    assert t.fails('select * from public.get_coop_puzzles()'), 'anon called get_coop_puzzles';
-    assert t.fails(format('select public.solve_coop_puzzle(%L, ''x'')', v_pz)), 'anon called solve_coop_puzzle';
     assert t.fails(format('select public.water_goal(%L)', gen_random_uuid())), 'anon called water_goal';
     assert t.fails(format('select public.snapshot_play_adventures(%L, %L::date, now())', a, d0)), 'anon called snapshot_play_adventures';
     assert t.fails('select public.quiz_answers_events_trg()'), 'anon called quiz_answers_events_trg';
@@ -2189,6 +2108,31 @@ begin
     assert t.fails(format('select public.respond_wishlist_fulfill(%L, true)', v_wl_rev)),
       'anon called respond_wishlist_fulfill';
     perform t.logout();
+  end;
+
+  -- =========================================================================
+  -- Section 40: Co-op Puzzles removed (0028_remove_coop_puzzles.sql)
+  -- =========================================================================
+  declare
+    v_snap jsonb;
+  begin
+    assert to_regclass('public.puzzles') is null, 'public.puzzles table should be dropped';
+    assert to_regclass('public.puzzle_messages') is null, 'public.puzzle_messages table should be dropped';
+    assert not exists (
+      select 1 from pg_proc p
+        join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public'
+         and p.proname in ('get_coop_puzzles', 'solve_coop_puzzle', 'puzzles_guard', 'puzzles_cleanup_events_trg')
+    ), 'co-op puzzle functions should be dropped';
+    assert (select count(*) from public.events_feed where type = 'puzzle_solved') = 0,
+      'stale puzzle_solved events should be removed';
+
+    perform t.login('B');
+    v_snap := public.get_corner_snapshot(d0);
+    perform t.logout();
+    assert not (v_snap ? 'puzzlesUnsolved'), 'get_corner_snapshot must not include puzzlesUnsolved';
+    assert v_snap ? 'quizWaiting' and v_snap ? 'thisOrThatWaiting',
+      'get_corner_snapshot must keep quizWaiting and thisOrThatWaiting';
   end;
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';

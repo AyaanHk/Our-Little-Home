@@ -212,7 +212,6 @@ describe('loadCornerData single-RPC snapshot fast path', () => {
       upcomingCapsules: [{ id: 'uc1', author_id: 'other', unlock_at: '2027-01-01T00:00:00Z' }],
       onThisDayCount: 2,
       quizWaiting: 3,
-      puzzlesUnsolved: 5,
       thisOrThatWaiting: 2,
       activeGoals: 4,
       bucketDreaming: 6,
@@ -250,7 +249,6 @@ describe('loadCornerData single-RPC snapshot fast path', () => {
     ])
     expect(weekday.onThisDayCount).toBe(2)
     expect(weekday.quizWaiting).toBe(3)
-    expect(weekday.puzzlesUnsolved).toBe(5)
     expect(weekday.thisOrThatWaiting).toBe(2)
     expect(weekday.activeGoals).toBe(4)
     expect(weekday.bucketDreaming).toBe(6)
@@ -311,9 +309,6 @@ describe('loadCornerData single-RPC snapshot fast path', () => {
           error: null,
         })
       }
-      if (table === 'puzzles') {
-        return makeQuery({ data: [{ id: 'pz1', solved_at: null }, { id: 'pz2', solved_at: '2026-12-09T00:00:00Z' }], error: null })
-      }
       if (table === 'goals') {
         return makeQuery({ data: [{ id: 'g1', completed_at: null }, { id: 'g2', completed_at: '2026-12-08T00:00:00Z' }], error: null })
       }
@@ -338,7 +333,6 @@ describe('loadCornerData single-RPC snapshot fast path', () => {
     expect(res.usedLegacyFallback).toBe(true)
     expect(res.onThisDayCount).toBe(1)
     expect(res.quizWaiting).toBe(0)
-    expect(res.puzzlesUnsolved).toBe(1)
     expect(res.thisOrThatWaiting).toBe(0)
     expect(res.activeGoals).toBe(1)
     expect(res.bucketDreaming).toBe(1)

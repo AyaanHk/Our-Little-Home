@@ -56,8 +56,6 @@ const REALTIME_TABLES = [
   'quiz_answers',
   'this_or_that_pairs',
   'this_or_that_choices',
-  'puzzles',
-  'puzzle_messages',
   'goals',
   'bucket_places',
   'adventure_ideas',
@@ -100,9 +98,6 @@ function dismissTagForChange(table: string, payload?: RealtimeChangePayload): st
     (payload.eventType === 'DELETE' || (payload.eventType === 'UPDATE' && payload.new?.deleted_at != null))
   ) {
     return `corkboard-${id}`
-  }
-  if (table === 'puzzles' && payload.eventType === 'DELETE') {
-    return `puzzle-${id}`
   }
   if (table === 'goals' && payload.eventType === 'DELETE') {
     return `goal-${id}`

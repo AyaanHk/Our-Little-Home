@@ -773,7 +773,6 @@ describe('send-push', () => {
       ]
       for (const [type, tag] of [
         ['quiz', 'quiz-q-1'],
-        ['puzzles', 'puzzle-p-1'],
         ['thisOrThat', 'tot-t-1'],
         ['goalsGarden', 'goal-g-1'],
         ['bucketList', 'bucket-b-1'],
@@ -796,14 +795,13 @@ describe('send-push', () => {
           timezone: 'UTC',
           notification_prefs: {
             keepDeletedNotifications: false,
-            items: { quiz: true, puzzles: true, thisOrThat: true, goalsGarden: true, bucketList: true, adventureWheel: true, wishlist: true },
-            push: { quiz: true, puzzles: true, thisOrThat: true, goalsGarden: true, bucketList: true, adventureWheel: true, wishlist: true },
+            items: { quiz: true, thisOrThat: true, goalsGarden: true, bucketList: true, adventureWheel: true, wishlist: true },
+            push: { quiz: true, thisOrThat: true, goalsGarden: true, bucketList: true, adventureWheel: true, wishlist: true },
           },
         },
       ]
       for (const [type, tag] of [
         ['quiz', 'quiz-q-1'],
-        ['puzzles', 'puzzle-p-1'],
         ['thisOrThat', 'tot-t-1'],
         ['goalsGarden', 'goal-g-1'],
         ['bucketList', 'bucket-b-1'],
@@ -821,6 +819,13 @@ describe('send-push', () => {
         expect(p7Res.status).toBe(200)
         expect(await p7Res.json()).toMatchObject({ ok: true, sent: 1 })
       }
+      const removedTypeRes = await send({
+        type: 'puzzles',
+        tag: 'puzzle-p-1',
+        title: 'Our Little Home',
+        body: 'Should be rejected.',
+      })
+      expect(removedTypeRes.status).toBe(400)
     } finally {
       fetchSpy.mockRestore()
     }
@@ -1042,7 +1047,6 @@ describe('notify-due', () => {
     }
     for (const key of [
       'quiz: true',
-      'puzzles: true',
       'thisOrThat: true',
       'trivia: true',
       'bucketList: true',

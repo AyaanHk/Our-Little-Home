@@ -214,13 +214,6 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
       continue
     }
 
-    if (e.type === 'puzzle_solved') {
-      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
-      const text = title ? `Solved a co-op puzzle: ${title}` : 'Solved a co-op puzzle together!'
-      items.push({ key: `event-${e.id}`, emoji: '🧩', text, to: PATHS.puzzles })
-      continue
-    }
-
     if (e.type === 'this_or_that_match') {
       const label = typeof e.payload?.label === 'string' ? e.payload.label.trim() : ''
       const text = label ? `This or That match: ${label}!` : 'You both matched on This or That!'

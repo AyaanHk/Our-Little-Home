@@ -2,7 +2,7 @@
 
 A cozy, private web app & installable phone PWA built for two. React + Vite + TypeScript + Tailwind CSS on the frontend, Supabase for sign-in, Postgres, Row Level Security, Realtime, Storage & Edge Functions, and GitHub Pages for hosting — everything runs on free plans.
 
-> **Current release:** version 0.7.6 (Phase 7 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), Play Together (Know-Me Quiz, Co-op Puzzles, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), live Realtime + Presence, and optional Web Push notifications.
+> **Current release:** version 0.7.8 (Phase 7 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), Play Together (Know-Me Quiz, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), live Realtime + Presence, and optional Web Push notifications.
 
 ---
 
@@ -44,7 +44,6 @@ A cozy, private web app & installable phone PWA built for two. React + Vite + Ty
   - **On This Day:** Automatically resurfaces published notes and timeline milestones from the same day in earlier months or years as keepsake cards, plus a conditional Home card whenever memories match today.
 - **Play Together:**
   - **Know-Me Quiz:** Answer questions about yourself and guess each other's answers — hidden in the database until both submit for that exact question and person, with match scoring, category chips, and custom questions.
-  - **Co-op Puzzles:** Two-half riddles where each person sees only their own clue until solved together, with built-in clue chat (`puzzle_messages`), server-checked guessing, and custom puzzle creation.
   - **This or That:** Tap or swipe A-vs-B pairs hidden until both choose, with heart-burst matches, match counters, playful mismatch reactions, and custom pairs.
   - **Us Trivia:** Multiple-choice trivia automatically built from your Timeline milestones, Bucket List places, revealed Wishlist items, and Know-Me Quiz answers.
 - **Adventures & Dreams:**
@@ -120,6 +119,7 @@ Open **Supabase Dashboard → SQL Editor → New query**. Copy and paste each fi
 25. `supabase/migrations/0025_wishlist_windows_irreversible_reveal.sql` — Enforces Secret Wishlist 24-hour edit/delete windows, locks edits once revealed, and makes revealing irreversible (with confirmation prompt in the UI)
 26. `supabase/migrations/0026_adventure_ideas_shared_delete.sql` — Lets either member delete any `adventure_ideas` card (including long-distance friendly and completed cards)
 27. `supabase/migrations/0027_wishlist_fulfill_approval.sql` — Adds owner-approval flow (`request_wishlist_fulfill` / `respond_wishlist_fulfill`) and irreversible completion for revealed Secret Wishlist items
+28. `supabase/migrations/0028_remove_coop_puzzles.sql` — Removes Co-op Puzzles (`puzzles` & `puzzle_messages` tables, RPCs, triggers, Realtime entries, `puzzlesUnsolved` snapshot key, and stale `puzzle_solved` feed rows) while keeping previously earned `star_ledger` XP intact
 
 ---
 

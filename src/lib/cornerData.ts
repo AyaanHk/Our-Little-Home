@@ -93,7 +93,6 @@ export interface CornerData {
   unlockedCapsulesWaiting?: { id: string; author_id: string; title?: string | null; to?: string | null; unlock_at: string }[]
   onThisDayCount?: number
   quizWaiting?: number
-  puzzlesUnsolved?: number
   thisOrThatWaiting?: number
   activeGoals?: number
   bucketDreaming?: number
@@ -254,7 +253,6 @@ interface AssembleInput {
   }[]
   onThisDayCount?: number
   quizWaiting?: number
-  puzzlesUnsolved?: number
   thisOrThatWaiting?: number
   activeGoals?: number
   bucketDreaming?: number
@@ -336,7 +334,6 @@ function assembleCornerData(input: AssembleInput): CornerData {
     unlockedCapsulesWaiting,
     onThisDayCount: input.onThisDayCount ?? 0,
     quizWaiting: input.quizWaiting ?? 0,
-    puzzlesUnsolved: input.puzzlesUnsolved ?? 0,
     thisOrThatWaiting: input.thisOrThatWaiting ?? 0,
     activeGoals: input.activeGoals ?? 0,
     bucketDreaming: input.bucketDreaming ?? 0,
@@ -416,7 +413,6 @@ async function loadCornerDataLegacy(
     upLetters,
     upCapsules,
     onThisDayCount,
-    puzzles,
     goals,
     bucketPlaces,
     wishlistItems,
@@ -484,7 +480,6 @@ async function loadCornerDataLegacy(
     rows<CornerData['upcomingLetters'][number]>(supabase.rpc('upcoming_letters')),
     rows<CornerData['upcomingCapsules'][number]>(supabase.rpc('upcoming_capsules')),
     loadOnThisDayCountLegacy(day, timeZone),
-    rows<{ id: string; solved_at?: string | null }>(supabase.from('puzzles').select('id, solved_at')),
     rows<{ id: string; completed_at?: string | null }>(supabase.from('goals').select('id, completed_at')),
     rows<{ id: string; status: string }>(supabase.from('bucket_places').select('id, status')),
     rows<{ id: string; owner_id: string; revealed: boolean; got_it: boolean }>(
@@ -517,7 +512,6 @@ async function loadCornerDataLegacy(
     capsules,
     onThisDayCount,
     quizWaiting: 0,
-    puzzlesUnsolved: puzzles.filter((p) => !p.solved_at).length,
     thisOrThatWaiting: 0,
     activeGoals: goals.filter((g) => !g.completed_at).length,
     bucketDreaming: bucketPlaces.filter((b) => b.status === 'dreaming').length,
@@ -620,10 +614,6 @@ export async function loadCornerData(
       quizWaiting:
         typeof snap.quizWaiting === 'number' && Number.isFinite(snap.quizWaiting)
           ? Math.max(0, Math.floor(snap.quizWaiting))
-          : 0,
-      puzzlesUnsolved:
-        typeof snap.puzzlesUnsolved === 'number' && Number.isFinite(snap.puzzlesUnsolved)
-          ? Math.max(0, Math.floor(snap.puzzlesUnsolved))
           : 0,
       thisOrThatWaiting:
         typeof snap.thisOrThatWaiting === 'number' && Number.isFinite(snap.thisOrThatWaiting)

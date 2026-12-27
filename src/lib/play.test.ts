@@ -3,7 +3,6 @@ import {
   buildUsTrivia,
   matchThisOrThat,
   normalizeAnswerText,
-  normalizePuzzleGuess,
   scoreQuizPairs,
   type QuizAnswerRow,
   type ThisOrThatChoiceRow,
@@ -11,10 +10,8 @@ import {
 } from './play'
 
 describe('play helpers', () => {
-  it('normalizes quiz answers and puzzle guesses consistently', () => {
+  it('normalizes quiz answers consistently', () => {
     expect(normalizeAnswerText('  Hot   Chai!!  ')).toBe('hot chai')
-    expect(normalizePuzzleGuess('  CaNdLe   ')).toBe('candle')
-    expect(normalizePuzzleGuess('  Rain   Bow ')).toBe('rain bow')
   })
 
   it('scores only revealed quiz pairs where both real answer and guess exist', () => {

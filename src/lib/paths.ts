@@ -15,7 +15,6 @@ export const PATHS = {
   corkboard: '/memories/photo-corkboard',
   onThisDay: '/memories/on-this-day',
   quiz: '/play-together/know-me-quiz',
-  puzzles: '/play-together/co-op-puzzles',
   thisOrThat: '/play-together/this-or-that',
   trivia: '/play-together/us-trivia',
   bucketList: '/adventures/bucket-list-map',

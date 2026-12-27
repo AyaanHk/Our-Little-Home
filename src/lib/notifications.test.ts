@@ -55,7 +55,6 @@ describe('notification preferences and quiet hours', () => {
     expect(DEFAULT_ITEM_PREFS.corkboard).toBe(true)
     expect(DEFAULT_ITEM_PREFS.onThisDay).toBe(true)
     expect(DEFAULT_ITEM_PREFS.quiz).toBe(true)
-    expect(DEFAULT_ITEM_PREFS.puzzles).toBe(true)
     expect(DEFAULT_ITEM_PREFS.thisOrThat).toBe(true)
     expect(DEFAULT_ITEM_PREFS.trivia).toBe(true)
     expect(DEFAULT_ITEM_PREFS.bucketList).toBe(true)
@@ -65,7 +64,6 @@ describe('notification preferences and quiet hours', () => {
     expect(DEFAULT_ITEM_PREFS.badges).toBe(false)
 
     expect(DEFAULT_PUSH_PREFS.quiz).toBe(false)
-    expect(DEFAULT_PUSH_PREFS.puzzles).toBe(false)
     expect(DEFAULT_PUSH_PREFS.thisOrThat).toBe(false)
     expect(DEFAULT_PUSH_PREFS.trivia).toBe(false)
     expect(DEFAULT_PUSH_PREFS.bucketList).toBe(false)
@@ -244,12 +242,10 @@ describe('buildNotifications', () => {
   it('surfaces Phase 7 waiting turns and partner events when enabled and marks Phase 7 keys deletable', () => {
     const corner = emptyCorner({
       quizWaiting: 2,
-      puzzlesUnsolved: 1,
       thisOrThatWaiting: 1,
       revealedWishlistForMe: 3,
       events: [
         { id: 'e-qz', type: 'quiz_answered', actor_id: 'other', payload: { answer_id: 'qa-1' }, created_at: NOW.toISOString() },
-        { id: 'e-pz', type: 'puzzle_solved', actor_id: 'other', payload: { puzzle_id: 'pz-1', title: 'Warm light' }, created_at: NOW.toISOString() },
         { id: 'e-tt', type: 'this_or_that_match', actor_id: 'other', payload: { label: 'Chai' }, created_at: NOW.toISOString() },
         { id: 'e-gl', type: 'goal_completed', actor_id: 'other', payload: { goal_id: 'g-1', title: 'Read more' }, created_at: NOW.toISOString() },
         { id: 'e-bp', type: 'bucket_visited', actor_id: 'other', payload: { bucket_id: 'b-1', title: 'Kyoto' }, created_at: NOW.toISOString() },
@@ -260,15 +256,13 @@ describe('buildNotifications', () => {
     expect(list.some((i) => i.key.startsWith('notif-quiz-waiting-') && i.unread && i.to === PATHS.quiz)).toBe(true)
     expect(list.some((i) => i.key.startsWith('notif-tot-waiting-') && i.unread && i.to === PATHS.thisOrThat)).toBe(true)
     expect(list.some((i) => i.key.startsWith('notif-wishlist-for-me-') && i.unread && i.to === PATHS.wishlist)).toBe(true)
-    expect(list.some((i) => i.key.startsWith('notif-puzzles-open-') && !i.unread && i.to === PATHS.puzzles)).toBe(true)
-    expect(list.some((i) => i.key === 'notif-puzzle-pz-1' && i.title.includes('Warm light'))).toBe(true)
     expect(list.some((i) => i.key === 'notif-goal-g-1' && i.title.includes('Read more'))).toBe(true)
     expect(list.some((i) => i.key === 'notif-bucket-b-1' && i.title.includes('Kyoto'))).toBe(true)
     expect(list.some((i) => i.key === 'notif-adventure-a-1' && i.title.includes('Picnic'))).toBe(true)
     expect(isDeletableNotificationKey('notif-bucket-b-1')).toBe(true)
     expect(isDeletableNotificationKey('notif-adventure-a-1')).toBe(true)
     expect(isDeletableNotificationKey('notif-goal-g-1')).toBe(true)
-    expect(isDeletableNotificationKey('notif-puzzle-pz-1')).toBe(true)
+    expect(isDeletableNotificationKey('notif-puzzle-pz-1')).toBe(false)
     expect(isDeletableNotificationKey('notif-wishlist-w-1')).toBe(true)
   })
 

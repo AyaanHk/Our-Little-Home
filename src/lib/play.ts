@@ -46,26 +46,6 @@ export interface QuizScoreSummary {
   pairs: QuizPairResult[]
 }
 
-export interface CoopPuzzleRow {
-  id: string
-  created_at: string
-  created_by: string | null
-  title: string
-  data: { hint?: string } | Record<string, unknown> | null
-  my_half: { clue?: string } | Record<string, unknown> | null
-  other_half: { clue?: string } | Record<string, unknown> | null
-  solved_at: string | null
-  solved_by: string | null
-}
-
-export interface PuzzleMessageRow {
-  id: string
-  created_at: string
-  puzzle_id: string
-  author_id: string
-  body: string
-}
-
 export interface ThisOrThatPairRow {
   id: string
   created_at: string
@@ -120,11 +100,6 @@ export function normalizeAnswerText(raw: string | null | undefined): string {
     .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-}
-
-/** Normalizes co-op puzzle guesses identically to SQL solve_coop_puzzle(). */
-export function normalizePuzzleGuess(raw: string | null | undefined): string {
-  return (raw ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
 }
 
 /** Scores revealed Know-Me Quiz pairs where BOTH the real answer and the guess exist. */

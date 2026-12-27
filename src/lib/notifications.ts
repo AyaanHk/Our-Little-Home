@@ -38,7 +38,6 @@ export type NotificationType =
   | 'corkboard'
   | 'onThisDay'
   | 'quiz'
-  | 'puzzles'
   | 'thisOrThat'
   | 'trivia'
   | 'bucketList'
@@ -132,7 +131,6 @@ export const NOTIFICATION_MODULES: readonly NotificationModuleDef[] = [
     label: 'Play Together',
     submodules: [
       { key: 'quiz', label: 'Know-Me Quiz', defaultEnabled: true, defaultPush: false },
-      { key: 'puzzles', label: 'Co-op Puzzles', defaultEnabled: true, defaultPush: false },
       { key: 'thisOrThat', label: 'This or That', defaultEnabled: true, defaultPush: false },
       { key: 'trivia', label: 'Us Trivia', defaultEnabled: true, defaultPush: false },
     ],
@@ -554,17 +552,6 @@ export function buildNotifications(
       unread: true,
     })
   }
-  if (prefs.items.puzzles && (corner.puzzlesUnsolved ?? 0) > 0) {
-    const n = corner.puzzlesUnsolved!
-    items.push({
-      key: `notif-puzzles-open-${corner.day}-${n}`,
-      emoji: '🧩',
-      title: n === 1 ? '1 co-op puzzle is ready to solve' : `${n} co-op puzzles are ready to solve`,
-      subtitle: 'Share your clue to unlock the answer together',
-      to: PATHS.puzzles,
-      unread: false,
-    })
-  }
 
   // 7. Sealed letters on the way (non-unread info)
   if (prefs.items.letters) {
@@ -669,18 +656,6 @@ export function buildNotifications(
         title: `${who} answered a Know-Me Quiz question`,
         subtitle: 'Open Know-Me Quiz to play',
         to: PATHS.quiz,
-        unread: false,
-        createdAt: e.created_at,
-      })
-    } else if (e.type === 'puzzle_solved' && e.actor_id !== meId && prefs.items.puzzles) {
-      const pzId = typeof e.payload?.puzzle_id === 'string' ? e.payload.puzzle_id : e.id
-      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
-      items.push({
-        key: `notif-puzzle-${pzId}`,
-        emoji: '🧩',
-        title: title ? `${who} solved "${title}"!` : `${who} solved a co-op puzzle!`,
-        subtitle: 'Both halves are unlocked now',
-        to: PATHS.puzzles,
         unread: false,
         createdAt: e.created_at,
       })
@@ -821,7 +796,6 @@ export function isDeletableNotificationKey(key: string): boolean {
     key.startsWith('notif-bucket-') ||
     key.startsWith('notif-adventure-') ||
     key.startsWith('notif-goal-') ||
-    key.startsWith('notif-puzzle-') ||
     key.startsWith('notif-wishlist-')
   )
 }

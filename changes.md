@@ -1,3 +1,14 @@
+# Changes — Version 0.7.8 (Remove Co-op Puzzles)
+
+- **Removed Co-op Puzzles across app, Edge Functions, and database (`0028_remove_coop_puzzles.sql`):**
+  - Deleted `CoopPuzzlesTab.tsx` and `CoopPuzzlesTab.test.tsx`; removed the tab from `Play Together` (`Know-Me Quiz`, `This or That`, and `Us Trivia` remain untouched).
+  - Removed Co-op Puzzles helpers/types (`CoopPuzzleRow`, `PuzzleMessageRow`, `normalizePuzzleGuess`), route (`PATHS.puzzles`), badge counter, feed item, Realtime subscriptions & delete-dismiss handler, `puzzlesUnsolved` snapshot field, and `puzzles` notification/push type (client + `send-push` + `_shared/webpush.ts`).
+  - Added migration `supabase/migrations/0028_remove_coop_puzzles.sql` to delete stale `puzzle_solved` feed rows, update `snapshot_play_adventures()`, drop puzzle RPCs/triggers, remove both tables from `supabase_realtime`, and drop `puzzle_messages` & `puzzles` (preserving previously earned `star_ledger` XP).
+  - Updated `supabase/reset_before_launch.sql`, `supabase/tests/rls_test.sql` (removed `35b`, added Section 40), and `README.md`.
+- **Version sync:** Bumped to `0.7.8` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.7.6 (Adventure Wheel Responsive Layout & Selected Menu)
 
 - **Sheet (`Sheet.tsx`):** Added optional `placement?: 'sheet' | 'center'` prop (default `'sheet'`) so dialogs can open as a floating centered card on phones as well as laptops.
