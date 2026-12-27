@@ -103,6 +103,27 @@ describe('AdventureWheelTab', () => {
     expect(container.textContent).toContain('Romantic')
     expect(container.textContent).toContain('Other')
 
+    // Filter strip includes all categories plus long-distance friendly toggle
+    const filterStrip = container.querySelector('.adventure-filter-strip')!
+    expect(filterStrip).not.toBeNull()
+    expect(filterStrip.textContent).toContain('Long-distance friendly')
+
+    // Wheel-count, Showing bar (visible on both phone & laptop), and All/None controls live inside the hero section
+    const hero = container.querySelector('.adventure-hero')!
+    expect(hero.textContent).toContain('Showing:')
+    const showingRow = Array.from(hero.querySelectorAll('div')).find((d) =>
+      d.textContent?.startsWith('Showing:'),
+    )!
+    expect(showingRow.className).not.toContain('hidden')
+    expect(hero.textContent).toContain('6/6 in wheel')
+    const ideaSection = container.querySelector('section[aria-label="Idea list"]')!
+    expect(ideaSection.textContent).not.toContain('in wheel')
+
+    // Done together card has right-aligned rating and single-line Tap to rate link
+    const doneCard = container.querySelector('button[aria-label="Open rating for Bakery hop"]')!
+    expect(doneCard.textContent).toContain('Tap to rate ▸')
+    expect(doneCard.innerHTML).toContain('whitespace-nowrap')
+
     // All view shows 3 category fan decks in ADVENTURE_CATEGORIES order (cozy=3, food=1, outdoors=2)
     const decks = Array.from(container.querySelectorAll('.adventure-deck-wrap'))
     expect(decks).toHaveLength(3)
@@ -139,6 +160,22 @@ describe('AdventureWheelTab', () => {
     const closeBtn = deckDialog.querySelector('button[aria-label="Close"]') as HTMLButtonElement
     await act(async () => {
       closeBtn.click()
+    })
+
+    // Clicking the "5/6 in wheel" bar opens the floating centered menu showing only selected ideas
+    const selectedTrigger = container.querySelector('button[aria-label="View selected ideas in wheel (5 of 6)"]') as HTMLButtonElement
+    await act(async () => {
+      selectedTrigger.click()
+    })
+    const selectedDialog = document.body.querySelector('[role="dialog"][data-sheet-placement="center"]')!
+    expect(selectedDialog).not.toBeNull()
+    expect(selectedDialog.getAttribute('aria-label')).toBe('🎡 In the wheel (5)')
+    expect(selectedDialog.textContent).toContain('Movie night')
+    expect(selectedDialog.textContent).toContain('Tea & reading')
+    expect(selectedDialog.textContent).not.toContain('Pillow fort')
+    const closeSelectedBtn = selectedDialog.querySelector('button[aria-label="Close"]') as HTMLButtonElement
+    await act(async () => {
+      closeSelectedBtn.click()
     })
 
     // Selecting a specific category chip shows individual cards (no fan decks) with Delete on all + checkboxes
@@ -183,10 +220,17 @@ describe('AdventureWheelTab', () => {
     await act(async () => {
       vi.advanceTimersByTime(2900)
     })
-    expect(container.textContent).toContain('Picked for us')
+    const revealCard = container.querySelector('.quiz-reveal-card')!
+    expect(revealCard.textContent).toContain('Picked for us')
+    expect(revealCard.textContent).toContain('Outdoors')
+    expect(revealCard.textContent).toContain('Park picnic')
+    expect(revealCard.querySelector('button')).toBeNull()
 
-    // Complete winner via "We did this!" Sheet -> sets rating_a only (role 'a')
-    const doneBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('We did this! ✨'))!
+    // Complete idea via "We did this!" on the idea card in Next to try -> sets rating_a only (role 'a')
+    const ideaSectionAfter = container.querySelector('section[aria-label="Idea list"]')!
+    const doneBtn = Array.from(ideaSectionAfter.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('We did this!'),
+    )!
     await act(async () => {
       doneBtn.click()
     })

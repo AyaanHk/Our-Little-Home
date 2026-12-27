@@ -1,3 +1,16 @@
+# Changes — Version 0.7.6 (Adventure Wheel Responsive Layout & Selected Menu)
+
+- **Sheet (`Sheet.tsx`):** Added optional `placement?: 'sheet' | 'center'` prop (default `'sheet'`) so dialogs can open as a floating centered card on phones as well as laptops.
+- **Adventure Wheel (`AdventureWheelTab.tsx`, `src/styles/globals.css`):**
+  - Centered the page container with consistent left-aligned headings, text, and filter pills while keeping the wheel centered inside its frame.
+  - Compacted the top header bar (`Adventure Wheel` + `+ Add idea`) and placed the filter pills in a single horizontally scrollable row on phone and cleanly wrapped rows on laptop.
+  - Moved the wheel higher and paired it with the `Showing:` active filter bar, clickable `🎡 x/y in wheel` bar (opening a floating centered selected-ideas menu with `Clear all` / `Select all`, checkboxes, `We did this!`, and `Delete`), `All` / `None` controls, and compact category-tagged spin result card (without the `We did this!` button).
+  - Aligned **"Next to try"** cards in an even 2-column phone / 3-column laptop grid with left-aligned titles and right-aligned counts, and **"Done together"** cards stacked on phone / 2-column side-by-side on laptop with right-aligned ratings and single-line `Tap to rate ▸` links.
+  - Added extra bottom padding on phone (`.adventure-wheel-page`) so the floating heart button clears the last card cleanly above the bottom navigation bar.
+- **Version sync:** Bumped to `0.7.6` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.7.5 (Bucket List Map Locate & Pin Polish)
 
 - **Bucket List Map (`BucketListMapTab.tsx`, `src/styles/globals.css`):**

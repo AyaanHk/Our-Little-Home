@@ -100,6 +100,7 @@ export function AdventureWheelTab() {
   const [longDistanceOnly, setLongDistanceOnly] = useState(false)
   const [excludedIds, setExcludedIds] = useState<Set<string>>(() => loadExcludedIds(excludedKey))
   const [openDeckCategory, setOpenDeckCategory] = useState<AdventureCategory | null>(null)
+  const [selectedMenuOpen, setSelectedMenuOpen] = useState(false)
   const [rotation, setRotation] = useState(0)
   const [winner, setWinner] = useState<AdventureIdeaRow | null>(null)
   const [spinning, setSpinning] = useState(false)
@@ -201,6 +202,16 @@ export function AdventureWheelTab() {
   const ratingTarget = useMemo(
     () => (ratingTargetId ? completedIdeas.find((i) => i.id === ratingTargetId) ?? null : null),
     [completedIdeas, ratingTargetId],
+  )
+
+  const activeCategoryDef = useMemo(
+    () => (category === 'all' ? null : ADVENTURE_CATEGORIES.find((c) => c.id === category) ?? null),
+    [category],
+  )
+
+  const winnerCat = useMemo(
+    () => (winner ? ADVENTURE_CATEGORIES.find((c) => c.id === winner.category) ?? null : null),
+    [winner],
   )
 
   if (!profile) return null
@@ -397,17 +408,17 @@ export function AdventureWheelTab() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="card flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">Adventure Wheel</h2>
-          <p className="text-sm text-ink-soft">
-            Can&apos;t pick what to do next? Spin the wheel, then rate it together after!
+    <div className="adventure-wheel-page mx-auto flex w-full max-w-5xl flex-col gap-4 text-left">
+      <div className="card flex items-center justify-between gap-3 !px-4 !py-3">
+        <div className="min-w-0">
+          <h2 className="font-heading text-lg font-semibold leading-tight text-ink sm:text-xl">Adventure Wheel</h2>
+          <p className="text-xs text-ink-soft sm:text-sm">
+            Spin for our next date, then rate it together.
           </p>
         </div>
         <button
           type="button"
-          className="btn-primary !px-4 text-sm"
+          className="btn-primary shrink-0 !min-h-[42px] !px-3.5 text-xs sm:!min-h-[44px] sm:!px-4 sm:text-sm"
           onClick={() => {
             setAddError('')
             setAddOpen(true)
@@ -417,13 +428,15 @@ export function AdventureWheelTab() {
         </button>
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter adventure ideas">
+      {/* Filters: single scrollable row on phone, cleanly wrapped on laptop */}
+      <div className="adventure-filter-strip" role="group" aria-label="Filter adventure ideas">
         <button
           type="button"
           aria-pressed={category === 'all'}
           onClick={() => setCategory('all')}
-          className={category === 'all' ? 'pill-tab bg-primary text-on-primary shadow-soft' : 'pill-tab bg-card2'}
+          className={`shrink-0 !min-h-[38px] !px-3 text-xs md:!px-3 md:text-[13px] ${
+            category === 'all' ? 'pill-tab bg-primary text-on-primary shadow-soft' : 'pill-tab bg-card2'
+          }`}
         >
           All
         </button>
@@ -433,7 +446,9 @@ export function AdventureWheelTab() {
             type="button"
             aria-pressed={category === cat.id}
             onClick={() => setCategory(cat.id)}
-            className={category === cat.id ? 'pill-tab bg-primary text-on-primary shadow-soft' : 'pill-tab bg-card2'}
+            className={`shrink-0 !min-h-[38px] !px-3 text-xs md:!px-3 md:text-[13px] ${
+              category === cat.id ? 'pill-tab bg-primary text-on-primary shadow-soft' : 'pill-tab bg-card2'
+            }`}
           >
             {cat.emoji} {cat.label}
           </button>
@@ -442,160 +457,236 @@ export function AdventureWheelTab() {
           type="button"
           aria-pressed={longDistanceOnly}
           onClick={() => setLongDistanceOnly((v) => !v)}
-          className={longDistanceOnly ? 'pill-tab bg-primary text-on-primary shadow-soft' : 'pill-tab bg-card2'}
+          className={`shrink-0 !min-h-[38px] !px-3 text-xs md:!px-3 md:text-[13px] ${
+            longDistanceOnly ? 'pill-tab bg-primary text-on-primary shadow-soft' : 'pill-tab bg-card2'
+          }`}
         >
           💌 Long-distance friendly
         </button>
       </div>
 
-      {/* SVG spin wheel */}
-      <section className="card flex flex-col items-center gap-4">
+      {/* SVG spin wheel — stacked on phone, side-by-side on laptop */}
+      <section className="card adventure-hero !p-4 sm:!p-5">
         {activeIdeas.length === 0 ? (
           <EmptyState bare title="No ideas match right now">
             Add a romantic, cozy, food, outdoors, or other idea to spin!
           </EmptyState>
-        ) : wheelIdeas.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-4 text-center">
-            <EmptyState bare title="No ideas selected for the wheel">
-              Check at least one idea below (or tap a category deck) to add it to the wheel!
-            </EmptyState>
-            <button
-              type="button"
-              className="btn-primary !px-4 text-sm"
-              onClick={() => setManyInWheel(activeIdeas.map((i) => i.id), true)}
-            >
-              Select all ideas
-            </button>
-          </div>
         ) : (
-          <>
-            <div className="adventure-wheel-wrap relative flex items-center justify-center">
-              <span aria-hidden="true" className="adventure-wheel-pointer">
-                ▼
-              </span>
-              <svg
-                viewBox="0 0 320 320"
-                role="img"
-                aria-label="Adventure spin wheel"
-                className="adventure-wheel-rotor h-full w-full"
-                style={{ transform: `rotate(${rotation}deg)` }}
-              >
-                {wheelIdeas.length === 1 ? (
-                  <>
-                    <circle cx={WHEEL_C} cy={WHEEL_C} r={WHEEL_R} className="wheel-slice-0" />
-                    <text
-                      x={WHEEL_C}
-                      y={WHEEL_C - 56}
-                      textAnchor="middle"
-                      fontSize="14"
-                      fontWeight="700"
-                      className="wheel-label"
-                    >
-                      {wheelIdeas[0].title.slice(0, 18)}
-                    </text>
-                  </>
-                ) : (
-                  wheelIdeas.map((idea, i) => {
-                    const pos = labelCoords(i, wheelIdeas.length)
-                    const shortLabel = idea.title.length > 14 ? `${idea.title.slice(0, 13)}…` : idea.title
-                    return (
-                      <g key={idea.id}>
-                        <path d={slicePath(i, wheelIdeas.length)} className={`wheel-slice-${i % 6}`} />
+          <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-[auto_minmax(0,1fr)] md:gap-7">
+            <div className="flex flex-col items-center justify-center">
+              {wheelIdeas.length === 0 ? (
+                <div className="flex max-w-xs flex-col items-center gap-3 py-4 text-center">
+                  <EmptyState bare title="No ideas selected for the wheel">
+                    Check at least one idea below (or tap a category deck) to add it to the wheel!
+                  </EmptyState>
+                  <button
+                    type="button"
+                    className="btn-primary !px-4 text-sm"
+                    onClick={() => setManyInWheel(activeIdeas.map((i) => i.id), true)}
+                  >
+                    Select all ideas
+                  </button>
+                </div>
+              ) : (
+                <div className="adventure-wheel-wrap relative mx-auto flex items-center justify-center">
+                  <span aria-hidden="true" className="adventure-wheel-pointer">
+                    ▼
+                  </span>
+                  <svg
+                    viewBox="0 0 320 320"
+                    role="img"
+                    aria-label="Adventure spin wheel"
+                    className="adventure-wheel-rotor h-full w-full"
+                    style={{ transform: `rotate(${rotation}deg)` }}
+                  >
+                    {wheelIdeas.length === 1 ? (
+                      <>
+                        <circle cx={WHEEL_C} cy={WHEEL_C} r={WHEEL_R} className="wheel-slice-0" />
                         <text
-                          x={pos.x}
-                          y={pos.y}
+                          x={WHEEL_C}
+                          y={WHEEL_C - 56}
                           textAnchor="middle"
-                          dominantBaseline="middle"
-                          fontSize="11"
+                          fontSize="14"
                           fontWeight="700"
                           className="wheel-label"
-                          transform={`rotate(${pos.deg.toFixed(1)} ${pos.x.toFixed(1)} ${pos.y.toFixed(1)})`}
                         >
-                          {shortLabel}
+                          {wheelIdeas[0].title.slice(0, 18)}
                         </text>
-                      </g>
-                    )
-                  })
-                )}
-              </svg>
-              <button
-                type="button"
-                disabled={spinning}
-                onClick={spin}
-                className="btn-primary adventure-wheel-center !min-h-[56px] !min-w-[56px] !rounded-full !px-3 text-sm"
-              >
-                {spinning ? '…' : 'Spin!'}
-              </button>
+                      </>
+                    ) : (
+                      wheelIdeas.map((idea, i) => {
+                        const pos = labelCoords(i, wheelIdeas.length)
+                        const shortLabel = idea.title.length > 14 ? `${idea.title.slice(0, 13)}…` : idea.title
+                        return (
+                          <g key={idea.id}>
+                            <path d={slicePath(i, wheelIdeas.length)} className={`wheel-slice-${i % 6}`} />
+                            <text
+                              x={pos.x}
+                              y={pos.y}
+                              textAnchor="middle"
+                              dominantBaseline="middle"
+                              fontSize="11"
+                              fontWeight="700"
+                              className="wheel-label"
+                              transform={`rotate(${pos.deg.toFixed(1)} ${pos.x.toFixed(1)} ${pos.y.toFixed(1)})`}
+                            >
+                              {shortLabel}
+                            </text>
+                          </g>
+                        )
+                      })
+                    )}
+                  </svg>
+                  <button
+                    type="button"
+                    disabled={spinning}
+                    onClick={spin}
+                    className="btn-primary adventure-wheel-center !min-h-[56px] !min-w-[56px] !rounded-full !px-3 text-sm"
+                  >
+                    {spinning ? '…' : 'Spin!'}
+                  </button>
+                </div>
+              )}
             </div>
 
-            {spinning && (
-              <p className="text-sm font-semibold text-ink-soft" aria-live="polite">
-                Spinning the wheel…
-              </p>
-            )}
-
-            {!spinning && winner && (
-              <div className="quiz-reveal-card flex w-full max-w-md flex-col items-center gap-3 rounded-2xl p-4 text-center" aria-live="polite">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-ink-soft">Picked for us</p>
-                  <p className="font-heading text-lg font-semibold text-ink">{winner.title}</p>
+            <div className="flex min-w-0 flex-col gap-2.5 text-left">
+              {/* Active filter summary (phone & laptop) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-bg px-3.5 py-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-semibold text-ink-soft">Showing:</span>
+                  <span className="rounded-full bg-card2 px-2.5 py-0.5 text-xs font-semibold text-ink">
+                    {activeCategoryDef ? `${activeCategoryDef.emoji} ${activeCategoryDef.label}` : 'All categories'}
+                  </span>
+                  {longDistanceOnly && (
+                    <span className="rounded-full bg-card2 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                      💌 Long-distance only
+                    </span>
+                  )}
                 </div>
-                <button type="button" className="btn-primary !px-4 text-sm" onClick={() => openDoneSheet(winner)}>
-                  We did this! ✨
-                </button>
+                {(category !== 'all' || longDistanceOnly) && (
+                  <button
+                    type="button"
+                    className="btn-soft !min-h-[30px] !px-2.5 text-[11px]"
+                    onClick={() => {
+                      setCategory('all')
+                      setLongDistanceOnly(false)
+                    }}
+                  >
+                    Reset
+                  </button>
+                )}
               </div>
-            )}
-          </>
+
+              {/* Wheel-count (opens centered selected menu) and All / None controls */}
+              <div className="flex items-center justify-between gap-2 rounded-2xl bg-bg px-2.5 py-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedMenuOpen(true)}
+                  aria-label={`View selected ideas in wheel (${wheelIdeas.length} of ${activeIdeas.length})`}
+                  className="flex min-h-[36px] min-w-0 flex-1 items-center gap-1.5 rounded-xl px-1.5 py-1 text-left transition-colors hover:bg-card2"
+                >
+                  <span className="truncate text-xs font-semibold text-ink-soft">
+                    🎡 {wheelIdeas.length}/{activeIdeas.length} in wheel
+                  </span>
+                  <span aria-hidden="true" className="shrink-0 text-[11px] font-semibold text-primary">
+                    ▸
+                  </span>
+                </button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    className="btn-soft !min-h-[34px] !px-2.5 text-xs"
+                    disabled={wheelIdeas.length === activeIdeas.length}
+                    onClick={() => setManyInWheel(activeIdeas.map((i) => i.id), true)}
+                  >
+                    All
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-soft !min-h-[34px] !px-2.5 text-xs"
+                    disabled={wheelIdeas.length === 0}
+                    onClick={() => setManyInWheel(activeIdeas.map((i) => i.id), false)}
+                  >
+                    None
+                  </button>
+                </div>
+              </div>
+
+              {/* Spin readout */}
+              {spinning && (
+                <div className="quiz-reveal-card rounded-2xl px-4 py-3 text-center" aria-live="polite">
+                  <p className="text-sm font-semibold text-ink-soft">Spinning the wheel…</p>
+                </div>
+              )}
+
+              {!spinning && winner && (
+                <div
+                  className="quiz-reveal-card flex w-full flex-col items-center gap-1.5 rounded-2xl px-4 py-3 text-center"
+                  aria-live="polite"
+                >
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-ink-soft">
+                      Picked for us
+                    </span>
+                    {winnerCat && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-card2 px-2 py-0.5 text-[11px] font-semibold text-ink">
+                        <span aria-hidden="true">{winnerCat.emoji}</span>
+                        {winnerCat.label}
+                      </span>
+                    )}
+                    {winner.long_distance_ok && (
+                      <span
+                        className="inline-flex items-center rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-primary"
+                        title="Long-distance friendly"
+                        aria-label="Long-distance friendly"
+                      >
+                        💌
+                      </span>
+                    )}
+                  </div>
+                  <p className="font-heading text-base font-semibold leading-snug text-ink sm:text-lg">
+                    {winner.title}
+                  </p>
+                </div>
+              )}
+
+              {!spinning && !winner && wheelIdeas.length > 0 && (
+                <div className="hidden flex-col gap-1 rounded-2xl bg-bg px-4 py-3 text-left md:flex">
+                  <p className="font-heading text-sm font-semibold text-ink">Ready to spin ✨</p>
+                  <p className="text-xs text-ink-soft">
+                    Tap Spin! on the wheel to pick our next little adventure.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
         )}
       </section>
 
       {/* Next to try — corner-fanned category decks in All view, individual cards in single category */}
       {activeIdeas.length > 0 && (
         <section className="flex flex-col gap-3" aria-label="Idea list">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-heading text-lg font-semibold">
-              Next to try ({activeIdeas.length})
-            </h3>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="rounded-full bg-card2 px-2.5 py-1 text-[11px] font-semibold text-ink-soft">
-                🎡 {wheelIdeas.length}/{activeIdeas.length} in wheel
-              </span>
-              <button
-                type="button"
-                className="btn-soft !min-h-[34px] !px-2.5 text-[11px]"
-                disabled={wheelIdeas.length === activeIdeas.length}
-                onClick={() => setManyInWheel(activeIdeas.map((i) => i.id), true)}
-              >
-                All
-              </button>
-              <button
-                type="button"
-                className="btn-soft !min-h-[34px] !px-2.5 text-[11px]"
-                disabled={wheelIdeas.length === 0}
-                onClick={() => setManyInWheel(activeIdeas.map((i) => i.id), false)}
-              >
-                None
-              </button>
-            </div>
-          </div>
+          <h3 className="text-left font-heading text-lg font-semibold text-ink">
+            Next to try ({activeIdeas.length})
+          </h3>
 
           {category === 'all' ? (
-            <div className="grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3 sm:gap-x-5">
+            <div className="grid grid-cols-2 items-stretch gap-x-3.5 gap-y-5 md:grid-cols-3 md:gap-x-5">
               {groupedActiveIdeas.map(({ cat, items }) => {
                 const selectedInGroup = items.filter((i) => !excludedIds.has(i.id)).length
                 const hasLd = items.some((i) => i.long_distance_ok)
                 return (
-                  <div key={cat.id} className="flex min-w-0 flex-col">
-                    <div className="mb-1.5 flex items-center justify-between gap-1 px-1">
-                      <span className="truncate font-heading text-xs font-semibold text-ink sm:text-sm">
+                  <div key={cat.id} className="flex h-full min-w-0 flex-col">
+                    <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+                      <span className="min-w-0 truncate text-left font-heading text-xs font-semibold text-ink sm:text-sm">
                         <span aria-hidden="true" className="mr-1">{cat.emoji}</span>
                         {cat.label}
                       </span>
-                      <span className="shrink-0 rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-ink-soft">
+                      <span className="shrink-0 rounded-full bg-card2 px-2 py-0.5 text-right text-[10px] font-semibold text-ink-soft">
                         {selectedInGroup}/{items.length}
                       </span>
                     </div>
-                    <div className="adventure-deck-wrap" data-deck-count={items.length}>
+                    <div className="adventure-deck-wrap flex-1" data-deck-count={items.length}>
                       {items.length >= 3 && (
                         <span aria-hidden="true" className="adventure-deck-layer adventure-deck-layer-2" />
                       )}
@@ -606,7 +697,7 @@ export function AdventureWheelTab() {
                         type="button"
                         onClick={() => setOpenDeckCategory(cat.id)}
                         aria-label={`Open ${cat.label} ideas (${items.length})`}
-                        className="adventure-deck-front adventure-idea-card card flex w-full flex-col justify-between gap-2 !p-3 text-left"
+                        className="adventure-deck-front adventure-idea-card card flex h-full w-full flex-col justify-between gap-2 !p-3 text-left"
                       >
                         <div className="flex flex-wrap items-center gap-1">
                           <span className="rounded-full bg-card2 px-2 py-0.5 text-[10px] font-semibold text-ink-soft">
@@ -638,14 +729,14 @@ export function AdventureWheelTab() {
               })}
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            <div className="grid grid-cols-2 items-stretch gap-3 md:grid-cols-3">
               {activeIdeas.map((idea) => {
                 const cat = ADVENTURE_CATEGORIES.find((c) => c.id === idea.category)
                 const checked = !excludedIds.has(idea.id)
                 return (
                   <article
                     key={idea.id}
-                    className={`adventure-idea-card card flex flex-col justify-between gap-1.5 !p-3 transition-opacity ${
+                    className={`adventure-idea-card card flex h-full flex-col justify-between gap-1.5 !p-3 text-left transition-opacity ${
                       checked ? '' : 'opacity-75'
                     }`}
                   >
@@ -704,6 +795,106 @@ export function AdventureWheelTab() {
           )}
         </section>
       )}
+
+      {/* Floating centered menu for currently selected wheel ideas */}
+      <Sheet
+        open={selectedMenuOpen}
+        onClose={() => setSelectedMenuOpen(false)}
+        title={`🎡 In the wheel (${wheelIdeas.length})`}
+        placement="center"
+        autoFocusField={false}
+      >
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-card2 px-3.5 py-2.5">
+            <span className="text-xs font-semibold text-ink-soft">
+              {wheelIdeas.length} of {activeIdeas.length} selected
+            </span>
+            {wheelIdeas.length > 0 ? (
+              <button
+                type="button"
+                className="btn-soft !min-h-[34px] !px-3 text-xs"
+                onClick={() => setManyInWheel(activeIdeas.map((i) => i.id), false)}
+              >
+                Clear all
+              </button>
+            ) : activeIdeas.length > 0 ? (
+              <button
+                type="button"
+                className="btn-soft !min-h-[34px] !px-3 text-xs"
+                onClick={() => setManyInWheel(activeIdeas.map((i) => i.id), true)}
+              >
+                Select all
+              </button>
+            ) : null}
+          </div>
+
+          {wheelIdeas.length === 0 ? (
+            <EmptyState bare title="No ideas in the wheel right now">
+              Pick ideas below or tap Select all to fill the wheel.
+            </EmptyState>
+          ) : (
+            <div className="flex flex-col gap-2.5">
+              {wheelIdeas.map((idea) => {
+                const cat = ADVENTURE_CATEGORIES.find((c) => c.id === idea.category)
+                return (
+                  <article key={idea.id} className="card flex flex-col gap-2.5 !p-3.5 text-left">
+                    <div className="flex items-start gap-3">
+                      <label className="mt-0.5 flex min-h-[28px] min-w-[28px] shrink-0 cursor-pointer items-center justify-center rounded-lg bg-bg">
+                        <input
+                          type="checkbox"
+                          checked
+                          onChange={() => toggleInWheel(idea.id)}
+                          aria-label={`Remove ${idea.title} from the wheel`}
+                          className="h-4 w-4 accent-[var(--primary)]"
+                        />
+                      </label>
+                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <p className="break-words text-sm font-semibold leading-snug text-ink">
+                          {idea.title}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {cat && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-card2 px-2 py-0.5 text-[10px] font-semibold text-ink-soft">
+                              <span aria-hidden="true">{cat.emoji}</span>
+                              {cat.label}
+                            </span>
+                          )}
+                          {idea.long_distance_ok && (
+                            <span className="inline-flex items-center rounded-full bg-card2 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                              💌 Long-distance
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <button
+                        type="button"
+                        className="btn-primary !min-h-[36px] !px-3.5 text-xs"
+                        onClick={() => {
+                          setSelectedMenuOpen(false)
+                          openDoneSheet(idea)
+                        }}
+                      >
+                        We did this!
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-soft !min-h-[36px] !px-3 text-xs"
+                        aria-label={`Delete ${idea.title}`}
+                        onClick={() => void deleteIdea(idea)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      </Sheet>
 
       {/* Category deck popup window */}
       <Sheet
@@ -800,8 +991,10 @@ export function AdventureWheelTab() {
       {/* Completed history — ultra-compact tap-to-rate cards */}
       {completedIdeas.length > 0 && (
         <section className="flex flex-col gap-2.5" aria-label="Completed adventures">
-          <h3 className="font-heading text-lg font-semibold">Done together ({completedIdeas.length})</h3>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <h3 className="text-left font-heading text-lg font-semibold text-ink">
+            Done together ({completedIdeas.length})
+          </h3>
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
             {completedIdeas.map((idea) => {
               const avg = averageAdventureRating(idea)
               const myRating = myRole === 'a' ? idea.rating_a : idea.rating_b
@@ -812,26 +1005,28 @@ export function AdventureWheelTab() {
                   type="button"
                   onClick={() => setRatingTargetId(idea.id)}
                   aria-label={`Open rating for ${idea.title}`}
-                  className="adventure-done-card card flex w-full flex-col gap-1 !px-3.5 !py-2.5 text-left"
+                  className="adventure-done-card card flex h-full w-full flex-col justify-between gap-1.5 !px-3.5 !py-2.5 text-left"
                 >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="min-w-0 truncate text-sm font-semibold text-ink">
+                  <div className="flex w-full items-center justify-between gap-3">
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
                       <span aria-hidden="true" className="mr-1 text-primary">✓</span>
                       {idea.title}
                     </span>
-                    <span className="shrink-0 text-[11px] font-semibold text-primary">
-                      {avg !== null ? `💗 ${avg}/5` : 'Tap to rate'}
+                    <span className="shrink-0 whitespace-nowrap text-right text-xs font-semibold text-primary">
+                      {avg !== null ? `💗 ${avg}/5` : 'Unrated'}
                     </span>
                   </div>
-                  <div className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-ink-soft">
-                    <span className="truncate">
+                  <div className="flex w-full items-center justify-between gap-3 text-xs text-ink-soft">
+                    <span className="min-w-0 flex-1 truncate">
                       {idea.done_on ? formatShortDate(idea.done_on) : 'Done'}
                       {idea.photo_path ? ' · 📷' : ''}
                       {myRating !== null || otherRating !== null
                         ? ` · You ${myRating ?? '–'} · ${otherName} ${otherRating ?? '–'}`
                         : ''}
                     </span>
-                    <span className="shrink-0 font-semibold text-ink-soft">Tap to rate ▸</span>
+                    <span className="shrink-0 whitespace-nowrap font-semibold text-primary">
+                      Tap to rate ▸
+                    </span>
                   </div>
                 </button>
               )

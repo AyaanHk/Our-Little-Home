@@ -1618,9 +1618,55 @@ textarea {
   fill: var(--bg);
 }
 
+.adventure-wheel-page {
+  padding-bottom: 4.5rem;
+}
+@media (min-width: 768px) {
+  .adventure-wheel-page {
+    padding-bottom: 0;
+  }
+}
+.adventure-filter-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.45rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink-soft) 42%, var(--line)) transparent;
+  -webkit-overflow-scrolling: touch;
+}
+.adventure-filter-strip::-webkit-scrollbar {
+  height: 4px;
+}
+.adventure-filter-strip::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--ink-soft) 42%, var(--line));
+}
+:root[data-theme='night'] .adventure-filter-strip {
+  scrollbar-color: color-mix(in srgb, var(--ink) 42%, transparent) transparent;
+}
+:root[data-theme='night'] .adventure-filter-strip::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ink) 42%, transparent);
+}
+@media (min-width: 768px) {
+  .adventure-filter-strip {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 0.45rem;
+    padding-bottom: 0;
+  }
+}
 .adventure-wheel-wrap {
-  width: min(320px, 86vw);
-  height: min(320px, 86vw);
+  width: min(272px, 78vw);
+  height: min(272px, 78vw);
+}
+@media (min-width: 768px) {
+  .adventure-wheel-wrap {
+    width: 296px;
+    height: 296px;
+  }
 }
 .adventure-wheel-rotor {
   transition: transform 3.8s cubic-bezier(0.16, 1, 0.3, 1);

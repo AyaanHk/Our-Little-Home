@@ -174,4 +174,20 @@ describe('Sheet focus trap', () => {
       }
     }
   })
+
+  it('centers the dialog as a floating rounded card when placement="center"', async () => {
+    await act(async () => {
+      root.render(
+        <Sheet open onClose={() => undefined} title="Centered menu" placement="center" autoFocusField={false}>
+          <p>Floating content</p>
+        </Sheet>,
+      )
+    })
+    const dialog = document.body.querySelector<HTMLDivElement>('[role="dialog"][data-sheet-placement="center"]')!
+    expect(dialog).not.toBeNull()
+    expect(dialog.className).toContain('rounded-bubble')
+    expect(dialog.className).not.toContain('rounded-t-bubble')
+    expect(dialog.parentElement?.className).toContain('items-center')
+    expect(dialog.parentElement?.className).not.toContain('items-end')
+  })
 })
