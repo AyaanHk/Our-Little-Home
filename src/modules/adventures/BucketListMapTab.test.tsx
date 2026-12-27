@@ -100,6 +100,7 @@ describe('BucketListMapTab', () => {
     expect(container.textContent).toContain('Istanbul')
     expect(container.textContent).toContain('Reykjavik')
     expect(container.querySelector('a[href="https://example.com/aurora"]')).not.toBeNull()
+    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Edit')).toBe(false)
 
     // Filter to Dreaming only
     const dreamingBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.startsWith('Dreaming ('))!
@@ -183,5 +184,52 @@ describe('BucketListMapTab', () => {
     const dialog = document.body.querySelector('[role="dialog"]')!
     const titleInput = dialog.querySelector('#bucket-title') as HTMLInputElement
     expect(titleInput.value).toBe('Bali')
+  })
+
+  it('scrolls to the map and renders a teardrop location marker when clicking Locate', async () => {
+    const places = [
+      { id: 'b1', created_at: 't1', created_by: 'me', title: 'Istanbul', lat: 41.0082, lng: 28.9784, status: 'visited', visited_on: '2026-05-01', note: 'Bosporus ferry', photo_path: null },
+      { id: 'b2', created_at: 't2', created_by: 'other', title: 'Reykjavik', lat: 64.1466, lng: -21.9426, status: 'dreaming', visited_on: null, note: null, photo_path: null },
+    ]
+    fromMock.mockImplementation(() => ({
+      select: () => ({ order: async () => ({ data: places, error: null }) }),
+    }))
+
+    const origScrollIntoView = HTMLElement.prototype.scrollIntoView
+    const origRaf = window.requestAnimationFrame
+    const scrollSpy = vi.fn()
+    HTMLElement.prototype.scrollIntoView = scrollSpy
+    window.requestAnimationFrame = (cb: FrameRequestCallback) => {
+      cb(0)
+      return 1
+    }
+
+    try {
+      await act(async () => {
+        root.render(<BucketListMapTab />)
+      })
+
+      expect(container.querySelector('[data-pin-marker="teardrop"]')).toBeNull()
+      expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Edit')).toBe(false)
+
+      const mapWrap = container.querySelector('.bucket-map-wrap')!
+      const locateBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Locate')!
+      await act(async () => {
+        locateBtn.click()
+      })
+
+      expect(container.querySelector('[data-pin-marker="teardrop"]')).not.toBeNull()
+      expect(scrollSpy).toHaveBeenCalledTimes(1)
+      expect(scrollSpy.mock.instances[0]).toBe(mapWrap)
+
+      const clearBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Clear pin')!
+      await act(async () => {
+        clearBtn.click()
+      })
+      expect(container.querySelector('[data-pin-marker="teardrop"]')).toBeNull()
+    } finally {
+      HTMLElement.prototype.scrollIntoView = origScrollIntoView
+      window.requestAnimationFrame = origRaf
+    }
   })
 })

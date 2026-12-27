@@ -1,3 +1,13 @@
+# Changes — Version 0.7.5 (Bucket List Map Locate & Pin Polish)
+
+- **Bucket List Map (`BucketListMapTab.tsx`, `src/styles/globals.css`):**
+  - Removed the **`Edit`** button (and edit flow) from bucket list place cards so only status stamping and creator-only **`Delete`** remain.
+  - Clicking **`Locate`** on any card now smoothly scrolls the viewport up to the SVG map container (`.scroll-panel`, respecting `prefers-reduced-motion`).
+  - Added a cute, compact, theme-matched downward-pointing **teardrop location pin** (`[data-pin-marker="teardrop"]`) with a soft halo and subtle pop-in animation on the selected/located pin, rendered above neighboring pins in both light and night themes.
+- **Version sync:** Bumped to `0.7.5` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.7.4 (Secret Wishlist Decks, Dedicated Filter & Approval Flow)
 
 - **Secret Wishlist (`SecretWishlistTab.tsx`, `0027_wishlist_fulfill_approval.sql`, `src/styles/globals.css`):**

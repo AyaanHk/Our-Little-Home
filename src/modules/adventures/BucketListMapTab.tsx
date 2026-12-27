@@ -22,6 +22,7 @@ import { ImageError, compressImage, imageExtensionFor, isPhotoFile } from '../..
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
 import { PATHS } from '../../lib/paths'
+import { scrollPanelIntoView } from '../../lib/scrollIntoView'
 import { uploadWithRollback } from '../../lib/storage'
 import { supabase } from '../../lib/supabase'
 import { formatShortDate, todayIn } from '../../lib/time'
@@ -72,7 +73,6 @@ export function BucketListMapTab() {
   const [tapToPlace, setTapToPlace] = useState(false)
 
   const [sheetOpen, setSheetOpen] = useState(false)
-  const [editing, setEditing] = useState<BucketPlaceRow | null>(null)
   const [title, setTitle] = useState('')
   const [cityQuery, setCityQuery] = useState('')
   const [latStr, setLatStr] = useState('')
@@ -84,6 +84,7 @@ export function BucketListMapTab() {
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
   const autoTitleRef = useRef<string | null>(null)
+  const mapWrapRef = useRef<HTMLDivElement>(null)
 
   const loaded = useLoad<BucketPlaceRow[]>(
     async () => {
@@ -117,6 +118,13 @@ export function BucketListMapTab() {
     [filteredPlaces],
   )
 
+  const orderedPinnedPlaces = useMemo(() => {
+    if (!selectedId) return pinnedPlaces
+    const rest = pinnedPlaces.filter((p) => p.id !== selectedId)
+    const chosen = pinnedPlaces.find((p) => p.id === selectedId)
+    return chosen ? [...rest, chosen] : pinnedPlaces
+  }, [pinnedPlaces, selectedId])
+
   const selectedPlace = useMemo(
     () => filteredPlaces.find((p) => p.id === selectedId) ?? null,
     [filteredPlaces, selectedId],
@@ -127,8 +135,12 @@ export function BucketListMapTab() {
   if (!profile) return null
   if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />
 
+  function locatePlace(id: string) {
+    setSelectedId(id)
+    scrollPanelIntoView(mapWrapRef.current, 'start')
+  }
+
   function openAdd(prefillLat?: number, prefillLng?: number) {
-    setEditing(null)
     if (prefillLat !== undefined && prefillLng !== undefined) {
       const guessed = nearestPlaceForCoords(prefillLat, prefillLng)
       setTitle(guessed.name)
@@ -144,21 +156,6 @@ export function BucketListMapTab() {
     setStatus('dreaming')
     setVisitedOn('')
     setNote('')
-    setPhotoFile(null)
-    setFormError('')
-    setSheetOpen(true)
-  }
-
-  function openEdit(place: BucketPlaceRow) {
-    setEditing(place)
-    setTitle(place.title)
-    setCityQuery('')
-    autoTitleRef.current = null
-    setLatStr(place.lat !== null && place.lat !== undefined ? String(place.lat) : '')
-    setLngStr(place.lng !== null && place.lng !== undefined ? String(place.lng) : '')
-    setStatus(place.status)
-    setVisitedOn(place.visited_on ?? '')
-    setNote(place.note ?? '')
     setPhotoFile(null)
     setFormError('')
     setSheetOpen(true)
@@ -227,41 +224,7 @@ export function BucketListMapTab() {
     try {
       const nextVisitedOn = status === 'visited' ? visitedOn || todayStr : null
 
-      if (editing) {
-        let uploadedPath: string | null = null
-        if (photoFile) {
-          const compressed = await compressImage(photoFile)
-          const path = `bucket/${meId}/${makeUuid()}.${imageExtensionFor(compressed)}`
-          const { error: upErr } = await supabase.storage.from('memories').upload(path, compressed, {
-            contentType: compressed.type || 'image/webp',
-            upsert: false,
-          })
-          if (upErr) throw upErr
-          uploadedPath = path
-        }
-        const patch: Record<string, unknown> = {
-          title: trimmedTitle,
-          lat,
-          lng,
-          status,
-          visited_on: nextVisitedOn,
-          note: trimmedNote || null,
-        }
-        if (uploadedPath) patch.photo_path = uploadedPath
-
-        const { error: updErr } = await supabase.from('bucket_places').update(patch).eq('id', editing.id)
-        if (updErr) {
-          if (uploadedPath) {
-            void supabase.storage.from('memories').remove([uploadedPath]).catch(() => undefined)
-          }
-          throw updErr
-        }
-        if (uploadedPath && editing.photo_path && editing.photo_path !== uploadedPath) {
-          void supabase.storage.from('memories').remove([editing.photo_path]).catch(() => undefined)
-        }
-        softHaptic()
-        show({ message: 'Place updated ✨' })
-      } else if (photoFile) {
+      if (photoFile) {
         const compressed = await compressImage(photoFile)
         const path = `bucket/${meId}/${makeUuid()}.${imageExtensionFor(compressed)}`
         const result = await uploadWithRollback({
@@ -422,7 +385,7 @@ export function BucketListMapTab() {
       </div>
 
       {/* Offline pastel SVG world map */}
-      <div className="bucket-map-wrap card !p-3">
+      <div ref={mapWrapRef} className="bucket-map-wrap scroll-panel card !p-3">
         <svg
           viewBox={`0 0 ${MAP_W} ${MAP_H}`}
           role="img"
@@ -440,7 +403,7 @@ export function BucketListMapTab() {
           {CONTINENT_PATHS.map((d, i) => (
             <path key={`land-${i}`} d={d} className="bucket-map-land" />
           ))}
-          {pinnedPlaces.map((p) => {
+          {orderedPinnedPlaces.map((p) => {
             const { x, y } = projectLatLng(p.lat, p.lng, MAP_W, MAP_H)
             const active = selectedId === p.id
             const isVisited = p.status === 'visited'
@@ -455,10 +418,28 @@ export function BucketListMapTab() {
                 }}
               >
                 <title>{`${p.title} (${isVisited ? 'Visited' : 'Dreaming'})`}</title>
-                <circle r={active ? 14 : 10} className={active ? 'bucket-pin-selected' : isVisited ? 'bucket-pin-visited' : 'bucket-pin'} />
+                {active && <circle r={16} className="bucket-pin-halo pointer-events-none" />}
+                <circle
+                  r={active ? 11.5 : 10}
+                  className={active ? 'bucket-pin-selected' : isVisited ? 'bucket-pin-visited' : 'bucket-pin'}
+                />
                 <text y="4" textAnchor="middle" fontSize="11" fill="currentColor" className="pointer-events-none">
                   {isVisited ? '✓' : '•'}
                 </text>
+                {active && (
+                  <g
+                    transform="translate(0, -11)"
+                    data-pin-marker="teardrop"
+                    className="bucket-pin-teardrop pointer-events-none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M 0 0 C -2.4 -5 -11 -12 -11 -19 A 11 11 0 1 1 11 -19 C 11 -12 2.4 -5 0 0 Z"
+                      className="bucket-pin-teardrop-body"
+                    />
+                    <circle cx="0" cy="-19" r="4.6" className="bucket-pin-teardrop-hole" />
+                  </g>
+                )}
               </g>
             )
           })}
@@ -508,7 +489,7 @@ export function BucketListMapTab() {
                   <button
                     type="button"
                     className="btn-soft !min-h-[44px] !px-3 text-xs"
-                    onClick={() => setSelectedId(place.id)}
+                    onClick={() => locatePlace(place.id)}
                   >
                     Locate
                   </button>
@@ -540,9 +521,6 @@ export function BucketListMapTab() {
                 >
                   {place.status === 'visited' ? 'Back to dreaming' : 'Stamp visited ✈️'}
                 </button>
-                <button type="button" className="btn-soft !px-3 text-xs" onClick={() => openEdit(place)}>
-                  Edit
-                </button>
                 {place.created_by === meId && (
                   <button
                     type="button"
@@ -562,7 +540,7 @@ export function BucketListMapTab() {
       <Sheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
-        title={editing ? 'Edit bucket list place' : 'Add a dream place'}
+        title="Add a dream place"
         autoFocusField={false}
       >
         <form data-typing-box="true" className="flex flex-col gap-3" onSubmit={(e) => void savePlace(e)}>
@@ -718,7 +696,7 @@ export function BucketListMapTab() {
               Cancel
             </button>
             <button type="submit" disabled={busy} className="btn-primary">
-              {busy ? 'Saving…' : editing ? 'Save changes' : 'Pin place'}
+              {busy ? 'Saving…' : 'Pin place'}
             </button>
           </div>
         </form>
