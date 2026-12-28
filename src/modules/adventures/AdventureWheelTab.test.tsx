@@ -145,6 +145,7 @@ describe('AdventureWheelTab', () => {
       cozyDeckBtn.click()
     })
     const deckDialog = document.body.querySelector('[role="dialog"]')!
+    expect(deckDialog.querySelector('.adventure-deck-list')).not.toBeNull()
     expect(deckDialog.textContent).toContain('Movie night')
     expect(deckDialog.textContent).toContain('Pillow fort')
     expect(deckDialog.textContent).toContain('Tea & reading')

@@ -1845,6 +1845,24 @@ textarea {
   .adventure-deck-wrap:hover .adventure-deck-layer-2 { transform: rotate(-8deg) translate(-8px, 3px); }
   .adventure-deck-wrap:hover .adventure-deck-front { transform: none; }
 }
+@media (min-width: 768px) {
+  .bucket-deck-wrap .adventure-deck-layer-1 {
+    transform: rotate(-2.2deg) translate(-3px, 1px);
+  }
+  .bucket-deck-wrap .adventure-deck-layer-2 {
+    transform: rotate(-4.4deg) translate(-6px, 2px);
+  }
+  .bucket-deck-wrap:hover .adventure-deck-layer-1 {
+    transform: rotate(-3.2deg) translate(-4px, 1.5px);
+  }
+  .bucket-deck-wrap:hover .adventure-deck-layer-2 {
+    transform: rotate(-6deg) translate(-7.5px, 3px);
+  }
+}
+@media (min-width: 768px) and (prefers-reduced-motion: reduce) {
+  .bucket-deck-wrap:hover .adventure-deck-layer-1 { transform: rotate(-2.2deg) translate(-3px, 1px); }
+  .bucket-deck-wrap:hover .adventure-deck-layer-2 { transform: rotate(-4.4deg) translate(-6px, 2px); }
+}
 .adventure-done-card {
   min-width: 0;
   transition: transform 0.15s ease, background-color 0.15s ease;
@@ -2052,6 +2070,46 @@ textarea {
   50% { opacity: 0.55; }
 }
 
+.bucket-deck-list,
+.adventure-deck-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 0.15rem;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--line) 65%, transparent) transparent;
+}
+.bucket-deck-list {
+  max-height: min(410px, 56dvh);
+}
+.adventure-deck-list {
+  max-height: min(415px, 54dvh);
+}
+@media (min-width: 768px) {
+  .bucket-deck-list {
+    max-height: min(610px, 68dvh);
+  }
+  .adventure-deck-list {
+    max-height: min(420px, 62dvh);
+  }
+}
+.bucket-deck-list::-webkit-scrollbar,
+.adventure-deck-list::-webkit-scrollbar {
+  width: 6px;
+}
+.bucket-deck-list::-webkit-scrollbar-thumb,
+.adventure-deck-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 60%, transparent);
+}
+:root[data-theme='night'] .bucket-deck-list,
+:root[data-theme='night'] .adventure-deck-list {
+  scrollbar-color: color-mix(in srgb, var(--line) 45%, transparent) transparent;
+}
+:root[data-theme='night'] .bucket-deck-list::-webkit-scrollbar-thumb,
+:root[data-theme='night'] .adventure-deck-list::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--line) 42%, transparent);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tot-heart-burst { display: none; animation: none !important; }
   .goal-bloom-petals { display: none; animation: none !important; }
@@ -2069,6 +2127,12 @@ textarea {
     margin-left: auto;
     margin-right: auto;
     display: block;
+  }
+  .bucket-deck-list {
+    max-height: 52dvh;
+  }
+  .adventure-deck-list {
+    max-height: 46dvh;
   }
   .adventure-wheel-wrap {
     width: 210px;

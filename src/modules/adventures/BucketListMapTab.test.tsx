@@ -113,6 +113,7 @@ describe('BucketListMapTab', () => {
       dreamingDeckBtn.click()
     })
     const dreamingSheet = document.body.querySelector('[role="dialog"]')!
+    expect(dreamingSheet.querySelector('.bucket-deck-list')).not.toBeNull()
     expect(dreamingSheet.querySelector('a[href="https://example.com/aurora"]')).not.toBeNull()
     expect(Array.from(dreamingSheet.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Edit')).toBe(false)
 

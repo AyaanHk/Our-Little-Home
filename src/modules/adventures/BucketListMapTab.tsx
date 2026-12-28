@@ -616,7 +616,7 @@ export function BucketListMapTab() {
                   {group.items.length}
                 </span>
               </div>
-              <div className="adventure-deck-wrap" data-deck-count={group.items.length}>
+              <div className="adventure-deck-wrap bucket-deck-wrap" data-deck-count={group.items.length}>
                 {group.items.length >= 3 && (
                   <span aria-hidden="true" className="adventure-deck-layer adventure-deck-layer-2" />
                 )}
@@ -657,7 +657,7 @@ export function BucketListMapTab() {
         autoFocusField={false}
       >
         {activeDeck && (
-          <div className="flex flex-col gap-3">
+          <div className="bucket-deck-list flex flex-col gap-3">
             {activeDeck.items.map(renderPlaceCard)}
           </div>
         )}

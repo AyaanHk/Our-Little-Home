@@ -922,7 +922,7 @@ export function AdventureWheelTab() {
                 </button>
               </div>
 
-              <div className="flex flex-col gap-2.5">
+              <div className="adventure-deck-list flex flex-col gap-2.5">
                 {activeDeck.items.map((idea) => {
                   const checked = !excludedIds.has(idea.id)
                   return (
