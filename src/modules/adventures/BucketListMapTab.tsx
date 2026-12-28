@@ -346,7 +346,7 @@ export function BucketListMapTab() {
         <div>
           <h2 className="text-xl font-semibold">Bucket List Map</h2>
           <p className="text-sm text-ink-soft">
-            Dream destinations and places we&apos;ve stamped — works offline, no external maps needed.
+            Dream destinations and places we&apos;ve stamped
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

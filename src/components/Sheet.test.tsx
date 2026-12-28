@@ -190,4 +190,20 @@ describe('Sheet focus trap', () => {
     expect(dialog.parentElement?.className).toContain('items-center')
     expect(dialog.parentElement?.className).not.toContain('items-end')
   })
+
+  it('centers media dialogs cleanly when size="media" and placement="center"', async () => {
+    await act(async () => {
+      root.render(
+        <Sheet open onClose={() => undefined} title="Centered media" size="media" placement="center" autoFocusField={false}>
+          <p>Photo note</p>
+        </Sheet>,
+      )
+    })
+    const dialog = document.body.querySelector<HTMLDivElement>('[role="dialog"][data-sheet-size="media"][data-sheet-placement="center"]')!
+    expect(dialog).not.toBeNull()
+    expect(dialog.className).toContain('rounded-bubble')
+    expect(dialog.className).toContain('max-h-[82dvh]')
+    expect(dialog.parentElement?.className).toContain('items-center')
+    expect(dialog.parentElement?.className).not.toContain('items-end')
+  })
 })

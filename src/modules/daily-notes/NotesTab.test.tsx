@@ -483,8 +483,10 @@ describe('NotesTab table preview and detail modal', () => {
     const textDialog = document.body.querySelector<HTMLDivElement>('[role="dialog"]')
     expect(textDialog).not.toBeNull()
     expect(textDialog?.getAttribute('data-sheet-size')).toBe('default')
+    expect(textDialog?.getAttribute('data-sheet-placement')).toBe('center')
     expect(textDialog?.className).toContain('max-w-lg')
-    expect(textDialog?.className).toContain('max-h-[85dvh]')
+    expect(textDialog?.className).toContain('max-h-[74dvh]')
+    expect(textDialog?.className).toContain('rounded-bubble')
     expect(textDialog?.className).not.toContain('sheet-media')
     expect(textDialog?.style.getPropertyValue('--sheet-media-width')).toBe('')
 
@@ -501,8 +503,10 @@ describe('NotesTab table preview and detail modal', () => {
     const mediaDialog = document.body.querySelector<HTMLDivElement>('[role="dialog"]')
     expect(mediaDialog).not.toBeNull()
     expect(mediaDialog?.getAttribute('data-sheet-size')).toBe('media')
+    expect(mediaDialog?.getAttribute('data-sheet-placement')).toBe('center')
     expect(mediaDialog?.className).toContain('sheet-media')
-    expect(mediaDialog?.className).toContain('max-h-[90dvh]')
+    expect(mediaDialog?.className).toContain('max-h-[82dvh]')
+    expect(mediaDialog?.className).toContain('rounded-bubble')
     expect(mediaDialog?.className).not.toContain('max-w-lg')
 
     const img = mediaDialog?.querySelector<HTMLImageElement>('img[data-path]')
@@ -543,7 +547,7 @@ describe('NotesTab table preview and detail modal', () => {
     expect(reopenedTextDialog?.style.getPropertyValue('--sheet-media-width')).toBe('')
   })
 
-  it('expands cards with attachments or long bodies on demand while keeping short text-only notes expanded', async () => {
+  it('uses a distinct composer button and opens floating centered popups for long or photo cards', async () => {
     vi.useFakeTimers()
     await act(async () => {
       root.render(
@@ -553,45 +557,54 @@ describe('NotesTab table preview and detail modal', () => {
       )
     })
 
+    // Composer button uses distinct wording + warm style (not berry btn-primary)
+    const addBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('+ Add note or wish'),
+    )
+    expect(addBtn).toBeDefined()
+    expect(addBtn?.className).toContain('btn-note-add')
+    expect(addBtn?.className).not.toContain('btn-primary')
+
+    // Segmented Cards/Table toggle renders cleanly
+    const viewGroup = container.querySelector('[role="group"][aria-label="View mode"]')
+    expect(viewGroup?.className).toContain('notes-view-toggle')
+
     const cards = Array.from(container.querySelectorAll('article.card'))
     expect(cards).toHaveLength(2)
 
-    // First card (long note with photo) starts collapsed with subtle Photo attached badge + Tap to expand
+    // First card (long note with photo) starts clamped with Photo attached badge + Read full note button
     const firstCard = cards[0]
     const bodyP = firstCard.querySelector('p')
     expect(bodyP?.className).toContain('note-body-clamped')
     expect(firstCard.querySelector('button.note-photo-frame')).toBeNull()
     expect(firstCard.querySelector('[aria-label="Photo attached"]')).not.toBeNull()
-    const expandBtn = Array.from(firstCard.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Tap to expand'),
+    const readFullBtn = Array.from(firstCard.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Read full note'),
     )
-    expect(expandBtn).toBeDefined()
+    expect(readFullBtn).toBeDefined()
 
-    // Second card (short text-only wish) does NOT show Tap to expand
-    expect(cards[1].textContent).not.toContain('Tap to expand')
+    // Second card (short text-only wish) stays fully inline with no popup trigger
+    expect(cards[1].textContent).not.toContain('Read full note')
     expect(cards[1].querySelector('[aria-label="Photo attached"]')).toBeNull()
 
-    // Expand first card -> full text and object-contain photo frame appear
+    // Opening the long/photo card opens a floating centered popup with full text and photo
     await act(async () => {
-      expandBtn!.click()
+      readFullBtn!.click()
     })
-    expect(firstCard.querySelector('p')?.className).toBe(
+    const popup = document.body.querySelector<HTMLDivElement>('[role="dialog"][data-sheet-placement="center"]')
+    expect(popup).not.toBeNull()
+    expect(popup?.getAttribute('data-sheet-size')).toBe('media')
+    expect(popup?.querySelector('p')?.className).toBe(
       'whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-ink',
     )
-    expect(firstCard.querySelector('[aria-label="Photo attached"]')).toBeNull()
-    expect(firstCard.textContent).toContain('Show less')
+    expect(popup?.querySelector('[aria-label="Photo attached"]')).toBeNull()
 
-    const photoFrame = firstCard.querySelector<HTMLButtonElement>('button.note-photo-frame')
+    const cardImg = popup!.querySelector<HTMLImageElement>('img[data-fit="natural"]')
+    expect(cardImg).not.toBeNull()
+    const photoFrame = cardImg?.closest('button') ?? null
     expect(photoFrame).not.toBeNull()
 
-    const cardImg = photoFrame?.querySelector<HTMLImageElement>('img')
-    expect(cardImg).not.toBeNull()
-    expect(cardImg?.getAttribute('data-fit')).toBe('contain')
-    expect(cardImg?.classList.contains('object-contain')).toBe(true)
-    expect(cardImg?.classList.contains('object-cover')).toBe(false)
-    expect(cardImg?.classList.contains('w-full')).toBe(false)
-
-    // Clicking the framed image opens the full-screen lightbox
+    // Clicking the framed image opens the full-screen lightbox above the popup
     await act(async () => {
       photoFrame!.click()
     })
@@ -613,25 +626,22 @@ describe('NotesTab table preview and detail modal', () => {
     })
     expect(saveFileToPhoneMock).toHaveBeenCalledTimes(1)
 
-    // Clicking backdrop closes lightbox smoothly
+    // Escape closes the lightbox first while keeping the popup open
     await act(async () => {
-      lightbox!.click()
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
       vi.advanceTimersByTime(220)
     })
     expect(document.body.querySelector('[data-lightbox="true"]')).toBeNull()
+    expect(document.body.querySelector('[role="dialog"][data-sheet-placement="center"]')).not.toBeNull()
 
-    // Collapsing again hides the photo and brings back Photo attached
-    const collapseBtn = Array.from(firstCard.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Show less'),
-    )!
+    // Second Escape closes the floating popup
     await act(async () => {
-      collapseBtn.click()
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     })
-    expect(firstCard.querySelector('button.note-photo-frame')).toBeNull()
-    expect(firstCard.querySelector('[aria-label="Photo attached"]')).not.toBeNull()
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
   })
 
-  it('shows Tap to expand without an attachment badge on long text-only notes in Card view', async () => {
+  it('shows Read full note without an attachment badge on long text-only notes and opens a centered popup', async () => {
     store.notes = [
       makeNote({
         id: 'n-long-text',
@@ -653,16 +663,18 @@ describe('NotesTab table preview and detail modal', () => {
     const card = container.querySelector('article.card')!
     expect(card.querySelector('p')?.className).toContain('note-body-clamped')
     expect(card.querySelector('[aria-label="Photo attached"]')).toBeNull()
-    const expandBtn = Array.from(card.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Tap to expand'),
+    const readFullBtn = Array.from(card.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Read full note'),
     )!
-    expect(expandBtn).toBeDefined()
+    expect(readFullBtn).toBeDefined()
 
     await act(async () => {
-      expandBtn.click()
+      readFullBtn.click()
     })
-    expect(card.querySelector('p')?.className).not.toContain('note-body-clamped')
-    expect(card.textContent).toContain('Show less')
+    const popup = document.body.querySelector<HTMLDivElement>('[role="dialog"][data-sheet-placement="center"]')
+    expect(popup).not.toBeNull()
+    expect(popup?.getAttribute('data-sheet-size')).toBe('default')
+    expect(popup?.querySelector('p')?.className).not.toContain('note-body-clamped')
   })
 
   it('opens the lightbox above the Table-view Sheet and closes only the lightbox on Escape', async () => {
@@ -854,7 +866,7 @@ describe('NotesTab table preview and detail modal', () => {
     expect(container.textContent).toContain('resolved ✓')
   })
 
-  it('renders links inside NoteCard body as safe clickable anchors without toggling card expand', async () => {
+  it('renders links inside NoteCard body as safe clickable anchors without opening the full-note popup', async () => {
     store.notes = [
       makeNote({
         id: 'n-url',
@@ -877,14 +889,9 @@ describe('NotesTab table preview and detail modal', () => {
     expect(link?.getAttribute('target')).toBe('_blank')
     expect(link?.getAttribute('rel')).toBe('noopener noreferrer')
 
-    const expandBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Tap to expand'),
-    )!
-    expect(expandBtn.getAttribute('aria-expanded')).toBe('false')
-
     await act(async () => {
       link!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
     })
-    expect(expandBtn.getAttribute('aria-expanded')).toBe('false')
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
   })
 })

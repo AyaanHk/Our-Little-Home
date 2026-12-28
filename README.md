@@ -2,7 +2,7 @@
 
 A cozy, private web app & installable phone PWA built for two. React + Vite + TypeScript + Tailwind CSS on the frontend, Supabase for sign-in, Postgres, Row Level Security, Realtime, Storage & Edge Functions, and GitHub Pages for hosting — everything runs on free plans.
 
-> **Current release:** version 0.7.8 (Phase 7 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), Play Together (Know-Me Quiz, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), live Realtime + Presence, and optional Web Push notifications.
+> **Current release:** version 0.7.9 (Phase 7 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), Play Together (Know-Me Quiz, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), live Realtime + Presence, and optional Web Push notifications.
 
 ---
 

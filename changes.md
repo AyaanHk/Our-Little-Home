@@ -1,3 +1,13 @@
+# Changes — Version 0.7.9 (Daily Notes Toolbar & Floating Popup Cards)
+
+- **Daily Notes (`NotesTab.tsx`, `NoteCard.tsx`, `Sheet.tsx`, `src/styles/globals.css`):**
+  - Replaced the berry composer button (`"Something sweet I noticed, or a tiny wish"`) with a distinct warm butter-peach (light) / twilight-lavender (night) **`+ Add note or wish ✍️`** rounded-rectangle button (`.btn-note-add`) so it clearly reads as an action rather than a selected module tab.
+  - Replaced inline expandable/collapsible note cards with **floating centered popup windows** (`placement="center"`, extended to support `size="media"` as well as `size="default"`) triggered by **`Read full note ↗`** (or tapping clamped preview text, without interfering with embedded links).
+  - Rebuilt the **`Cards` / `Table`** view switch as a clean segmented control (`.notes-view-toggle`) stacked full-width with equal columns on phone and right-aligned on laptop.
+- **Version sync:** Bumped to `0.7.9` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.7.8 (Remove Co-op Puzzles)
 
 - **Removed Co-op Puzzles across app, Edge Functions, and database (`0028_remove_coop_puzzles.sql`):**

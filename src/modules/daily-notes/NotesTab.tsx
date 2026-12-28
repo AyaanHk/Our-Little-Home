@@ -224,30 +224,27 @@ export function NotesTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         <button
           type="button"
-          className="btn-primary"
+          className="btn-note-add w-full sm:w-auto"
           aria-expanded={composing}
           onClick={() => setComposing((v) => !v)}
         >
-          {composing ? (
-            'Close composer'
-          ) : (
-            <>
-              Something sweet I noticed, or a tiny{' '}
-              <span className="whitespace-nowrap">wish&nbsp;🎀</span>
-            </>
-          )}
+          {composing ? 'Close composer' : '+ Add note or wish ✍️'}
         </button>
 
-        <div className="flex gap-2" role="group" aria-label="View mode">
+        <div
+          className="notes-view-toggle grid w-full grid-cols-2 items-center gap-1 rounded-full p-1 sm:inline-flex sm:w-auto"
+          role="group"
+          aria-label="View mode"
+        >
           <button
             type="button"
             aria-pressed={view === 'cards'}
             onClick={() => setView('cards')}
-            className={`min-h-[44px] rounded-full border-2 px-4 py-2 text-sm font-semibold ${
-              view === 'cards' ? 'border-primary bg-primary text-on-primary shadow-soft' : 'border-line bg-bg text-ink'
+            className={`notes-view-btn min-h-[40px] rounded-full px-4 py-1.5 text-sm font-semibold transition-all sm:min-w-[84px] ${
+              view === 'cards' ? 'notes-view-btn-active' : ''
             }`}
           >
             Cards
@@ -256,8 +253,8 @@ export function NotesTab() {
             type="button"
             aria-pressed={view === 'table'}
             onClick={() => setView('table')}
-            className={`min-h-[44px] rounded-full border-2 px-4 py-2 text-sm font-semibold ${
-              view === 'table' ? 'border-primary bg-primary text-on-primary shadow-soft' : 'border-line bg-bg text-ink'
+            className={`notes-view-btn min-h-[40px] rounded-full px-4 py-1.5 text-sm font-semibold transition-all sm:min-w-[84px] ${
+              view === 'table' ? 'notes-view-btn-active' : ''
             }`}
           >
             Table
@@ -387,7 +384,7 @@ export function NotesTab() {
           ) : view === 'cards' ? (
             <div className="flex flex-col gap-4">
               {shown.map((n) => (
-                <NoteCard key={n.id} note={n} onChanged={handleChanged} collapsible />
+                <NoteCard key={n.id} note={n} onChanged={handleChanged} onOpenFull={() => setActiveNoteId(n.id)} />
               ))}
             </div>
           ) : (
@@ -530,6 +527,7 @@ export function NotesTab() {
         onClose={() => setActiveNoteId(null)}
         title={activeNote?.kind === 'wish' ? 'Little wish' : 'Sweet thing'}
         size={activePhotoPath ? 'media' : 'default'}
+        placement="center"
         mediaDimensions={activeImageDims}
       >
         {activeNote && (

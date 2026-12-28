@@ -1042,6 +1042,67 @@ textarea {
   overflow: hidden;
 }
 
+/* Distinct Daily Notes composer action & segmented Cards/Table toggle */
+.btn-note-add {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 1rem;
+  padding: 0.625rem 1.25rem;
+  font-family: var(--font-heading, 'Fredoka Variable', 'Fredoka', sans-serif);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ink);
+  border: 1.5px solid color-mix(in srgb, var(--ink-soft) 28%, var(--peach));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--butter) 86%, var(--bg)) 0%,
+    color-mix(in srgb, var(--peach) 82%, var(--bg)) 100%
+  );
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--plum) 10%, transparent);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.btn-note-add:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--plum) 14%, transparent);
+}
+.btn-note-add:active {
+  transform: scale(0.98);
+}
+:root[data-theme='night'] .btn-note-add {
+  border-color: color-mix(in srgb, var(--periwinkle) 58%, var(--line));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--lavender) 72%, var(--card2)) 0%,
+    color-mix(in srgb, var(--sky) 32%, var(--card2)) 100%
+  );
+  box-shadow: 0 4px 14px color-mix(in srgb, #0b0712 40%, transparent);
+}
+.notes-view-toggle {
+  background: var(--card2);
+  border: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+}
+.notes-view-btn {
+  color: var(--ink-soft);
+}
+.notes-view-btn:hover {
+  color: var(--ink);
+}
+.notes-view-btn-active {
+  background: var(--bg);
+  color: var(--ink);
+  border: 1.5px solid color-mix(in srgb, var(--primary) 42%, var(--line));
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--plum) 10%, transparent);
+}
+:root[data-theme='night'] .notes-view-btn-active {
+  background: var(--bg);
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--primary) 48%, var(--line));
+  box-shadow: 0 2px 10px color-mix(in srgb, #0b0712 40%, transparent);
+}
+
 /* Capsule archive cards & reveal popup */
 .capsule-archive-card {
   border: 1.5px solid color-mix(in srgb, var(--lavender) 52%, var(--line));

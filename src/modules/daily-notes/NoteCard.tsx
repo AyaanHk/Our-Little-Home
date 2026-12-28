@@ -37,7 +37,7 @@ interface NoteCardProps {
   onDeleted?: () => void
   imageFit?: 'contain' | 'natural'
   onImageLoad?: (dims: ImageDimensions) => void
-  collapsible?: boolean
+  onOpenFull?: () => void
 }
 
 function noteDownloadName(note: Note, authorLabel: string): string {
@@ -51,11 +51,10 @@ function noteDownloadName(note: Note, authorLabel: string): string {
   return selfieFilename(day, authorLabel, mime)
 }
 
-export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, collapsible = false }: NoteCardProps) {
+export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, onOpenFull }: NoteCardProps) {
   const { profile, other } = useAuth()
   const { show } = useToast()
   const [editing, setEditing] = useState(false)
-  const [expanded, setExpanded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [confirmMode, setConfirmMode] = useState<ConfirmMode | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -125,8 +124,7 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, co
 
   const isResolved = note.kind === 'wish' && note.status === 'resolved'
   const hasLongBody = note.body.length > 260 || note.body.split('\n').length > 5
-  const needsExpand = Boolean(collapsible && (hasLongBody || note.photo_path))
-  const isCollapsed = needsExpand && !expanded
+  const isPreview = Boolean(onOpenFull && (hasLongBody || note.photo_path))
   const pendingResolve = Boolean(note.kind === 'wish' && !note.is_draft && !isResolved && note.resolve_requested_by)
   const iRequestedResolve = Boolean(pendingResolve && note.resolve_requested_by === profile.id)
   const awaitingMyApproval = Boolean(pendingResolve && mine)
@@ -294,17 +292,18 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, co
       </header>
 
       <p
-        className={`whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-ink${isCollapsed ? ' note-body-clamped cursor-pointer' : ''}`}
-        onClick={() => {
-          if (!isCollapsed) return
+        className={`whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-ink${isPreview ? ' note-body-clamped cursor-pointer' : ''}`}
+        onClick={(e) => {
+          if (!isPreview) return
+          if ((e.target as HTMLElement).closest('a')) return
           if (typeof window !== 'undefined' && window.getSelection()?.toString()) return
-          setExpanded(true)
+          onOpenFull?.()
         }}
       >
         {note.body && <LinkedText text={note.body} />}
       </p>
 
-      {note.photo_path && !isCollapsed && (
+      {note.photo_path && !isPreview && (
         <SignedImage
           path={note.photo_path}
           alt={`Photo added by ${authorName}`}
@@ -315,9 +314,9 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, co
         />
       )}
 
-      {needsExpand && (
+      {isPreview && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {isCollapsed && note.photo_path && (
+          {note.photo_path && (
             <span
               className="inline-flex items-center gap-1 rounded-full border border-line bg-bg px-2.5 py-0.5 text-xs font-semibold text-ink-soft"
               aria-label="Photo attached"
@@ -328,11 +327,10 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, co
           )}
           <button
             type="button"
-            aria-expanded={expanded}
-            onClick={() => setExpanded((v) => !v)}
-            className="ml-auto inline-flex min-h-[36px] items-center gap-1 rounded-full px-2 text-xs font-semibold text-ink-soft transition-colors hover:text-primary"
+            onClick={() => onOpenFull?.()}
+            className="ml-auto inline-flex min-h-[36px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-card2"
           >
-            {expanded ? 'Show less ▴' : 'Tap to expand ▾'}
+            Read full note ↗
           </button>
         </div>
       )}

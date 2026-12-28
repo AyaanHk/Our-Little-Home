@@ -69,6 +69,7 @@ export function Sheet({
   if (!open) return null
 
   const isCentered = placement === 'center'
+  const centerRatio = size === 'media' ? 0.82 : 0.74
   const overlayStyle: CSSProperties | undefined = viewport
     ? { top: `${viewport.offsetTop}px`, height: `${viewport.height}px`, bottom: 'auto' }
     : undefined
@@ -78,7 +79,7 @@ export function Sheet({
           120,
           Math.min(
             Math.max(120, viewport.height - (isCentered ? 32 : 8)),
-            Math.floor(viewport.height * (isCentered ? 0.74 : 0.94)),
+            Math.floor(viewport.height * (isCentered ? centerRatio : 0.94)),
           ),
         )}px`,
       }
@@ -98,7 +99,11 @@ export function Sheet({
     return createPortal(
       <div
         style={overlayStyle}
-        className="sheet-backdrop fixed inset-0 z-50 flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6"
+        className={
+          isCentered
+            ? 'sheet-backdrop fixed inset-0 z-50 flex items-center justify-center overscroll-none scrim p-4 md:p-6'
+            : 'sheet-backdrop fixed inset-0 z-50 flex items-end justify-center overscroll-none scrim p-0 md:items-center md:p-6'
+        }
         onMouseDown={onClose}
       >
         <div
@@ -108,8 +113,13 @@ export function Sheet({
           aria-label={title}
           tabIndex={-1}
           data-sheet-size="media"
+          data-sheet-placement={placement}
           style={mediaStyle}
-          className="sheet-panel sheet-media pop-in safe-bottom flex max-h-[90dvh] flex-col overflow-hidden overscroll-contain rounded-t-bubble bg-bg shadow-lift md:rounded-bubble"
+          className={
+            isCentered
+              ? 'sheet-panel sheet-media pop-in flex max-h-[82dvh] flex-col overflow-hidden overscroll-contain rounded-bubble bg-bg shadow-lift'
+              : 'sheet-panel sheet-media pop-in safe-bottom flex max-h-[90dvh] flex-col overflow-hidden overscroll-contain rounded-t-bubble bg-bg shadow-lift md:rounded-bubble'
+          }
           onMouseDown={(e) => e.stopPropagation()}
         >
           <div className="sheet-header flex shrink-0 items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
@@ -148,7 +158,7 @@ export function Sheet({
         style={dynamicMaxHeight}
         className={
           isCentered
-            ? 'sheet-panel pop-in flex max-h-[74dvh] w-full max-w-md flex-col overflow-hidden overscroll-contain rounded-bubble bg-bg shadow-lift'
+            ? 'sheet-panel pop-in flex max-h-[74dvh] w-full max-w-lg flex-col overflow-hidden overscroll-contain rounded-bubble bg-bg shadow-lift'
             : 'sheet-panel pop-in safe-bottom flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden overscroll-contain rounded-t-bubble bg-bg shadow-lift md:rounded-bubble'
         }
         onMouseDown={(e) => e.stopPropagation()}
