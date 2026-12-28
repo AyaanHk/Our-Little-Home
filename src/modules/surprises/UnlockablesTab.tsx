@@ -1,0 +1,251 @@
+import { useCallback, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { markLocalProfileWrite, useAuth } from '../../app/AuthProvider'
+import { useRealtimeTables } from '../../app/CornerData'
+import { useTheme } from '../../app/ThemeProvider'
+import { useToast } from '../../app/Toast'
+import { LoadError } from '../../components/LoadError'
+import { Sheet } from '../../components/Sheet'
+import { SAVE_PROBLEM } from '../../lib/errors'
+import { playSoftSound } from '../../lib/sound'
+import { supabase } from '../../lib/supabase'
+import {
+  ACCENT_THEMES,
+  LOVE_NOTE_UNLOCKS,
+  type AccentThemeId,
+  type LoveNoteUnlockDef,
+} from '../../lib/surprises'
+import { useLoad } from '../../lib/useLoad'
+import { ROOM_ITEMS, softHaptic } from '../../lib/world'
+
+async function fetchUnlocks(): Promise<string[]> {
+  try {
+    const sync = await supabase.rpc('sync_rewards')
+    if (!sync.error && sync.data && typeof sync.data === 'object') {
+      const raw = (sync.data as { unlocks?: unknown }).unlocks
+      if (Array.isArray(raw)) {
+        return raw
+          .map((r) => (r && typeof r === 'object' ? String((r as { item_key?: unknown }).item_key ?? '') : ''))
+          .filter(Boolean)
+      }
+    }
+  } catch {
+    // Fall back to direct SELECT on room_unlocks if sync_rewards is not deployed yet.
+  }
+  const { data, error } = await supabase.from('room_unlocks').select('item_key')
+  if (error) throw error
+  return (data ?? []).map((r: { item_key: string }) => r.item_key).filter(Boolean)
+}
+
+export function UnlockablesTab() {
+  const { profile, refresh } = useAuth()
+  const { accent, setAccent } = useTheme()
+  const toast = useToast()
+  const [openNote, setOpenNote] = useState<LoveNoteUnlockDef | null>(null)
+  const [savingTheme, setSavingTheme] = useState<AccentThemeId | null>(null)
+
+  const load = useLoad(
+    useCallback(() => fetchUnlocks(), []),
+    `unlockables|${profile?.id ?? ''}`,
+  )
+  useRealtimeTables(['room_unlocks', 'profiles'], load.reload)
+
+  const unlockedSet = new Set(load.data ?? [])
+  const currentAccent = accent
+
+  async function applyAccent(themeId: AccentThemeId) {
+    if (!profile) return
+    setSavingTheme(themeId)
+    setAccent(themeId)
+    markLocalProfileWrite()
+    const { error } = await supabase
+      .from('profiles')
+      .update({ accent_theme: themeId })
+      .eq('id', profile.id)
+    setSavingTheme(null)
+    if (error) {
+      toast.show({ message: SAVE_PROBLEM })
+      return
+    }
+    playSoftSound('chime')
+    softHaptic()
+    await refresh()
+    const label = ACCENT_THEMES.find((t) => t.id === themeId)?.label ?? themeId
+    toast.show({ message: `Palette switched to ${label} ✨` })
+  }
+
+  if (load.loading && !load.data) {
+    return (
+      <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading unlockables">
+        <div className="skeleton-pulse h-36 rounded-card bg-card" />
+        <div className="skeleton-pulse h-44 rounded-card bg-card" />
+      </div>
+    )
+  }
+
+  if (load.failed && !load.data) {
+    return <LoadError onRetry={() => void load.reload()} />
+  }
+
+  const roomUnlockedCount = ROOM_ITEMS.filter((i) => unlockedSet.has(i.key)).length
+  const noteUnlockedCount = LOVE_NOTE_UNLOCKS.filter((n) => unlockedSet.has(n.key)).length
+
+  return (
+    <div className="flex flex-col gap-5">
+      <section className="card flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-heading text-xl font-semibold">Hidden Love Notes</h2>
+            <p className="text-sm text-ink-soft">Sealed romantic envelopes that open automatically as we reach milestones.</p>
+          </div>
+          <span className="rounded-full bg-card2 px-3 py-1 text-xs font-bold text-ink">
+            {noteUnlockedCount} / {LOVE_NOTE_UNLOCKS.length}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {LOVE_NOTE_UNLOCKS.map((note) => {
+            const unlocked = unlockedSet.has(note.key)
+            return (
+              <button
+                key={note.key}
+                type="button"
+                disabled={!unlocked}
+                onClick={() => {
+                  if (!unlocked) return
+                  playSoftSound('open')
+                  softHaptic()
+                  setOpenNote(note)
+                }}
+                className={`love-note-envelope flex min-h-[112px] flex-col items-start justify-between gap-2 text-left ${
+                  unlocked ? 'cursor-pointer' : 'love-note-sealed cursor-not-allowed'
+                }`}
+              >
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span className="love-note-seal" aria-hidden="true">
+                    {unlocked ? note.emoji : '🔒'}
+                  </span>
+                  <span className="text-xs font-bold text-ink-soft">
+                    {unlocked ? 'Tap to read ↗' : 'Locked'}
+                  </span>
+                </div>
+                <div>
+                  <p className="font-heading text-base font-semibold text-ink">{note.title}</p>
+                  <p className="text-xs text-ink-soft">
+                    {unlocked ? 'Unlocked for both of you 💗' : note.milestoneText}
+                  </p>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
+      <section className="card flex flex-col gap-3">
+        <div>
+          <h2 className="font-heading text-xl font-semibold">Bonus Accent Palettes</h2>
+          <p className="text-sm text-ink-soft">Pastel color themes unlocked by stars, streaks, and days of us — no shopping needed.</p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+          {ACCENT_THEMES.map((theme) => {
+            const unlocked = theme.unlockKey === null || unlockedSet.has(theme.unlockKey)
+            const active = currentAccent === theme.id
+            return (
+              <div
+                key={theme.id}
+                className={`flex flex-col justify-between gap-3 rounded-2xl p-3.5 ${
+                  active ? 'bg-card2 ring-2 ring-primary' : unlocked ? 'bg-bg' : 'bg-card2 opacity-75'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className="accent-swatch-dot shrink-0"
+                    style={{ backgroundColor: theme.swatch }}
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate font-heading text-sm font-semibold text-ink">
+                      <span aria-hidden="true" className="mr-1">{theme.emoji}</span>
+                      {theme.label}
+                    </p>
+                    <p className="text-xs text-ink-soft">{unlocked ? 'Unlocked' : theme.milestoneText}</p>
+                  </div>
+                </div>
+                {unlocked ? (
+                  <button
+                    type="button"
+                    aria-pressed={active}
+                    disabled={savingTheme === theme.id || active}
+                    onClick={() => void applyAccent(theme.id)}
+                    className={`${active ? 'btn-primary' : 'btn-soft'} w-full !min-h-[44px] !px-3 text-sm`}
+                  >
+                    {active ? 'Active ✓' : savingTheme === theme.id ? 'Applying…' : 'Apply'}
+                  </button>
+                ) : (
+                  <span className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-card px-3 text-xs font-semibold text-ink-soft">
+                    🔒 Locked
+                  </span>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </section>
+
+      <section className="card flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-heading text-xl font-semibold">Room &amp; Puppy Treasures</h2>
+            <p className="text-sm text-ink-soft">Decorations and accessories decorating our cozy room automatically.</p>
+          </div>
+          <Link to="/our-little-world/the-room" className="btn-soft !min-h-[44px] !px-4 text-sm">
+            Visit The Room →
+          </Link>
+        </div>
+        <p className="text-xs font-semibold text-ink-soft">
+          {roomUnlockedCount} / {ROOM_ITEMS.length} treasures unlocked
+        </p>
+        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-5">
+          {ROOM_ITEMS.map((item) => {
+            const unlocked = unlockedSet.has(item.key)
+            return (
+              <li
+                key={item.key}
+                className={`flex flex-col items-center gap-1 rounded-2xl p-3 text-center ${
+                  unlocked ? 'bg-done' : 'bg-card2 opacity-75'
+                }`}
+              >
+                <span aria-hidden="true" className="text-2xl">{unlocked ? item.emoji : '🔒'}</span>
+                <p className="font-heading text-xs font-semibold text-ink">{item.label}</p>
+                <p className="text-[11px] text-ink-soft">
+                  {unlocked ? (item.kind === 'accessory' ? 'Puppy accessory' : 'In the room') : item.milestoneText}
+                </p>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+
+      <Sheet
+        open={openNote !== null}
+        onClose={() => setOpenNote(null)}
+        title={openNote ? `${openNote.emoji} ${openNote.title}` : ''}
+        placement="center"
+        autoFocusField={false}
+      >
+        {openNote && (
+          <div className="flex flex-col gap-4">
+            <div className="love-note-envelope p-5">
+              <p className="font-hand text-2xl leading-relaxed text-ink">{openNote.body}</p>
+            </div>
+            <p className="text-xs text-ink-soft">Unlocked by: {openNote.milestoneText}</p>
+            <button type="button" onClick={() => setOpenNote(null)} className="btn-primary self-end">
+              Keep close 💗
+            </button>
+          </div>
+        )}
+      </Sheet>
+    </div>
+  )
+}

@@ -2,7 +2,7 @@
 
 A cozy, private web app & installable phone PWA built for two. React + Vite + TypeScript + Tailwind CSS on the frontend, Supabase for sign-in, Postgres, Row Level Security, Realtime, Storage & Edge Functions, and GitHub Pages for hosting — everything runs on free plans.
 
-> **Current release:** version 0.7.10 (Phase 7 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, 8-bloom flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), Play Together (Know-Me Quiz, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), live Realtime + Presence, and optional Web Push notifications.
+> **Current release:** version 0.8.0 (Phase 8 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, 8-bloom flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), Play Together (Know-Me Quiz, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), Surprises & Rewards (Stars, Unlockables, Daily Surprise Box, Badges), Settings Backup & Export (.zip), offline PWA app shell, live Realtime + Presence, and optional Web Push notifications.
 
 ---
 
@@ -51,10 +51,16 @@ A cozy, private web app & installable phone PWA built for two. React + Vite + Ty
   - **Adventure Wheel:** Animated SVG spin wheel with category and "Long-distance friendly" filters, "We did this!" photo completion flow, role-scoped 1–5 heart ratings, and average rating history.
   - **Goals Garden:** Shared 5-stage illustrated plant garden watered automatically by confirmed daily selfies and manually with "Water 🌱", plus a permanent bloomed shelf.
   - **Secret Wishlist:** Private-by-default wishlist with safe `https://` link validation, individual and by-occasion reveal toggles, and a partner "Got it / done 🎁" toggle.
+- **Surprises & Rewards:**
+  - **Stars:** Server-side star totals, per-person breakdown, activity groups, pet XP progress bar, milestone ladder (`50` → `1,000`), and latest 30 star entries (no shop, no spending — stars only grow Biscuit and unlock milestones automatically).
+  - **Unlockables:** 4 sealed romantic love-note envelopes, 5 bonus WCAG AA accent palettes (`Lavender Dream`, `Soft Mint`, `Warm Peach`, `Pastel Sky`, `Rose Gold`), and all 10 room & puppy treasures linked to The Room.
+  - **Daily Surprise Box:** One sweet surprise every local day (compliment, safe shared memory, tiny romantic dare, or cozy love fact) with pure-CSS unwrap animation, partner opened status, and a spoiler-free keepsake archive.
+  - **Badges:** 16 romantic & cozy badge medallions synced idempotently via `sync_rewards()` with earned/locked filters and centered detail popups.
+- **Offline PWA Shell & Backup Export:**
+  - Safe network-first app shell caching in `public/sw.js` (never caches Supabase API, Storage, Auth, Functions, or signed URLs), warm offline fallback page, 4 home-screen shortcuts, and a persistent offline write queue banner for safe text/mood/feeling/goal-water updates.
+  - **Backup & Export (.zip):** Zero-dependency full RLS-safe ZIP archive (`data/*.json`, `manifest.json`, and signed-URL media downloads) with a gentle 30-day reminder and restore guide.
 - **Notifications & Live Sync:** Always-on header 🔔 notification bell, per-module in-app & push toggles, timezone-aware quiet hours, optional phone Web Push (iOS 16.4+ Home Screen PWA & Android), and live Supabase Realtime with automatic polling fallback.
 - **Privacy First:** Locked strictly to **2 accounts** via PostgreSQL Row Level Security (RLS), private storage buckets, no public sign-ups, and a built-in **Password help** flow so either person can help the other back in without relying on email resets.
-
-> **Planned next:** Surprises & Rewards, full offline PWA shell & data export ZIP (Phase 8).
 
 ---
 
@@ -121,6 +127,7 @@ Open **Supabase Dashboard → SQL Editor → New query**. Copy and paste each fi
 27. `supabase/migrations/0027_wishlist_fulfill_approval.sql` — Adds owner-approval flow (`request_wishlist_fulfill` / `respond_wishlist_fulfill`) and irreversible completion for revealed Secret Wishlist items
 28. `supabase/migrations/0028_remove_coop_puzzles.sql` — Removes Co-op Puzzles (`puzzles` & `puzzle_messages` tables, RPCs, triggers, Realtime entries, `puzzlesUnsolved` snapshot key, and stale `puzzle_solved` feed rows) while keeping previously earned `star_ledger` XP intact
 29. `supabase/migrations/0029_phase7_audit_hardening.sql` — Phase 7 audit hardening: consolidates `award_stars_capped()`, revokes direct DELETE on locked `quiz_answers`/`this_or_that_choices`, blocks deleting completed/pending wishlist items, adds `wishlistFulfillPending` to `snapshot_play_adventures()`, enables cross-owner storage cleanup for deleted `adventures/` & `bucket/` photos, and locks direct `goals` progress updates behind `olc.goal_water`
+30. `supabase/migrations/0030_surprises_rewards_polish.sql` — Phase 8 Surprises & Rewards: adds `profiles.accent_theme`, `get_star_breakdown()`, safe `pick_daily_surprise_memory()`, `open_daily_surprise(date)`, updates `evaluate_room_unlocks()` (preserving all 10 `ROOM_ITEMS` + 4 love notes + 5 accent palettes), adds `sync_rewards()` (16 badges), adds `snapshot_surprises()` inside `get_corner_snapshot()`, and adds `daily_surprises` & `badges_earned` to `supabase_realtime`
 
 ---
 
@@ -182,6 +189,7 @@ In **Supabase Dashboard → Edge Functions → Secrets**:
    - This schedules `cleanup-selfies-hourly` (every hour) and `notify-due-every-5m` (every 5 minutes).
    - **Note if upgrading from v0.6.5:** Run migrations **`0023` through `0029`** in order in **SQL Editor → New query** (choose **Run with RLS**), then redeploy **`cleanup-selfies`** (**Verify JWT OFF**) and **`send-push`** (**Verify JWT ON**). Push notifications for Phase 7 modules start **opt-in (OFF)** by default in Settings → Notifications.
    - **Note if upgrading from v0.7.9:** Run **`supabase/migrations/0029_phase7_audit_hardening.sql`** in **SQL Editor → New query** (choose **Run with RLS**). No Edge Function code changed in `0.7.10` (redeploy `cleanup-selfies` and `send-push` only if you haven't redeployed them since `0023`/`0028`).
+   - **Note if upgrading from v0.7.10:** Run **`supabase/migrations/0030_surprises_rewards_polish.sql`** in **SQL Editor → New query** (choose **Run with RLS**). If you use Web Push notifications, also redeploy **`send-push`** (**Verify JWT ON**) so the new `surprise|badge|unlock` tags and updated default push settings match your app (Push defaults **ON** for all Memories, Know-Me Quiz & Us Trivia, Adventures except Adventure Wheel, and all Surprises & Rewards; `This or That` and `Adventure Wheel` remain optional).
 
 ---
 
@@ -216,6 +224,20 @@ If you want to customize the app or run it on your laptop:
 - **iPhone / iPad (Safari, iOS 16.4+):** Open your GitHub Pages URL in Safari → tap **Share → Add to Home Screen → Add**. Open the app from the Home Screen icon, then turn on push notifications in **Settings → Notifications** if configured.
 - **Android (Chrome / Samsung Internet):** Open your GitHub Pages URL → tap the browser menu → **Install app** / **Add to Home screen**.
 - **First sign-in:** The first time each person signs in, they'll choose what to be called (editable later in **Settings → Profile**). The "days of us" counter counts from **22 December 2026** (`app_settings.start_date`).
+
+---
+
+## Backup & Restore Guide
+1. Open **Settings → Backup & Export** and tap **Download full backup (.zip)**.
+2. Keep the downloaded `our-little-home-backup-YYYY-MM-DD.zip` somewhere safe (a gentle reminder appears every 30 days).
+3. Inside the ZIP you'll find:
+   - `manifest.json` — version, export date, record counts, and any skipped expired files (such as 24-hour selfies).
+   - `data/*.json` — readable JSON exports of your active tables (**strictly excluding** dropped Co-op Puzzles and secret `push_subscriptions`).
+   - `media/selfies/`, `media/memories/`, and `media/voice/` — downloaded photos and voice clips matching their original Supabase Storage paths.
+4. **Privacy note:** Because exports run with your own signed-in permissions (RLS), sealed future letters/capsules, private drafts, and hidden partner wishlist items stay protected and are excluded until they unlock or reveal.
+5. **To restore:** Unzip the archive, import any needed `data/*.json` rows via Supabase Table Editor or SQL, and upload the files from `media/` back into their matching private Storage buckets (`selfies`, `memories`, `voice`).
+
+> **Reminder when zipping this project folder:** Always exclude `.env`, `.env.local`, `*.personal.*`, `_test_tools/`, `dist/`, `node_modules/`, `.git/`, and `*.zip` so secrets never leak.
 
 ---
 

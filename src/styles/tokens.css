@@ -59,7 +59,7 @@
   --ink: #F6EAF2;
   --ink-soft: #D6C3D3;
   --line: #5E4B6C;
-  --primary: #E58DA9;
+  --primary: #E892AE;
   --on-primary: #2B2234;
   color-scheme: dark;
 
@@ -76,4 +76,57 @@
   --cloud: #6A5A88;
   --tower: #8B79A8;
   --done: #2F4A47;
+}
+
+/* Phase 8 unlocked accent palettes (WCAG AA >= 4.5:1 on --bg, --card, --card2, --on-primary) */
+:root[data-accent='lavender'] {
+  --primary: #6A47B5;
+  --line: #B9B4F5;
+  --card: color-mix(in srgb, var(--lavender) 50%, var(--cream));
+}
+:root[data-accent='mint'] {
+  --primary: #1F6E58;
+  --line: #8ECDB4;
+  --card: color-mix(in srgb, var(--mint) 55%, var(--cream));
+}
+:root[data-accent='peach'] {
+  --primary: #A34422;
+  --line: #F0B490;
+  --card: color-mix(in srgb, var(--peach) 52%, var(--cream));
+}
+:root[data-accent='sky'] {
+  --primary: #235D94;
+  --line: #9AC6EE;
+  --card: color-mix(in srgb, var(--sky) 50%, var(--cream));
+}
+:root[data-accent='rose_gold'] {
+  --primary: #943E54;
+  --line: #DF9BA8;
+  --card: color-mix(in srgb, var(--blush) 42%, var(--peach));
+}
+
+:root[data-theme='night'][data-accent='lavender'] {
+  --primary: #C8B4FA;
+  --line: #7B6AA8;
+  --card: #3A2F47;
+}
+:root[data-theme='night'][data-accent='mint'] {
+  --primary: #8FE0C4;
+  --line: #568A79;
+  --card: #3A2F47;
+}
+:root[data-theme='night'][data-accent='peach'] {
+  --primary: #F5B48E;
+  --line: #9C725D;
+  --card: #3A2F47;
+}
+:root[data-theme='night'][data-accent='sky'] {
+  --primary: #96CCF8;
+  --line: #5D7E9E;
+  --card: #3A2F47;
+}
+:root[data-theme='night'][data-accent='rose_gold'] {
+  --primary: #F0A8B8;
+  --line: #9A6674;
+  --card: #3A2F47;
 }

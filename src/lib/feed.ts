@@ -1,6 +1,7 @@
 import type { CornerData } from './cornerData'
 import { PATHS } from './paths'
 import { flowerOptionFor } from './reachOut'
+import { badgeFor, unlockableMetaFor } from './surprises'
 import { todayIn, whenPhrase } from './time'
 import { roomItemFor } from './world'
 
@@ -110,12 +111,46 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
     if (e.type === 'room_unlock') {
       const itemKey = typeof e.payload?.item_key === 'string' ? e.payload.item_key : ''
       if (!itemKey) continue
-      const itemLabel = roomItemFor(itemKey)?.label ?? itemKey.replace(/_/g, ' ')
+      const roomItem = roomItemFor(itemKey)
+      if (roomItem) {
+        items.push({
+          key: `event-${e.id}`,
+          emoji: '✨',
+          text: `Unlocked ${roomItem.label} for the room!`,
+          to: '/our-little-world/the-room',
+        })
+        continue
+      }
+      const meta = unlockableMetaFor(itemKey)
+      const label = meta?.label ?? itemKey.replace(/_/g, ' ')
       items.push({
         key: `event-${e.id}`,
-        emoji: '✨',
-        text: `Unlocked ${itemLabel} for the room!`,
-        to: '/our-little-world/the-room',
+        emoji: meta?.emoji ?? '✨',
+        text: meta?.kind === 'love_note' ? `Unlocked love note: ${label}!` : `Unlocked ${label}!`,
+        to: PATHS.unlockables,
+      })
+      continue
+    }
+
+    if (e.type === 'surprise_opened') {
+      const who = e.actor_id === meId ? 'You' : ((e.actor_id && names[e.actor_id]) || 'Someone')
+      items.push({
+        key: `event-${e.id}`,
+        emoji: '🎁',
+        text: `${who} opened today's Daily Surprise Box`,
+        to: PATHS.surprise,
+      })
+      continue
+    }
+
+    if (e.type === 'badge_earned') {
+      const badgeKey = typeof e.payload?.badge_key === 'string' ? e.payload.badge_key : ''
+      const badge = badgeFor(badgeKey)
+      items.push({
+        key: `event-${e.id}`,
+        emoji: badge?.emoji ?? '🏅',
+        text: badge ? `Earned badge: ${badge.title}!` : 'Earned a new badge together!',
+        to: PATHS.badges,
       })
       continue
     }

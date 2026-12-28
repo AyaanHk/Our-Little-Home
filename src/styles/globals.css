@@ -2148,3 +2148,210 @@ textarea {
     bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 4.25rem);
   }
 }
+
+/* ---------------------------------------------------------- Phase 8: Surprises & Rewards, Offline & Polish */
+@keyframes surprise-bounce {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  20% { transform: translateY(-10px) rotate(-3deg); }
+  45% { transform: translateY(-4px) rotate(3deg); }
+  70% { transform: translateY(-12px) rotate(-2deg); }
+}
+@keyframes surprise-lid-pop {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  60% { transform: translateY(-28px) rotate(-14deg); opacity: 1; }
+  100% { transform: translateY(-44px) rotate(-22deg); opacity: 0; }
+}
+@keyframes surprise-sparkle-burst {
+  0% { transform: scale(0.5) translateY(8px); opacity: 0; }
+  40% { transform: scale(1.12) translateY(-6px); opacity: 1; }
+  100% { transform: scale(1) translateY(-22px); opacity: 0; }
+}
+.surprise-box-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  padding: 1.5rem 1rem;
+  border-radius: 26px;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--butter) 48%, var(--card)) 0%,
+    color-mix(in srgb, var(--blush) 58%, var(--card2)) 100%
+  );
+  border: 1.5px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+:root[data-theme='night'] .surprise-box-stage {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--card2) 92%, var(--card)) 0%,
+    color-mix(in srgb, var(--primary) 18%, var(--card)) 100%
+  );
+}
+.surprise-box-lid {
+  transform-origin: left bottom;
+  transition: transform 0.25s ease;
+}
+.surprise-box-unwrapping {
+  animation: surprise-bounce 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.surprise-box-unwrapping .surprise-box-lid {
+  animation: surprise-lid-pop 0.65s ease-out forwards;
+}
+.surprise-box-sparkles {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  pointer-events: none;
+  font-size: 1.35rem;
+  animation: surprise-sparkle-burst 0.9s ease-out both;
+}
+
+.love-note-envelope {
+  position: relative;
+  border-radius: 22px;
+  padding: 1.1rem;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--cream) 88%, var(--blush)) 0%,
+    color-mix(in srgb, var(--blush) 52%, var(--card)) 100%
+  );
+  border: 1.5px solid color-mix(in srgb, var(--line) 75%, transparent);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--plum) 10%, transparent);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+:root[data-theme='night'] .love-note-envelope {
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--card2) 90%, var(--bg)) 0%,
+    color-mix(in srgb, var(--primary) 20%, var(--card)) 100%
+  );
+}
+.love-note-envelope:not(.love-note-sealed):hover {
+  transform: translateY(-2px);
+}
+.love-note-sealed {
+  opacity: 0.76;
+  border-style: dashed;
+}
+.love-note-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 1.25rem;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+.badge-medallion {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.45rem;
+  border-radius: 22px;
+  padding: 1rem 0.75rem;
+  min-height: 132px;
+  border: 1.5px solid color-mix(in srgb, var(--line) 55%, transparent);
+  transition: transform 0.15s ease;
+}
+.badge-medallion:active {
+  transform: scale(0.97);
+}
+.badge-medallion-earned {
+  background: linear-gradient(
+    170deg,
+    color-mix(in srgb, var(--butter) 42%, var(--card)) 0%,
+    var(--card) 100%
+  );
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+}
+:root[data-theme='night'] .badge-medallion-earned {
+  background: linear-gradient(
+    170deg,
+    color-mix(in srgb, var(--primary) 22%, var(--card2)) 0%,
+    var(--card) 100%
+  );
+}
+.badge-medallion-locked {
+  background: var(--card2);
+  opacity: 0.7;
+  border-style: dashed;
+}
+
+.offline-banner-pill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-radius: 18px;
+  padding: 0.65rem 0.9rem;
+  background: color-mix(in srgb, var(--butter) 62%, var(--card));
+  border: 1.5px solid color-mix(in srgb, var(--primary) 32%, var(--line));
+  color: var(--ink);
+}
+:root[data-theme='night'] .offline-banner-pill {
+  background: color-mix(in srgb, var(--card2) 95%, var(--primary));
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+}
+
+.milestone-sparkles {
+  position: relative;
+  overflow: hidden;
+}
+.milestone-sparkle-dot {
+  position: absolute;
+  pointer-events: none;
+  font-size: 0.95rem;
+  opacity: 0.65;
+  animation: bob 3.2s ease-in-out infinite;
+}
+
+.accent-swatch-dot {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 2px solid color-mix(in srgb, var(--ink) 20%, transparent);
+}
+
+.surprise-star-hero {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--butter) 52%, var(--card)) 0%,
+    color-mix(in srgb, var(--blush) 45%, var(--card2)) 100%
+  );
+  border: 1.5px solid color-mix(in srgb, var(--line) 65%, transparent);
+}
+:root[data-theme='night'] .surprise-star-hero {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--primary) 18%, var(--card2)) 0%,
+    var(--card) 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surprise-box-unwrapping,
+  .surprise-box-unwrapping .surprise-box-lid,
+  .surprise-box-sparkles,
+  .milestone-sparkle-dot {
+    animation: none !important;
+  }
+  .surprise-box-sparkles { display: none; }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .surprise-box-stage {
+    min-height: 160px;
+    padding: 1rem;
+  }
+}

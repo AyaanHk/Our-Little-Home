@@ -68,7 +68,7 @@ describe('NotificationsTab', () => {
     expect(container.textContent).toContain('Asia/Karachi')
     expect(container.textContent).toContain('In-app notifications and live updates are already working!')
 
-    // All 9 modules are present; Time Capsule & Memories and Play Together start ON; Surprises & Rewards starts OFF
+    // All 9 modules are present with requested push defaults
     const memoriesSwitch = container.querySelector('button[role="switch"][aria-label="Time Capsule & Memories"]') as HTMLButtonElement
     expect(memoriesSwitch.getAttribute('aria-checked')).toBe('true')
     const memoriesExpand = container.querySelector('button[aria-label="Expand Time Capsule & Memories options"]') as HTMLButtonElement
@@ -80,13 +80,36 @@ describe('NotificationsTab', () => {
     const capsulesPush = container.querySelector('button[role="switch"][aria-label="Push notification for Capsule Vault"]') as HTMLButtonElement
     expect(capsulesPush.getAttribute('aria-checked')).toBe('true')
     const timelinePush = container.querySelector('button[role="switch"][aria-label="Push notification for Timeline Path"]') as HTMLButtonElement
-    expect(timelinePush.getAttribute('aria-checked')).toBe('false')
+    expect(timelinePush.getAttribute('aria-checked')).toBe('true')
     const corkboardPush = container.querySelector('button[role="switch"][aria-label="Push notification for Photo Corkboard"]') as HTMLButtonElement
-    expect(corkboardPush.getAttribute('aria-checked')).toBe('false')
+    expect(corkboardPush.getAttribute('aria-checked')).toBe('true')
     const playSwitch = container.querySelector('button[role="switch"][aria-label="Play Together"]') as HTMLButtonElement
     expect(playSwitch.getAttribute('aria-checked')).toBe('true')
+    const playExpand = container.querySelector('button[aria-label="Expand Play Together options"]') as HTMLButtonElement
+    await act(async () => {
+      playExpand.click()
+    })
+    expect((container.querySelector('button[role="switch"][aria-label="Push notification for Know-Me Quiz"]') as HTMLButtonElement).getAttribute('aria-checked')).toBe('true')
+    expect((container.querySelector('button[role="switch"][aria-label="Push notification for This or That"]') as HTMLButtonElement).getAttribute('aria-checked')).toBe('false')
+    expect((container.querySelector('button[role="switch"][aria-label="Push notification for Us Trivia"]') as HTMLButtonElement).getAttribute('aria-checked')).toBe('true')
+    const adventuresExpand = container.querySelector('button[aria-label="Expand Adventures & Dreams options"]') as HTMLButtonElement
+    await act(async () => {
+      adventuresExpand.click()
+    })
+    expect((container.querySelector('button[role="switch"][aria-label="Push notification for Bucket List Map"]') as HTMLButtonElement).getAttribute('aria-checked')).toBe('true')
+    expect((container.querySelector('button[role="switch"][aria-label="Push notification for Adventure Wheel"]') as HTMLButtonElement).getAttribute('aria-checked')).toBe('false')
+    expect((container.querySelector('button[role="switch"][aria-label="Push notification for Goals Garden"]') as HTMLButtonElement).getAttribute('aria-checked')).toBe('true')
+    expect((container.querySelector('button[role="switch"][aria-label="Push notification for Secret Wishlist"]') as HTMLButtonElement).getAttribute('aria-checked')).toBe('true')
     const surprisesSwitch = container.querySelector('button[role="switch"][aria-label="Surprises & Rewards"]') as HTMLButtonElement
-    expect(surprisesSwitch.getAttribute('aria-checked')).toBe('false')
+    expect(surprisesSwitch.getAttribute('aria-checked')).toBe('true')
+    const surprisesExpand = container.querySelector('button[aria-label="Expand Surprises & Rewards options"]') as HTMLButtonElement
+    await act(async () => {
+      surprisesExpand.click()
+    })
+    const surpriseBoxPush = container.querySelector('button[role="switch"][aria-label="Push notification for Daily Surprise Box"]') as HTMLButtonElement
+    expect(surpriseBoxPush.getAttribute('aria-checked')).toBe('true')
+    expect((container.querySelector('button[role="switch"][aria-label="Push notification for Unlockables"]') as HTMLButtonElement).getAttribute('aria-checked')).toBe('true')
+    expect((container.querySelector('button[role="switch"][aria-label="Push notification for Badges"]') as HTMLButtonElement).getAttribute('aria-checked')).toBe('true')
     const worldPush = container.querySelector('button[role="switch"][aria-label="Push notification for Our Little World"]') as HTMLButtonElement
     expect(worldPush.getAttribute('aria-checked')).toBe('false')
 

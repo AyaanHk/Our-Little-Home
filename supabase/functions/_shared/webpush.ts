@@ -29,9 +29,9 @@ export const DEFAULT_ITEM_BY_TYPE: Record<string, boolean> = {
   adventureWheel: true,
   goalsGarden: true,
   wishlist: true,
-  unlockables: false,
-  surpriseBox: false,
-  badges: false,
+  unlockables: true,
+  surpriseBox: true,
+  badges: true,
 }
 
 export const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {
@@ -52,19 +52,19 @@ export const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {
   pet: false,
   room: false,
   capsules: true,
-  timeline: false,
-  corkboard: false,
+  timeline: true,
+  corkboard: true,
   onThisDay: true,
-  quiz: false,
+  quiz: true,
   thisOrThat: false,
-  trivia: false,
-  bucketList: false,
+  trivia: true,
+  bucketList: true,
   adventureWheel: false,
-  goalsGarden: false,
-  wishlist: false,
-  unlockables: false,
-  surpriseBox: false,
-  badges: false,
+  goalsGarden: true,
+  wishlist: true,
+  unlockables: true,
+  surpriseBox: true,
+  badges: true,
 }
 
 const LEGACY_GROUP_FALLBACK: Record<string, string> = {
@@ -81,6 +81,8 @@ const LEGACY_GROUP_FALLBACK: Record<string, string> = {
 export const ALLOWED_TYPES = new Set(Object.keys(DEFAULT_ITEM_BY_TYPE))
 
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/
+export const TAG_RE =
+  /^(note|promise|voice|letter|capsule|feeling|timeline|corkboard|quiz|tot|goal|bucket|adventure|wishlist|surprise|badge|unlock)-[a-zA-Z0-9-]{1,64}$/
 const ALLOWED_PUSH_HOST_RE =
   /^(fcm\.googleapis\.com|[a-z0-9-]+\.push\.services\.mozilla\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/i
 

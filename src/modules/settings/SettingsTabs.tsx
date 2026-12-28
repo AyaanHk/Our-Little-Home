@@ -1,24 +1,79 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { markLocalProfileWrite, useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useTheme, type ThemeMode } from '../../app/ThemeProvider'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { getLastExportedAt, isExportReminderDue } from '../../lib/exportZip'
+import {
+  canPromptInstall,
+  isStandalonePwa,
+  subscribeInstallPrompt,
+  triggerInstallPrompt,
+} from '../../lib/notifications'
+import { PATHS } from '../../lib/paths'
+import { getSoftSoundsEnabled, playSoftSound, setSoftSoundsEnabled } from '../../lib/sound'
 import { supabase } from '../../lib/supabase'
+import { ACCENT_THEMES, type AccentThemeId } from '../../lib/surprises'
+import { formatShortDate } from '../../lib/time'
 import { APP_VERSION } from '../../lib/version'
+
+const AVATAR_EMOJIS = ['🌸', '🌙', '☀️', '💗', '🍓', '☁️', '🌷', '🧸', '🦋', '✨', '🍑', '🐾'] as const
+
+const COMMON_TIMEZONES = [
+  'Asia/Karachi',
+  'UTC',
+  'Asia/Dubai',
+  'Asia/Kolkata',
+  'Asia/Tokyo',
+  'Asia/Singapore',
+  'Europe/London',
+  'Europe/Paris',
+  'Europe/Berlin',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'Australia/Sydney',
+]
 
 export function ProfileTab() {
   const { profile, other, refresh, signOut } = useAuth()
   const [name, setName] = useState(profile?.display_name ?? '')
   const [nick, setNick] = useState(other?.nickname ?? '')
+  const [avatar, setAvatar] = useState<string>(profile?.avatar ?? '')
+  const [timezone, setTimezone] = useState<string>(profile?.timezone ?? 'UTC')
   const [skipPose, setSkipPose] = useState(Boolean(profile?.skip_pose_prompt))
   const [nameMessage, setNameMessage] = useState('')
   const [nickMessage, setNickMessage] = useState('')
+  const [avatarMessage, setAvatarMessage] = useState('')
+  const [tzMessage, setTzMessage] = useState('')
   const [poseMessage, setPoseMessage] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     setSkipPose(Boolean(profile?.skip_pose_prompt))
   }, [profile?.skip_pose_prompt])
+
+  useEffect(() => {
+    setAvatar(profile?.avatar ?? '')
+  }, [profile?.avatar])
+
+  useEffect(() => {
+    setTimezone(profile?.timezone ?? 'UTC')
+  }, [profile?.timezone])
+
+  const timezoneChoices = useMemo(() => {
+    const detected = (() => {
+      try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+      } catch {
+        return 'UTC'
+      }
+    })()
+    const set = new Set<string>([...COMMON_TIMEZONES, detected, profile?.timezone || 'UTC'])
+    return Array.from(set).sort()
+  }, [profile?.timezone])
 
   if (!profile) return null
 
@@ -54,6 +109,44 @@ export function ProfileTab() {
     setBusy(false)
   }
 
+  async function saveAvatar(nextAvatar: string | null) {
+    if (!profile) return
+    setAvatar(nextAvatar ?? '')
+    setBusy(true)
+    setAvatarMessage('')
+    markLocalProfileWrite()
+    const { error } = await supabase
+      .from('profiles')
+      .update({ avatar: nextAvatar })
+      .eq('id', profile.id)
+    if (error) {
+      setAvatar(profile.avatar ?? '')
+      setAvatarMessage(SAVE_PROBLEM)
+    } else {
+      await refresh()
+      setAvatarMessage('Avatar saved ☁️')
+    }
+    setBusy(false)
+  }
+
+  async function saveTimezone(e: FormEvent) {
+    e.preventDefault()
+    if (!profile) return
+    setBusy(true)
+    setTzMessage('')
+    markLocalProfileWrite()
+    const { error } = await supabase
+      .from('profiles')
+      .update({ timezone })
+      .eq('id', profile.id)
+    if (error) setTzMessage(SAVE_PROBLEM)
+    else {
+      await refresh()
+      setTzMessage('Timezone saved ☁️')
+    }
+    setBusy(false)
+  }
+
   async function toggleSkipPose(next: boolean) {
     if (!profile) return
     setSkipPose(next)
@@ -83,6 +176,58 @@ export function ProfileTab() {
         </label>
         <p aria-live="polite" className="min-h-[1.25rem] text-sm text-ink-soft">{nameMessage}</p>
         <button className="btn-primary self-start" type="submit" disabled={busy}>Save</button>
+      </form>
+
+      <section className="card flex flex-col gap-3">
+        <h2 className="text-xl font-semibold">Avatar emoji</h2>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Pick an avatar emoji">
+          <button
+            type="button"
+            disabled={busy}
+            aria-pressed={avatar === ''}
+            onClick={() => void saveAvatar(null)}
+            className={`pill-tab !min-h-[44px] ${avatar === '' ? 'bg-primary text-on-primary shadow-soft' : 'bg-card2'}`}
+          >
+            Initial only
+          </button>
+          {AVATAR_EMOJIS.map((em) => {
+            const active = avatar === em
+            return (
+              <button
+                key={em}
+                type="button"
+                disabled={busy}
+                aria-pressed={active}
+                aria-label={`Choose avatar ${em}`}
+                onClick={() => void saveAvatar(em)}
+                className={`inline-flex h-11 w-11 items-center justify-center rounded-full text-xl transition-transform active:scale-95 ${
+                  active ? 'bg-primary text-on-primary shadow-soft ring-2 ring-primary' : 'bg-card2'
+                }`}
+              >
+                <span aria-hidden="true">{em}</span>
+              </button>
+            )
+          })}
+        </div>
+        <p role="status" aria-live="polite" className="min-h-[1.25rem] text-sm text-ink-soft">{avatarMessage}</p>
+      </section>
+
+      <form onSubmit={saveTimezone} className="card flex flex-col gap-3">
+        <label className="flex flex-col gap-1 text-sm font-semibold">
+          Your timezone
+          <select
+            className="field"
+            value={timezone}
+            onChange={(e) => setTimezone(e.target.value)}
+          >
+            {timezoneChoices.map((zone) => (
+              <option key={zone} value={zone}>{zone}</option>
+            ))}
+          </select>
+        </label>
+        <p className="text-xs text-ink-soft">Daily resets, quiet hours, and surprises follow your own local clock.</p>
+        <p aria-live="polite" className="min-h-[1.25rem] text-sm text-ink-soft">{tzMessage}</p>
+        <button className="btn-primary self-start" type="submit" disabled={busy}>Save timezone</button>
       </form>
 
       {other && (
@@ -130,31 +275,160 @@ const MODES: { id: ThemeMode; label: string }[] = [
 ]
 
 export function ThemeTab() {
-  const { mode, setMode } = useTheme()
+  const { mode, setMode, accent, setAccent } = useTheme()
+  const { profile, refresh } = useAuth()
+  const { data: corner } = useCornerData()
+  const [softSounds, setSoftSounds] = useState<boolean>(getSoftSoundsEnabled)
+  const [accentMsg, setAccentMsg] = useState('')
+  const [savingAccent, setSavingAccent] = useState(false)
+
+  const unlockedSet = new Set(corner?.unlockedItems ?? [])
+
+  async function pickAccent(id: AccentThemeId) {
+    setAccent(id)
+    setAccentMsg('')
+    if (!profile) return
+    setSavingAccent(true)
+    markLocalProfileWrite()
+    const { error } = await supabase
+      .from('profiles')
+      .update({ accent_theme: id })
+      .eq('id', profile.id)
+    setSavingAccent(false)
+    if (error) {
+      setAccentMsg(SAVE_PROBLEM)
+    } else {
+      playSoftSound('chime')
+      await refresh()
+      setAccentMsg('Palette saved ✨')
+    }
+  }
+
+  function handleSoundsToggle(next: boolean) {
+    setSoftSounds(next)
+    setSoftSoundsEnabled(next)
+    if (next) playSoftSound('chime', true)
+  }
+
   return (
-    <fieldset className="card flex flex-col gap-2">
-      <legend className="mb-1 font-heading text-lg font-semibold">How should it look?</legend>
-      {MODES.map((m) => (
-        <label key={m.id} className="flex min-h-[44px] items-center gap-3">
-          <input type="radio" name="theme" checked={mode === m.id} onChange={() => setMode(m.id)} className="h-5 w-5 accent-[var(--primary)]" />
-          {m.label}
+    <div className="flex flex-col gap-4">
+      <fieldset className="card flex flex-col gap-2">
+        <legend className="mb-1 font-heading text-lg font-semibold">How should it look?</legend>
+        {MODES.map((m) => (
+          <label key={m.id} className="flex min-h-[44px] items-center gap-3">
+            <input type="radio" name="theme" checked={mode === m.id} onChange={() => setMode(m.id)} className="h-5 w-5 accent-[var(--primary)]" />
+            {m.label}
+          </label>
+        ))}
+      </fieldset>
+
+      <section className="card flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-heading text-lg font-semibold">Accent palette</h2>
+          <Link to={PATHS.unlockables} className="text-xs font-semibold text-primary underline">
+            See unlock milestones →
+          </Link>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          {ACCENT_THEMES.map((t) => {
+            const unlocked = t.unlockKey === null || unlockedSet.has(t.unlockKey)
+            const active = accent === t.id
+            return (
+              <button
+                key={t.id}
+                type="button"
+                disabled={!unlocked || savingAccent}
+                aria-pressed={active}
+                onClick={() => void pickAccent(t.id)}
+                className={`flex min-h-[48px] items-center gap-2 rounded-2xl px-3 py-2 text-left text-sm font-semibold ${
+                  active
+                    ? 'bg-card2 ring-2 ring-primary'
+                    : unlocked
+                      ? 'bg-bg'
+                      : 'cursor-not-allowed bg-card2 opacity-60'
+                }`}
+              >
+                <span
+                  className="accent-swatch-dot shrink-0"
+                  style={{ backgroundColor: t.swatch }}
+                  aria-hidden="true"
+                />
+                <span className="truncate text-ink">
+                  {unlocked ? t.label : `🔒 ${t.label}`}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+        <p role="status" aria-live="polite" className="min-h-[1.25rem] text-xs text-ink-soft">{accentMsg}</p>
+      </section>
+
+      <section className="card flex flex-col gap-2">
+        <h2 className="font-heading text-lg font-semibold">Sound &amp; motion</h2>
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm font-semibold">
+          <input
+            type="checkbox"
+            checked={softSounds}
+            onChange={(e) => handleSoundsToggle(e.target.checked)}
+            className="h-5 w-5 accent-[var(--primary)]"
+          />
+          Soft UI sounds (gentle pops &amp; chimes)
         </label>
-      ))}
-    </fieldset>
+        <p className="text-xs text-ink-soft">
+          Animations automatically respect your device&apos;s <strong>Reduce Motion</strong> accessibility setting.
+        </p>
+      </section>
+    </div>
   )
 }
 
 export function AboutTab() {
+  const { profile } = useAuth()
   const { data } = useCornerData()
+  const [installable, setInstallable] = useState<boolean>(canPromptInstall)
+  const standalone = isStandalonePwa()
+  const lastExported = profile ? getLastExportedAt(profile.id) : null
+  const reminderDue = isExportReminderDue(lastExported)
+  const tz = profile?.timezone ?? 'UTC'
+
+  useEffect(() => subscribeInstallPrompt(() => setInstallable(canPromptInstall())), [])
+
   return (
-    <div className="card flex flex-col gap-2">
-      <p className="font-heading text-lg font-semibold">About this corner</p>
-      <p className="text-ink-soft">Version {APP_VERSION}</p>
-      {data?.usedLegacyFallback && (
-        <p role="status" className="rounded-2xl bg-card2 px-3 py-2 text-xs text-ink-soft">
-          A database update is waiting to be applied in Supabase — see README.md when you&apos;re ready.
+    <div className="flex flex-col gap-4">
+      <div className="card flex flex-col gap-2">
+        <p className="font-heading text-lg font-semibold">About this corner</p>
+        <p className="text-ink-soft">Version {APP_VERSION}</p>
+        <p className="text-sm text-ink-soft">
+          App mode: <strong className="text-ink">{standalone ? 'Installed on home screen ✨' : 'Running in browser'}</strong>
         </p>
-      )}
+        {!standalone && installable && (
+          <button
+            type="button"
+            className="btn-primary mt-1 self-start !min-h-[44px] text-sm"
+            onClick={() => void triggerInstallPrompt()}
+          >
+            Install app
+          </button>
+        )}
+        {data?.usedLegacyFallback && (
+          <p role="status" className="rounded-2xl bg-card2 px-3 py-2 text-xs text-ink-soft">
+            A database update is waiting to be applied in Supabase — see README.md when you&apos;re ready.
+          </p>
+        )}
+      </div>
+
+      <div className="card flex flex-col gap-2">
+        <p className="font-heading text-base font-semibold">Backup status</p>
+        <p className="text-sm text-ink-soft">
+          {lastExported
+            ? `Last backed up on ${formatShortDate(lastExported, tz)}.`
+            : 'No backup downloaded on this device yet.'}
+          {reminderDue ? ' Consider downloading a fresh backup ZIP this month.' : ''}
+        </p>
+        <Link to={PATHS.backup} className="btn-soft self-start !min-h-[44px] text-sm">
+          Open Backup &amp; Export →
+        </Link>
+      </div>
     </div>
   )
 }

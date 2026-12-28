@@ -2,6 +2,7 @@ import type { CornerData } from './cornerData'
 import { PATHS } from './paths'
 import { feelingMetaFor, flowerOptionFor, formatDuration, isBigHug } from './reachOut'
 import { supabase } from './supabase'
+import { badgeFor, isSurpriseOpenedBy, unlockableMetaFor } from './surprises'
 import { formatShortDateWithYearIfDifferent, whenPhrase } from './time'
 import { roomItemFor } from './world'
 
@@ -120,8 +121,8 @@ export const NOTIFICATION_MODULES: readonly NotificationModuleDef[] = [
     label: 'Time Capsule & Memories',
     submodules: [
       { key: 'capsules', label: 'Capsule Vault', defaultEnabled: true, defaultPush: true },
-      { key: 'timeline', label: 'Timeline Path', defaultEnabled: true, defaultPush: false },
-      { key: 'corkboard', label: 'Photo Corkboard', defaultEnabled: true, defaultPush: false },
+      { key: 'timeline', label: 'Timeline Path', defaultEnabled: true, defaultPush: true },
+      { key: 'corkboard', label: 'Photo Corkboard', defaultEnabled: true, defaultPush: true },
       { key: 'onThisDay', label: 'On This Day', defaultEnabled: true, defaultPush: true },
     ],
   },
@@ -130,9 +131,9 @@ export const NOTIFICATION_MODULES: readonly NotificationModuleDef[] = [
     emoji: '🎮',
     label: 'Play Together',
     submodules: [
-      { key: 'quiz', label: 'Know-Me Quiz', defaultEnabled: true, defaultPush: false },
+      { key: 'quiz', label: 'Know-Me Quiz', defaultEnabled: true, defaultPush: true },
       { key: 'thisOrThat', label: 'This or That', defaultEnabled: true, defaultPush: false },
-      { key: 'trivia', label: 'Us Trivia', defaultEnabled: true, defaultPush: false },
+      { key: 'trivia', label: 'Us Trivia', defaultEnabled: true, defaultPush: true },
     ],
   },
   {
@@ -140,10 +141,10 @@ export const NOTIFICATION_MODULES: readonly NotificationModuleDef[] = [
     emoji: '🗺️',
     label: 'Adventures & Dreams',
     submodules: [
-      { key: 'bucketList', label: 'Bucket List Map', defaultEnabled: true, defaultPush: false },
+      { key: 'bucketList', label: 'Bucket List Map', defaultEnabled: true, defaultPush: true },
       { key: 'adventureWheel', label: 'Adventure Wheel', defaultEnabled: true, defaultPush: false },
-      { key: 'goalsGarden', label: 'Goals Garden', defaultEnabled: true, defaultPush: false },
-      { key: 'wishlist', label: 'Secret Wishlist', defaultEnabled: true, defaultPush: false },
+      { key: 'goalsGarden', label: 'Goals Garden', defaultEnabled: true, defaultPush: true },
+      { key: 'wishlist', label: 'Secret Wishlist', defaultEnabled: true, defaultPush: true },
     ],
   },
   {
@@ -151,9 +152,9 @@ export const NOTIFICATION_MODULES: readonly NotificationModuleDef[] = [
     emoji: '🎁',
     label: 'Surprises & Rewards',
     submodules: [
-      { key: 'unlockables', label: 'Unlockables', defaultEnabled: false, defaultPush: false },
-      { key: 'surpriseBox', label: 'Daily Surprise Box', defaultEnabled: false, defaultPush: false },
-      { key: 'badges', label: 'Badges', defaultEnabled: false, defaultPush: false },
+      { key: 'unlockables', label: 'Unlockables', defaultEnabled: true, defaultPush: true },
+      { key: 'surpriseBox', label: 'Daily Surprise Box', defaultEnabled: true, defaultPush: true },
+      { key: 'badges', label: 'Badges', defaultEnabled: true, defaultPush: true },
     ],
   },
 ]
@@ -567,6 +568,22 @@ export function buildNotifications(
     })
   }
 
+  // 6e. Phase 8 unopened Daily Surprise Box
+  const surpriseOpened =
+    typeof corner.dailySurpriseOpenedByMe === 'boolean'
+      ? corner.dailySurpriseOpenedByMe
+      : isSurpriseOpenedBy(corner.surprise, meId)
+  if (prefs.items.surpriseBox && !surpriseOpened) {
+    items.push({
+      key: `notif-surprise-box-${corner.day}`,
+      emoji: '🎁',
+      title: "Today's Daily Surprise Box is waiting",
+      subtitle: 'Tap to unwrap your sweet daily treat',
+      to: PATHS.surprise,
+      unread: true,
+    })
+  }
+
   // 7. Sealed letters on the way (non-unread info)
   if (prefs.items.letters) {
     for (const u of corner.upcomingLetters) {
@@ -625,16 +642,44 @@ export function buildNotifications(
         unread: false,
         createdAt: e.created_at,
       })
-    } else if (e.type === 'room_unlock' && prefs.items.room) {
+    } else if (e.type === 'room_unlock') {
       const itemKey = typeof e.payload?.item_key === 'string' ? e.payload.item_key : ''
       if (!itemKey) continue
-      const label = roomItemFor(itemKey)?.label ?? itemKey.replace(/_/g, ' ')
+      const roomItem = roomItemFor(itemKey)
+      if (roomItem) {
+        if (!prefs.items.room) continue
+        items.push({
+          key: `notif-event-${e.id}`,
+          emoji: '✨',
+          title: `Unlocked ${roomItem.label} for the room!`,
+          subtitle: 'Visit Our Little World',
+          to: '/our-little-world/the-room',
+          unread: false,
+          createdAt: e.created_at,
+        })
+      } else {
+        if (!prefs.items.unlockables) continue
+        const meta = unlockableMetaFor(itemKey)
+        const label = meta?.label ?? itemKey.replace(/_/g, ' ')
+        items.push({
+          key: `notif-unlock-${itemKey}`,
+          emoji: meta?.emoji ?? '✨',
+          title: meta?.kind === 'love_note' ? `Unlocked love note: ${label}` : `Unlocked ${label}!`,
+          subtitle: 'Open Unlockables in Surprises & Rewards',
+          to: PATHS.unlockables,
+          unread: false,
+          createdAt: e.created_at,
+        })
+      }
+    } else if (e.type === 'badge_earned' && prefs.items.badges) {
+      const badgeKey = typeof e.payload?.badge_key === 'string' ? e.payload.badge_key : ''
+      const badge = badgeFor(badgeKey)
       items.push({
-        key: `notif-event-${e.id}`,
-        emoji: '✨',
-        title: `Unlocked ${label} for the room!`,
-        subtitle: 'Visit Our Little World',
-        to: '/our-little-world/the-room',
+        key: `notif-badge-${badgeKey || e.id}`,
+        emoji: badge?.emoji ?? '🏅',
+        title: badge ? `Badge earned: ${badge.title}` : 'Earned a new badge together!',
+        subtitle: 'View your shelf in Surprises & Rewards',
+        to: PATHS.badges,
         unread: false,
         createdAt: e.created_at,
       })

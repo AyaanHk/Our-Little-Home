@@ -60,6 +60,8 @@ const REALTIME_TABLES = [
   'bucket_places',
   'adventure_ideas',
   'wishlist_items',
+  'daily_surprises',
+  'badges_earned',
 ] as const
 
 interface RealtimeChangePayload {

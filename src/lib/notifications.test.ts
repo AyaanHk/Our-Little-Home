@@ -29,7 +29,8 @@ const emptyCorner = (over: Partial<CornerData> = {}): CornerData => ({
   pet: null,
   totalStars: 0,
   unlockedItems: [],
-  surprise: null,
+  surprise: { content: { opened_by: ['me'] } },
+  dailySurpriseOpenedByMe: true,
   carePackagesUnseen: 0,
   feelingsUnseen: 0,
   recentFeelings: [],
@@ -61,23 +62,29 @@ describe('notification preferences and quiet hours', () => {
     expect(DEFAULT_ITEM_PREFS.adventureWheel).toBe(true)
     expect(DEFAULT_ITEM_PREFS.goalsGarden).toBe(true)
     expect(DEFAULT_ITEM_PREFS.wishlist).toBe(true)
-    expect(DEFAULT_ITEM_PREFS.badges).toBe(false)
+    expect(DEFAULT_ITEM_PREFS.unlockables).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.surpriseBox).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.badges).toBe(true)
 
-    expect(DEFAULT_PUSH_PREFS.quiz).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.quiz).toBe(true)
     expect(DEFAULT_PUSH_PREFS.thisOrThat).toBe(false)
-    expect(DEFAULT_PUSH_PREFS.trivia).toBe(false)
-    expect(DEFAULT_PUSH_PREFS.bucketList).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.trivia).toBe(true)
+    expect(DEFAULT_PUSH_PREFS.bucketList).toBe(true)
     expect(DEFAULT_PUSH_PREFS.adventureWheel).toBe(false)
-    expect(DEFAULT_PUSH_PREFS.goalsGarden).toBe(false)
-    expect(DEFAULT_PUSH_PREFS.wishlist).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.goalsGarden).toBe(true)
+    expect(DEFAULT_PUSH_PREFS.wishlist).toBe(true)
+    expect(DEFAULT_PUSH_PREFS.unlockables).toBe(true)
+    expect(DEFAULT_PUSH_PREFS.surpriseBox).toBe(true)
+    expect(DEFAULT_PUSH_PREFS.badges).toBe(true)
 
     expect(DEFAULT_PUSH_PREFS.selfies).toBe(true)
     expect(DEFAULT_PUSH_PREFS.notes).toBe(true)
     expect(DEFAULT_PUSH_PREFS.moodOrb).toBe(true)
     expect(DEFAULT_PUSH_PREFS.pet).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.room).toBe(false)
     expect(DEFAULT_PUSH_PREFS.capsules).toBe(true)
-    expect(DEFAULT_PUSH_PREFS.timeline).toBe(false)
-    expect(DEFAULT_PUSH_PREFS.corkboard).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.timeline).toBe(true)
+    expect(DEFAULT_PUSH_PREFS.corkboard).toBe(true)
     expect(DEFAULT_PUSH_PREFS.onThisDay).toBe(true)
   })
 
@@ -268,6 +275,23 @@ describe('buildNotifications', () => {
     expect(isDeletableNotificationKey('notif-wishlist-w-1')).toBe(true)
     expect(isDeletableNotificationKey('notif-wishlist-for-me-2026-12-10-3')).toBe(false)
     expect(isDeletableNotificationKey('notif-wishlist-approval-2026-12-10-2')).toBe(false)
+  })
+
+  it('surfaces unopened Daily Surprise Box, badge_earned, and Phase 8 love-note/theme unlock notifications', () => {
+    const corner = emptyCorner({
+      surprise: { content: { opened_by: [] } },
+      dailySurpriseOpenedByMe: false,
+      events: [
+        { id: 'e-bdg', type: 'badge_earned', actor_id: 'other', payload: { badge_key: 'first_selfie' }, created_at: NOW.toISOString() },
+        { id: 'e-ln', type: 'room_unlock', actor_id: 'other', payload: { item_key: 'love_note_1' }, created_at: NOW.toISOString() },
+        { id: 'e-th', type: 'room_unlock', actor_id: 'other', payload: { item_key: 'theme_lavender' }, created_at: NOW.toISOString() },
+      ],
+    })
+    const list = buildNotifications(corner, names, 'me', 'UTC', NOW)
+    expect(list.some((i) => i.key === 'notif-surprise-box-2026-12-16' && i.unread && i.to === PATHS.surprise)).toBe(true)
+    expect(list.some((i) => i.key === 'notif-badge-first_selfie' && i.to === PATHS.badges)).toBe(true)
+    expect(list.some((i) => i.key === 'notif-unlock-love_note_1' && i.to === PATHS.unlockables)).toBe(true)
+    expect(list.some((i) => i.key === 'notif-unlock-theme_lavender' && i.to === PATHS.unlockables)).toBe(true)
   })
 
   it('persists per-device bell last-opened timestamp and generates spoiler-free push titles', () => {

@@ -216,6 +216,9 @@ describe('loadCornerData single-RPC snapshot fast path', () => {
       activeGoals: 4,
       bucketDreaming: 6,
       revealedWishlistForMe: 1,
+      badgesCount: 3,
+      unlockablesCount: 5,
+      dailySurpriseOpenedByMe: true,
     }
 
     rpcMock.mockResolvedValueOnce({ data: baseSnapshot, error: null })
@@ -253,6 +256,9 @@ describe('loadCornerData single-RPC snapshot fast path', () => {
     expect(weekday.activeGoals).toBe(4)
     expect(weekday.bucketDreaming).toBe(6)
     expect(weekday.revealedWishlistForMe).toBe(1)
+    expect(weekday.badgesCount).toBe(3)
+    expect(weekday.unlockablesCount).toBe(5)
+    expect(weekday.dailySurpriseOpenedByMe).toBe(true)
     expect(weekday.recentNotes).toBe(3)
     expect(weekday.weeklyRecap).toBeNull()
 
@@ -325,6 +331,15 @@ describe('loadCornerData single-RPC snapshot fast path', () => {
           error: null,
         })
       }
+      if (table === 'badges_earned') {
+        return makeQuery({ data: [{ id: 'b1' }, { id: 'b2' }], error: null })
+      }
+      if (table === 'room_unlocks') {
+        return makeQuery({ data: [{ id: 'u1', item_key: 'cozy_rug', unlocked_at: '2026-12-10T00:00:00Z' }], error: null })
+      }
+      if (table === 'daily_surprises') {
+        return makeQuery({ data: [{ content: { opened_by: ['me'] } }], error: null })
+      }
       return makeQuery({ data: [], error: null })
     })
 
@@ -337,6 +352,9 @@ describe('loadCornerData single-RPC snapshot fast path', () => {
     expect(res.activeGoals).toBe(1)
     expect(res.bucketDreaming).toBe(1)
     expect(res.revealedWishlistForMe).toBe(1)
+    expect(res.badgesCount).toBe(2)
+    expect(res.unlockablesCount).toBe(1)
+    expect(res.dailySurpriseOpenedByMe).toBe(true)
     expect(res.capsulesWaiting).toBe(1)
     expect(res.unlockedCapsulesWaiting?.[0]?.title).toBe('Legacy cap')
     expect(fromMock).toHaveBeenCalled()

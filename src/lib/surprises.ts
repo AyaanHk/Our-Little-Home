@@ -1,0 +1,475 @@
+import { ROOM_ITEMS, roomItemFor } from './world'
+
+export type BadgeCategory = 'love' | 'habits' | 'play' | 'adventures' | 'milestones'
+
+export interface BadgeDef {
+  key: string
+  emoji: string
+  title: string
+  description: string
+  howToEarn: string
+  category: BadgeCategory
+}
+
+export interface BadgeEarnedRow {
+  id: string
+  badge_key: string
+  earned_at: string
+}
+
+/**
+ * All 16 romantic & cozy badges matching `public.sync_rewards()` in `0030_surprises_rewards_polish.sql`.
+ */
+export const BADGES: readonly BadgeDef[] = [
+  {
+    key: 'first_selfie',
+    emoji: '📸',
+    title: 'First Smile Together',
+    description: 'Your very first confirmed daily selfie lives right here in our little album.',
+    howToEarn: 'Confirm your first selfie in Show Up',
+    category: 'habits',
+  },
+  {
+    key: 'streak_7',
+    emoji: '🔥',
+    title: 'Seven-Day Spark',
+    description: 'A full week of showing up for each other, glowing softly even through busy days.',
+    howToEarn: 'Reach a 7-day Show Up streak',
+    category: 'habits',
+  },
+  {
+    key: 'streak_30',
+    emoji: '🌟',
+    title: 'Golden Month Duo',
+    description: 'Thirty sweet days of smiling faces and keeping our little promise alive.',
+    howToEarn: 'Reach a 30-day Show Up streak',
+    category: 'milestones',
+  },
+  {
+    key: 'night_owl_duo',
+    emoji: '🦉',
+    title: 'Night Owl Duo',
+    description: 'Late-night feelings and whispered notes when the whole world is asleep.',
+    howToEarn: 'Share 3 feelings or notes between 11 PM and 4 AM',
+    category: 'love',
+  },
+  {
+    key: 'love_letter_writer',
+    emoji: '💌',
+    title: 'Hopeless Romantics',
+    description: 'Sealing handwritten words for future mornings makes every day sweeter.',
+    howToEarn: 'Send 3 letters in the Mailbox',
+    category: 'love',
+  },
+  {
+    key: 'voice_keeper',
+    emoji: '🎙️',
+    title: 'Voice Note Keepers',
+    description: 'Little audio hugs saved on the shelf to replay whenever you miss that voice.',
+    howToEarn: 'Leave 5 voice notes in the Voice Note Drawer',
+    category: 'love',
+  },
+  {
+    key: 'capsule_dreamer',
+    emoji: '🔮',
+    title: 'Time Travelers',
+    description: 'Tucking secret keepsakes away for our future selves to unwrap with happy tears.',
+    howToEarn: 'Seal 3 capsules in the Capsule Vault',
+    category: 'milestones',
+  },
+  {
+    key: 'garden_keepers',
+    emoji: '🌷',
+    title: 'Garden Keepers',
+    description: 'Growing shared dreams step by step until every little seed bursts into bloom.',
+    howToEarn: 'Complete 3 goals in the Goals Garden',
+    category: 'adventures',
+  },
+  {
+    key: 'quiz_soulmates',
+    emoji: '💞',
+    title: 'Soulmates in Sync',
+    description: 'You know each other down to the tiniest quirks, cravings, and secret wishes.',
+    howToEarn: 'Both answer 5 Know-Me Quiz questions',
+    category: 'play',
+  },
+  {
+    key: 'this_or_that_sync',
+    emoji: '✨',
+    title: 'Two Hearts, One Pick',
+    description: 'Even when picking blindly, your hearts keep reaching for the very same thing.',
+    howToEarn: 'Match on 5 This or That pairs',
+    category: 'play',
+  },
+  {
+    key: 'world_travelers',
+    emoji: '🗺️',
+    title: 'Dream Chasers',
+    description: 'Turning pinned daydreams into real memories stamped across our map.',
+    howToEarn: 'Stamp 3 bucket list places as visited',
+    category: 'adventures',
+  },
+  {
+    key: 'wish_granters',
+    emoji: '🎁',
+    title: 'Wish Granters',
+    description: 'Quietly remembering a revealed wish and making it come true.',
+    howToEarn: 'Complete 1 revealed item on the Secret Wishlist',
+    category: 'adventures',
+  },
+  {
+    key: 'star_collectors_250',
+    emoji: '⭐',
+    title: 'Stargazers',
+    description: 'Two hundred and fifty shining stars collected from everyday sweetness.',
+    howToEarn: 'Collect 250 total stars together',
+    category: 'milestones',
+  },
+  {
+    key: 'day_100_together',
+    emoji: '💯',
+    title: '100 Days of Us',
+    description: 'One hundred soft mornings, cozy check-ins, and growing love.',
+    howToEarn: 'Celebrate 100 days of us',
+    category: 'milestones',
+  },
+  {
+    key: 'cuddle_keepers',
+    emoji: '🤗',
+    title: 'Cuddle Keepers',
+    description: 'Ten tiny taps of warmth—hugs, kisses, flowers, and "miss you"s sent across the screen.',
+    howToEarn: 'Send 10 feelings in Reach Out',
+    category: 'love',
+  },
+  {
+    key: 'sweet_scribes',
+    emoji: '🌸',
+    title: 'Sweet Scribes',
+    description: 'Filling our gratitude jar and daily notes with affection worth keeping forever.',
+    howToEarn: 'Save 10 published daily notes or gratitude hearts',
+    category: 'habits',
+  },
+]
+
+export interface LoveNoteUnlockDef {
+  key: string
+  emoji: string
+  title: string
+  milestoneText: string
+  body: string
+}
+
+/**
+ * 4 hidden romantic love notes unlocked automatically via `evaluate_room_unlocks()` in `0030`.
+ */
+export const LOVE_NOTE_UNLOCKS: readonly LoveNoteUnlockDef[] = [
+  {
+    key: 'love_note_1',
+    emoji: '💌',
+    title: 'For the Spark',
+    milestoneText: '50 stars or 2 confirmed selfies',
+    body: 'We started this little home just to stay close in the small moments. Already, your smiles and tiny check-ins are my favorite notification in the whole world. Thank you for showing up with your whole warm heart.',
+  },
+  {
+    key: 'love_note_2',
+    emoji: '💗',
+    title: 'For Showing Up',
+    milestoneText: '150 stars or a 7-day streak',
+    body: 'A hundred and fifty stars of laughter, sleepy hellos, and choosing each other on purpose. Every time I open this corner, I fall a little softer for the cozy rhythm we are building together.',
+  },
+  {
+    key: 'love_note_3',
+    emoji: '🌙',
+    title: 'Under the Same Moon',
+    milestoneText: '350 stars or 30 days of us',
+    body: 'No matter how loud the day gets or how many miles sit between us, this little page is proof that my favorite place on earth will always be wherever you are.',
+  },
+  {
+    key: 'love_note_4',
+    emoji: '💖',
+    title: 'Forever Keepsake',
+    milestoneText: '750 stars or 100 days of us',
+    body: 'Look at everything we saved here—hundreds of stars, sweet notes, whispered wishes, and tiny adventures. If I could choose a thousand lifetimes, I would still build this little home with you in every single one.',
+  },
+]
+
+export type AccentThemeId = 'blush' | 'lavender' | 'mint' | 'peach' | 'sky' | 'rose_gold'
+
+export interface AccentThemeDef {
+  id: AccentThemeId
+  label: string
+  emoji: string
+  unlockKey: string | null
+  milestoneText: string
+  swatch: string
+}
+
+/**
+ * Accent palettes matching `profiles_accent_theme_valid` & `evaluate_room_unlocks()` in `0030`.
+ * `'blush'` is unlocked by default for everyone.
+ */
+export const ACCENT_THEMES: readonly AccentThemeDef[] = [
+  {
+    id: 'blush',
+    label: 'Blush Rose',
+    emoji: '🌸',
+    unlockKey: null,
+    milestoneText: 'Always unlocked',
+    swatch: '#B34065',
+  },
+  {
+    id: 'lavender',
+    label: 'Lavender Dream',
+    emoji: '💜',
+    unlockKey: 'theme_lavender',
+    milestoneText: '50 stars or pet level 2',
+    swatch: '#6A47B5',
+  },
+  {
+    id: 'mint',
+    label: 'Soft Mint',
+    emoji: '🌿',
+    unlockKey: 'theme_mint',
+    milestoneText: '100 stars or 3-day streak',
+    swatch: '#1F6E58',
+  },
+  {
+    id: 'peach',
+    label: 'Warm Peach',
+    emoji: '🍑',
+    unlockKey: 'theme_peach',
+    milestoneText: '200 stars or pet level 4',
+    swatch: '#A34422',
+  },
+  {
+    id: 'sky',
+    label: 'Pastel Sky',
+    emoji: '☁️',
+    unlockKey: 'theme_sky',
+    milestoneText: '350 stars or 7-day streak',
+    swatch: '#235D94',
+  },
+  {
+    id: 'rose_gold',
+    label: 'Rose Gold',
+    emoji: '✨',
+    unlockKey: 'theme_rose_gold',
+    milestoneText: '600 stars or 100 days of us',
+    swatch: '#943E54',
+  },
+]
+
+export interface StarMilestone {
+  stars: number
+  label: string
+  rewardHint: string
+  emoji: string
+}
+
+/**
+ * Milestone ladder (NO shop, NO spending — stars only drive levels and automatic unlocks).
+ */
+export const STAR_LADDER: readonly StarMilestone[] = [
+  { stars: 50, label: 'Twinkling Start', rewardHint: 'Fairy lights, Love Note #1 & Lavender Dream', emoji: '✨' },
+  { stars: 100, label: 'Warm Glow', rewardHint: 'Window plant & Soft Mint palette', emoji: '🪴' },
+  { stars: 250, label: 'Starry Keepsake', rewardHint: 'Cloud mobile & Stargazers badge', emoji: '☁️' },
+  { stars: 500, label: 'Golden Constellation', rewardHint: 'Tiny scarf for Biscuit', emoji: '🧣' },
+  { stars: 1000, label: 'Moonlight Home', rewardHint: 'Moon lamp for the room', emoji: '🌙' },
+]
+
+export const STAR_REASON_LABELS: Record<string, { label: string; emoji: string; group: string }> = {
+  selfie_confirmed: { label: 'Selfie confirmed', emoji: '📸', group: 'Show Up' },
+  selfie_confirm_review: { label: 'Confirmed a selfie', emoji: '✅', group: 'Show Up' },
+  show_up_both: { label: 'Both showed up bonus', emoji: '🌟', group: 'Show Up' },
+  pet_fed_snack: { label: 'Fed a snack', emoji: '🍓', group: 'Our Little World' },
+  pet_cuddle: { label: 'Petted & cuddled', emoji: '🐾', group: 'Our Little World' },
+  pet_play: { label: 'Playtime together', emoji: '🎾', group: 'Our Little World' },
+  mood_orb: { label: 'Shared mood orb', emoji: '☁️', group: 'Mood & Weather' },
+  note: { label: 'Daily note', emoji: '🌸', group: 'Daily Notes' },
+  gratitude: { label: 'Gratitude jar heart', emoji: '💛', group: 'Daily Notes' },
+  question_answer: { label: 'Question of the Day', emoji: '💭', group: 'Daily Notes' },
+  weekly_review: { label: 'Sunday weekly review', emoji: '📖', group: 'Daily Notes' },
+  capsule_sealed: { label: 'Sealed a time capsule', emoji: '🔮', group: 'Memories' },
+  quiz_answer: { label: 'Know-Me Quiz', emoji: '🎲', group: 'Play Together' },
+  this_or_that: { label: 'This or That', emoji: '💞', group: 'Play Together' },
+  puzzle_solved: { label: 'Past puzzle bonus', emoji: '🧩', group: 'Play Together' },
+  goal_completed: { label: 'Goal bloomed', emoji: '🌷', group: 'Adventures' },
+  bucket_place: { label: 'Pinned a dream place', emoji: '🗺️', group: 'Adventures' },
+  bucket_visited: { label: 'Visited a bucket place', emoji: '📍', group: 'Adventures' },
+  adventure_done: { label: 'Finished an adventure', emoji: '🎡', group: 'Adventures' },
+  daily_surprise: { label: 'Daily Surprise Box', emoji: '🎁', group: 'Daily Surprise' },
+}
+
+export interface StarReasonRow {
+  reason: string
+  total: number
+  count: number
+}
+
+export interface StarLedgerRecentRow {
+  id: string
+  user_id: string
+  amount: number
+  reason: string
+  created_at: string
+}
+
+export interface StarBreakdown {
+  total: number
+  myTotal: number
+  otherTotal: number
+  todayEarned: number
+  myTodayEarned: number
+  byReason: StarReasonRow[]
+  recent: StarLedgerRecentRow[]
+}
+
+export function badgeFor(key: string): BadgeDef | undefined {
+  return BADGES.find((b) => b.key === key)
+}
+
+export function loveNoteFor(key: string): LoveNoteUnlockDef | undefined {
+  return LOVE_NOTE_UNLOCKS.find((n) => n.key === key)
+}
+
+export function accentThemeFor(id: string | null | undefined): AccentThemeDef {
+  return ACCENT_THEMES.find((t) => t.id === id) ?? ACCENT_THEMES[0]
+}
+
+export function accentThemeByUnlockKey(key: string): AccentThemeDef | undefined {
+  return ACCENT_THEMES.find((t) => t.unlockKey === key)
+}
+
+export function isRoomItemKey(key: string): boolean {
+  return ROOM_ITEMS.some((i) => i.key === key)
+}
+
+export function unlockableMetaFor(key: string): { label: string; emoji: string; kind: 'room' | 'love_note' | 'theme' } | null {
+  const room = roomItemFor(key)
+  if (room) return { label: room.label, emoji: room.emoji, kind: 'room' }
+  const note = loveNoteFor(key)
+  if (note) return { label: note.title, emoji: note.emoji, kind: 'love_note' }
+  const theme = accentThemeByUnlockKey(key)
+  if (theme) return { label: `${theme.label} palette`, emoji: theme.emoji, kind: 'theme' }
+  return null
+}
+
+export function isAccentThemeUnlocked(id: string, unlockedKeys: Iterable<string>): boolean {
+  const def = ACCENT_THEMES.find((t) => t.id === id)
+  if (!def) return false
+  if (def.unlockKey === null) return true
+  const set = unlockedKeys instanceof Set ? unlockedKeys : new Set(unlockedKeys)
+  return set.has(def.unlockKey)
+}
+
+export function unlockedAccentThemes(unlockedKeys: Iterable<string>): AccentThemeDef[] {
+  const set = unlockedKeys instanceof Set ? unlockedKeys : new Set(unlockedKeys)
+  return ACCENT_THEMES.filter((t) => t.unlockKey === null || set.has(t.unlockKey))
+}
+
+export interface GroupedBadges {
+  earned: (BadgeDef & { earnedAt: string })[]
+  locked: BadgeDef[]
+}
+
+export function groupBadges(earnedRows: readonly Pick<BadgeEarnedRow, 'badge_key' | 'earned_at'>[]): GroupedBadges {
+  const map = new Map<string, string>()
+  for (const row of earnedRows) {
+    if (row.badge_key && !map.has(row.badge_key)) {
+      map.set(row.badge_key, row.earned_at)
+    }
+  }
+  const earned: (BadgeDef & { earnedAt: string })[] = []
+  const locked: BadgeDef[] = []
+  for (const def of BADGES) {
+    const earnedAt = map.get(def.key)
+    if (earnedAt !== undefined) earned.push({ ...def, earnedAt })
+    else locked.push(def)
+  }
+  return { earned, locked }
+}
+
+export interface NextMilestoneInfo {
+  currentStars: number
+  next: StarMilestone | null
+  remaining: number
+  pct: number
+}
+
+export function computeNextMilestone(totalStars: number): NextMilestoneInfo {
+  const safe = Math.max(0, Math.floor(Number.isFinite(totalStars) ? totalStars : 0))
+  const next = STAR_LADDER.find((m) => safe < m.stars) ?? null
+  if (!next) {
+    return { currentStars: safe, next: null, remaining: 0, pct: 100 }
+  }
+  const idx = STAR_LADDER.indexOf(next)
+  const prevTarget = idx > 0 ? STAR_LADDER[idx - 1].stars : 0
+  const span = Math.max(1, next.stars - prevTarget)
+  const pct = Math.max(0, Math.min(100, Math.round(((safe - prevTarget) / span) * 100)))
+  return { currentStars: safe, next, remaining: Math.max(0, next.stars - safe), pct }
+}
+
+export function isSurpriseOpenedBy(
+  surprise: { content?: Record<string, unknown> | null } | null | undefined,
+  userId: string | null | undefined,
+): boolean {
+  if (!userId || !surprise?.content) return false
+  const opened = surprise.content.opened_by
+  return Array.isArray(opened) && opened.includes(userId)
+}
+
+export function labelForStarReason(reason: string): { label: string; emoji: string; group: string } {
+  const known = STAR_REASON_LABELS[reason]
+  if (known) return known
+  const pretty = reason.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  return { label: pretty || 'Sweet moment', emoji: '⭐', group: 'Other' }
+}
+
+export function groupStarReasons(rows: readonly StarReasonRow[]): { group: string; total: number; count: number }[] {
+  const map = new Map<string, { group: string; total: number; count: number }>()
+  for (const r of rows) {
+    const meta = labelForStarReason(r.reason)
+    const cur = map.get(meta.group) ?? { group: meta.group, total: 0, count: 0 }
+    cur.total += Number(r.total) || 0
+    cur.count += Number(r.count) || 0
+    map.set(meta.group, cur)
+  }
+  return Array.from(map.values()).sort((a, b) => b.total - a.total || a.group.localeCompare(b.group))
+}
+
+export function parseStarBreakdown(raw: unknown): StarBreakdown | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const o = raw as Record<string, unknown>
+  const num = (v: unknown) => {
+    const n = Number(v)
+    return Number.isFinite(n) ? n : 0
+  }
+  const byReason: StarReasonRow[] = Array.isArray(o.byReason)
+    ? o.byReason
+        .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
+        .map((r) => ({ reason: String(r.reason ?? ''), total: num(r.total), count: num(r.count) }))
+        .filter((r) => r.reason.length > 0)
+    : []
+  const recent: StarLedgerRecentRow[] = Array.isArray(o.recent)
+    ? o.recent
+        .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
+        .map((r) => ({
+          id: String(r.id ?? ''),
+          user_id: String(r.user_id ?? ''),
+          amount: num(r.amount),
+          reason: String(r.reason ?? ''),
+          created_at: String(r.created_at ?? ''),
+        }))
+        .filter((r) => r.id.length > 0)
+    : []
+
+  return {
+    total: num(o.total),
+    myTotal: num(o.myTotal),
+    otherTotal: num(o.otherTotal),
+    todayEarned: num(o.todayEarned),
+    myTodayEarned: num(o.myTodayEarned),
+    byReason,
+    recent,
+  }
+}

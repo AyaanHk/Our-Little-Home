@@ -1,0 +1,111 @@
+import {
+  ACCENT_THEMES,
+  BADGES,
+  LOVE_NOTE_UNLOCKS,
+  STAR_LADDER,
+  accentThemeFor,
+  badgeFor,
+  computeNextMilestone,
+  groupBadges,
+  groupStarReasons,
+  isAccentThemeUnlocked,
+  isRoomItemKey,
+  isSurpriseOpenedBy,
+  labelForStarReason,
+  loveNoteFor,
+  parseStarBreakdown,
+  unlockableMetaFor,
+  unlockedAccentThemes,
+} from './surprises'
+import { ROOM_ITEMS } from './world'
+
+describe('surprises catalog & helpers', () => {
+  it('defines 16 romantic/cozy badges, 4 hidden love notes, 6 accent themes, and keeps all 10 ROOM_ITEMS intact', () => {
+    expect(BADGES).toHaveLength(16)
+    expect(new Set(BADGES.map((b) => b.key)).size).toBe(16)
+    expect(LOVE_NOTE_UNLOCKS).toHaveLength(4)
+    expect(ACCENT_THEMES).toHaveLength(6)
+    expect(STAR_LADDER.map((m) => m.stars)).toEqual([50, 100, 250, 500, 1000])
+    expect(ROOM_ITEMS).toHaveLength(10)
+    for (const item of ROOM_ITEMS) {
+      expect(isRoomItemKey(item.key)).toBe(true)
+      expect(unlockableMetaFor(item.key)).toMatchObject({ label: item.label, kind: 'room' })
+    }
+    expect(badgeFor('quiz_soulmates')?.title).toBe('Soulmates in Sync')
+    expect(loveNoteFor('love_note_1')?.title).toBe('For the Spark')
+    expect(accentThemeFor('lavender').id).toBe('lavender')
+    expect(accentThemeFor('unknown').id).toBe('blush')
+    expect(unlockableMetaFor('love_note_2')).toMatchObject({ kind: 'love_note', label: 'For Showing Up', emoji: '💗' })
+    expect(unlockableMetaFor('theme_mint')).toMatchObject({ kind: 'theme', emoji: '🌿' })
+    expect(unlockableMetaFor('nope')).toBeNull()
+  })
+
+  it('groups earned and locked badges cleanly and deduplicates repeated rows', () => {
+    const grouped = groupBadges([
+      { badge_key: 'first_selfie', earned_at: '2026-12-22T10:00:00Z' },
+      { badge_key: 'first_selfie', earned_at: '2026-12-23T10:00:00Z' },
+      { badge_key: 'cuddle_keepers', earned_at: '2026-12-24T10:00:00Z' },
+    ])
+    expect(grouped.earned).toHaveLength(2)
+    expect(grouped.earned[0].earnedAt).toBe('2026-12-22T10:00:00Z')
+    expect(grouped.locked).toHaveLength(BADGES.length - 2)
+  })
+
+  it('computes star ladder milestones accurately', () => {
+    expect(computeNextMilestone(0)).toMatchObject({ next: { stars: 50 }, remaining: 50, pct: 0 })
+    expect(computeNextMilestone(25)).toMatchObject({ next: { stars: 50 }, remaining: 25, pct: 50 })
+    expect(computeNextMilestone(100)).toMatchObject({ next: { stars: 250 }, remaining: 150, pct: 0 })
+    expect(computeNextMilestone(1200)).toEqual({ currentStars: 1200, next: null, remaining: 0, pct: 100 })
+  })
+
+  it('checks accent theme unlocks with blush always unlocked by default', () => {
+    expect(isAccentThemeUnlocked('blush', [])).toBe(true)
+    expect(isAccentThemeUnlocked('lavender', [])).toBe(false)
+    expect(isAccentThemeUnlocked('lavender', ['theme_lavender'])).toBe(true)
+    expect(isAccentThemeUnlocked('nonexistent', ['theme_lavender'])).toBe(false)
+    expect(unlockedAccentThemes(['theme_mint', 'theme_sky']).map((t) => t.id)).toEqual(['blush', 'mint', 'sky'])
+  })
+
+  it('checks daily surprise opened_by array safely', () => {
+    expect(isSurpriseOpenedBy({ content: { opened_by: ['a', 'b'] } }, 'a')).toBe(true)
+    expect(isSurpriseOpenedBy({ content: { opened_by: ['b'] } }, 'a')).toBe(false)
+    expect(isSurpriseOpenedBy({ content: {} }, 'a')).toBe(false)
+    expect(isSurpriseOpenedBy(null, 'a')).toBe(false)
+  })
+
+  it('groups star reasons and parses get_star_breakdown() payloads safely', () => {
+    expect(labelForStarReason('daily_surprise').group).toBe('Daily Surprise')
+    expect(labelForStarReason('mystery_event').label).toBe('Mystery Event')
+
+    const grouped = groupStarReasons([
+      { reason: 'note', total: 15, count: 3 },
+      { reason: 'gratitude', total: 10, count: 2 },
+      { reason: 'daily_surprise', total: 5, count: 1 },
+    ])
+    expect(grouped).toEqual([
+      { group: 'Daily Notes', total: 25, count: 5 },
+      { group: 'Daily Surprise', total: 5, count: 1 },
+    ])
+
+    expect(parseStarBreakdown(null)).toBeNull()
+    expect(
+      parseStarBreakdown({
+        total: 55,
+        myTotal: 30,
+        otherTotal: 25,
+        todayEarned: 10,
+        myTodayEarned: 5,
+        byReason: [{ reason: 'daily_surprise', total: 5, count: 1 }],
+        recent: [{ id: 'r1', user_id: 'a', amount: 5, reason: 'daily_surprise', created_at: '2026-12-28T00:00:00Z' }],
+      }),
+    ).toEqual({
+      total: 55,
+      myTotal: 30,
+      otherTotal: 25,
+      todayEarned: 10,
+      myTodayEarned: 5,
+      byReason: [{ reason: 'daily_surprise', total: 5, count: 1 }],
+      recent: [{ id: 'r1', user_id: 'a', amount: 5, reason: 'daily_surprise', created_at: '2026-12-28T00:00:00Z' }],
+    })
+  })
+})

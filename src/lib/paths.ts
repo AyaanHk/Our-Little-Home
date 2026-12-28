@@ -3,7 +3,10 @@ export const PATHS = {
   selfie: '/show-up/todays-booth',
   question: '/daily-notes/question-of-the-day',
   feedPet: '/our-little-world/pet-corner',
+  stars: '/surprises/stars',
+  unlockables: '/surprises/unlockables',
   surprise: '/surprises/daily-surprise-box',
+  badges: '/surprises/badges',
   sendFeeling: '/reach-out/send-a-feeling',
   promises: '/reach-out/little-promises',
   mailbox: '/reach-out/mailbox',
@@ -22,4 +25,5 @@ export const PATHS = {
   goalsGarden: '/adventures/goals-garden',
   wishlist: '/adventures/secret-wishlist',
   notifications: '/settings/notifications',
+  backup: '/settings/backup',
 } as const

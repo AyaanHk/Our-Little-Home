@@ -106,7 +106,7 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     vi.useRealTimers()
   })
 
-  it('subscribes to all 27 tables, debounces burst events, dismisses local notifications on delete, and polls when disconnected', async () => {
+  it('subscribes to all 29 tables, debounces burst events, dismisses local notifications on delete, and polls when disconnected', async () => {
     function Probe() {
       const { realtimeConnected, realtimeTick } = useCornerData()
       return <div data-testid="probe">{`${realtimeConnected}|${realtimeTick}`}</div>
@@ -121,7 +121,9 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     })
 
     expect(loadMock).toHaveBeenCalledTimes(1)
-    expect(channelState.handlers.length).toBe(27)
+    expect(channelState.handlers.length).toBe(29)
+    expect(channelState.handlers.some((h) => h.table === 'daily_surprises')).toBe(true)
+    expect(channelState.handlers.some((h) => h.table === 'badges_earned')).toBe(true)
 
     // Subscribe succeeds -> connected = true, safety poll is 60s
     await act(async () => {

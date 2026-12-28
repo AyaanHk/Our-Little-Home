@@ -1,3 +1,31 @@
+# Changes — Version 0.8.0 (Phase 8: Surprises & Rewards, Backup ZIP & PWA Polish)
+
+- **Database & Edge Functions (`0030_surprises_rewards_polish.sql`, `reset_before_launch.sql`, `rls_test.sql` Section 42):**
+  - Added `profiles.accent_theme` (`blush`, `lavender`, `mint`, `peach`, `sky`, `rose_gold`) with check constraints and own-row update grant, plus `profiles_avatar_len` and `profiles_timezone_len` checks.
+  - Added `public.get_star_breakdown()` (server-side total, per-user totals, local-day earned stars, grouped reason totals, and latest 30 entries) to avoid PostgREST's 1,000-row cap.
+  - Added `public.open_daily_surprise(date)` with 4 romantic kinds (`compliment`, safe real `memory`, `challenge`, `fact`), internal `pick_daily_surprise_memory()` strictly excluding drafts, soft-deleted rows, unrevealed wishlist items, and locked capsules/letters, idempotent `content->'opened_by'` tracking for `TodayRibbon`, and once-per-day 5-star awards via `award_stars_capped()`.
+  - Updated `public.evaluate_room_unlocks()` preserving all 10 existing `ROOM_ITEMS` and adding 4 hidden romantic love notes (`love_note_1`–`love_note_4`) plus 5 bonus accent palettes (`theme_lavender`, `theme_mint`, `theme_peach`, `theme_sky`, `theme_rose_gold`).
+  - Added `public.sync_rewards()` evaluating 16 romantic/cozy badges idempotently, emitting `badge_earned` events, and returning `{ badges, unlocks }`.
+  - Added `public.snapshot_surprises()` merged into `get_corner_snapshot()` (exact 6 params preserved), kept rewards tables SELECT-only for `authenticated`, and added `daily_surprises` & `badges_earned` to `supabase_realtime` (`27 → 29` Realtime tables).
+  - Updated `supabase/functions/_shared/webpush.ts`, `send-push/index.ts`, and `functions.test.ts` (3-way parity: flipped `unlockables`, `surpriseBox`, `badges` `DEFAULT_ITEM_BY_TYPE` to `true`, kept `DEFAULT_PUSH_BY_TYPE` `false`, extended `TAG_RE` with `|surprise|badge|unlock`).
+- **Surprises & Rewards Module (`src/modules/surprises/`):**
+  - Replaced stub `index.ts` with lazy-loaded `index.tsx` and 4 full tabs:
+    - `StarsTab.tsx`: shared star balance hero, pet XP progress bar, activity breakdown, milestone ladder (`50` → `1,000`), and recent 30 star moments (no shop, no spending).
+    - `UnlockablesTab.tsx`: hidden love-note envelopes (floating centered `Caveat` `Sheet`), bonus accent palette picker, and all 10 `ROOM_ITEMS` linked to The Room.
+    - `DailySurpriseBoxTab.tsx`: illustrated gift box with pure-CSS bounce/sparkle unwrap animation, partner opened status pill, and spoiler-free past surprises archive.
+    - `BadgesTab.tsx`: 16-badge romantic & cozy medallion shelf with scrollable Earned/Locked filter pills and centered detail `Sheet`.
+- **Settings Completion & Export Everything ZIP (`src/modules/settings/`):**
+  - Added `BackupExportTab.tsx` backed by zero-dependency pure-TS Store ZIP builder `src/lib/exportZip.ts` (32 active tables excluding dropped Co-op Puzzles and `push_subscriptions`, `.range()` pagination, signed-URL media downloads, `manifest.json`, 30-day gentle reminder, privacy notice, and restore guide).
+  - Enhanced `ProfileTab` (avatar emoji picker + IANA timezone selector), `ThemeTab` (unlocked accent palette picker + soft UI sounds toggle + reduced-motion note), and `AboutTab` (PWA install status/prompt + backup status link). Kept `NotificationsTab` and `SecurityTab` intact.
+- **PWA Offline Shell & Romantic Polish:**
+  - Upgraded `public/sw.js` with `caches`-guarded `olc-shell-v0.8.0` offline shell (network-first HTML with warm fallback, stale-while-revalidate static assets, never caches Supabase or signed URLs, preserves all Web Push handlers).
+  - Added 4 home-screen shortcuts to `public/manifest.webmanifest`.
+  - Added `src/components/OfflineBanner.tsx` + `src/lib/offlineQueue.ts` (safe offline text/mood/feeling/goal-water queue with auto-sync toast) mounted in `Layout.tsx`.
+  - Added WCAG AA-verified `data-accent` palettes (light & night) in `tokens.css` wired via `ThemeProvider.tsx`, plus yearly anniversary support and pure-CSS heart sparkles in `DayMilestoneBanner.tsx`.
+- **Version sync:** Bumped to `0.8.0` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.7.10 (Phase 7 Audit Hardening & Polish)
 
 - **Database & RLS Hardening (`0029_phase7_audit_hardening.sql`):**

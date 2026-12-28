@@ -33,5 +33,31 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Today's Selfie",
+      "short_name": "Selfie",
+      "url": "./show-up/todays-booth",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Send a Feeling",
+      "short_name": "Feeling",
+      "url": "./reach-out/send-a-feeling",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Add a Note",
+      "short_name": "Note",
+      "url": "./daily-notes/sweet-things-little-wishes",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Daily Surprise",
+      "short_name": "Surprise",
+      "url": "./surprises/daily-surprise-box",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    }
   ]
 }

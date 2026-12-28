@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from './AuthProvider'
+import { useTheme } from './ThemeProvider'
 import { MODULES } from './modules'
+import { OfflineBanner } from '../components/OfflineBanner'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { Sheet } from '../components/Sheet'
 import { JumpMenu } from '../components/JumpMenu'
@@ -16,6 +18,7 @@ import { buildBadges } from '../lib/badges'
 import { resolveSiteName } from '../lib/brand'
 import { daysOfUs, greetingEmojiFor, greetingFor } from '../lib/time'
 import { preferredName } from '../lib/names'
+import type { AccentThemeId } from '../lib/surprises'
 
 const NAV = [
   { to: '/', label: 'Home', emoji: '☁️', end: true },
@@ -28,12 +31,19 @@ const DESKTOP_PRIMARY_IDS = new Set(['daily-notes', 'show-up', 'reach-out', 'mem
 
 function Shell() {
   const { settings, profile } = useAuth()
+  const { setAccent } = useTheme()
   const { data } = useCornerData()
   const [moreOpen, setMoreOpen] = useState(false)
   const [desktopMoreOpen, setDesktopMoreOpen] = useState(false)
   const [jumpOpen, setJumpOpen] = useState(false)
   const desktopMoreRef = useRef<HTMLDivElement>(null)
   const location = useLocation()
+
+  useEffect(() => {
+    if (profile?.accent_theme) {
+      setAccent(profile.accent_theme as AccentThemeId)
+    }
+  }, [profile?.accent_theme, setAccent])
 
   useEffect(() => {
     setMoreOpen(false)
@@ -167,6 +177,7 @@ function Shell() {
       </header>
 
       <main className="app-main safe-x mx-auto max-w-5xl px-4 pb-40 pt-4 md:pb-10">
+        <OfflineBanner />
         <Outlet />
       </main>
 

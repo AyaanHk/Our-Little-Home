@@ -641,11 +641,11 @@ describe('send-push', () => {
     })
     expect(await (await send({ type: 'timeline', title: 'Timeline', body: 'Added!' })).json()).toEqual({
       ok: true,
-      skipped: 'disabled',
+      skipped: 'unconfigured',
     })
     expect(await (await send({ type: 'corkboard', title: 'Corkboard', body: 'Pinned!' })).json()).toEqual({
       ok: true,
-      skipped: 'disabled',
+      skipped: 'unconfigured',
     })
     expect(await (await send({ type: 'onThisDay', title: 'On This Day', body: 'Look back!' })).json()).toEqual({
       ok: true,
@@ -766,18 +766,19 @@ describe('send-push', () => {
         expect(phase6Res.status).toBe(200)
       }
 
-      // Accepts Phase 7 TAG_RE prefixes and keeps Phase 7 push opt-in by default
+      // Accepts Phase 7 TAG_RE prefixes: quiz, goalsGarden, bucketList, wishlist default ON;
+      // thisOrThat and adventureWheel stay opt-in (disabled) by default.
       h.state.profileRows = [
         { id: 'A', timezone: 'UTC', notification_prefs: {} },
         { id: 'B', timezone: 'UTC', notification_prefs: {} },
       ]
-      for (const [type, tag] of [
-        ['quiz', 'quiz-q-1'],
-        ['thisOrThat', 'tot-t-1'],
-        ['goalsGarden', 'goal-g-1'],
-        ['bucketList', 'bucket-b-1'],
-        ['adventureWheel', 'adventure-a-1'],
-        ['wishlist', 'wishlist-w-1'],
+      for (const [type, tag, expectDefaultSent] of [
+        ['quiz', 'quiz-q-1', true],
+        ['thisOrThat', 'tot-t-1', false],
+        ['goalsGarden', 'goal-g-1', true],
+        ['bucketList', 'bucket-b-1', true],
+        ['adventureWheel', 'adventure-a-1', false],
+        ['wishlist', 'wishlist-w-1', true],
       ] as const) {
         const p7DefaultRes = await send({
           type,
@@ -786,7 +787,11 @@ describe('send-push', () => {
           body: 'Phase 7 update.',
         })
         expect(p7DefaultRes.status).toBe(200)
-        expect(await p7DefaultRes.json()).toEqual({ ok: true, skipped: 'disabled' })
+        if (expectDefaultSent) {
+          expect(await p7DefaultRes.json()).toMatchObject({ ok: true, sent: 1 })
+        } else {
+          expect(await p7DefaultRes.json()).toEqual({ ok: true, skipped: 'disabled' })
+        }
       }
       h.state.profileRows = [
         { id: 'A', timezone: 'UTC', notification_prefs: {} },
@@ -826,6 +831,54 @@ describe('send-push', () => {
         body: 'Should be rejected.',
       })
       expect(removedTypeRes.status).toBe(400)
+
+      // Accepts Phase 8 TAG_RE prefixes (surprise-, badge-, unlock-) with default push ON
+      h.state.profileRows = [
+        { id: 'A', timezone: 'UTC', notification_prefs: {} },
+        { id: 'B', timezone: 'UTC', notification_prefs: {} },
+      ]
+      for (const [type, tag] of [
+        ['surpriseBox', 'surprise-s-1'],
+        ['badges', 'badge-b-1'],
+        ['unlockables', 'unlock-u-1'],
+      ] as const) {
+        const p8DefaultRes = await send({
+          type,
+          tag,
+          title: 'Our Little Home',
+          body: 'Phase 8 update.',
+        })
+        expect(p8DefaultRes.status).toBe(200)
+        expect(await p8DefaultRes.json()).toMatchObject({ ok: true, sent: 1 })
+      }
+      h.state.profileRows = [
+        { id: 'A', timezone: 'UTC', notification_prefs: {} },
+        {
+          id: 'B',
+          timezone: 'UTC',
+          notification_prefs: {
+            keepDeletedNotifications: false,
+            items: { surpriseBox: true, badges: true, unlockables: true },
+            push: { surpriseBox: true, badges: true, unlockables: true },
+          },
+        },
+      ]
+      for (const [type, tag] of [
+        ['surpriseBox', 'surprise-s-1'],
+        ['badges', 'badge-b-1'],
+        ['unlockables', 'unlock-u-1'],
+      ] as const) {
+        const p8Res = await send({
+          type,
+          tag,
+          title: 'Our Little Home',
+          body: 'Phase 8 update.',
+          renotify: false,
+          keepDeletedSkip: true,
+        })
+        expect(p8Res.status).toBe(200)
+        expect(await p8Res.json()).toMatchObject({ ok: true, sent: 1 })
+      }
     } finally {
       fetchSpy.mockRestore()
     }
@@ -1041,7 +1094,7 @@ describe('notify-due', () => {
     expect(hostReMatch(sendPush)).toBe(hostReMatch(shared))
     expect(hostReMatch(notifyDue)).toBe(hostReMatch(shared))
 
-    for (const key of ['capsules: true', 'timeline: false', 'corkboard: false', 'onThisDay: true']) {
+    for (const key of ['capsules: true', 'timeline: true', 'corkboard: true', 'onThisDay: true']) {
       expect(shared).toContain(key)
       expect(sendPush).toContain(key)
     }
@@ -1053,10 +1106,16 @@ describe('notify-due', () => {
       'adventureWheel: true',
       'goalsGarden: true',
       'wishlist: true',
+      'unlockables: true',
+      'surpriseBox: true',
+      'badges: true',
     ]) {
       expect(shared).toContain(key)
       expect(sendPush).toContain(key)
     }
+    const tagReMatch = (src: string) => src.match(/TAG_RE\s*=\s*\n?\s*(\/[^\n]+\/)/)?.[1]
+    expect(tagReMatch(sendPush)).toBe(tagReMatch(shared))
+    expect(tagReMatch(shared)).toContain('surprise|badge|unlock')
     const parseMap = (src: string, name: string): Record<string, boolean> => {
       const m = src.match(new RegExp(`${name}[^=]*=\\s*\\{([\\s\\S]*?)\\n\\}`))
       expect(m, `${name} not found`).toBeTruthy()

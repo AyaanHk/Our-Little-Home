@@ -1,15 +1,137 @@
-/* global self, URL, setTimeout */
-// sw-version: 0.7.10
-// Our Little Home — minimal Web Push service worker (Phase 5)
-// Intentionally does NOT cache app assets yet (deferred to Phase 8 PWA polish)
-// so GitHub Pages updates never get stuck behind stale caches.
+/* global self, URL, setTimeout, caches, fetch, Response */
+// sw-version: 0.8.0
+// Our Little Home — Web Push + safe offline app-shell service worker (Phase 8)
+// - Network-first for HTML navigations with warm offline fallback.
+// - Stale-while-revalidate for same-origin static assets.
+// - NEVER caches Supabase API, Storage, Auth, Functions, or signed URLs.
 
-self.addEventListener('install', () => {
+const SHELL_CACHE = 'olc-shell-v0.8.0'
+const SHELL_URLS = ['./', './index.html', './manifest.webmanifest']
+const OFFLINE_HTML =
+  '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+  '<title>Our Little Home — Offline</title>' +
+  '<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;' +
+  'font-family:system-ui,-apple-system,sans-serif;background:#FFF8F0;color:#5B4466;text-align:center}' +
+  '.card{max-width:360px;background:#FFE8EE;border:1.5px solid #F4A6BC;border-radius:24px;padding:28px 22px}' +
+  'h1{margin:0 0 8px;font-size:1.35rem}p{margin:0;line-height:1.5;color:#6E5879}</style></head>' +
+  '<body><main class="card"><h1>You\'re offline right now ☁️</h1>' +
+  '<p>Your sweet things are safe and will sync when you\'re back 💗</p></main></body></html>'
+
+function isNeverCacheUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.hostname.endsWith('supabase.co') || parsed.hostname.endsWith('supabase.in')) return true
+    if (
+      parsed.pathname.includes('/rest/v1/') ||
+      parsed.pathname.includes('/storage/v1/') ||
+      parsed.pathname.includes('/auth/v1/') ||
+      parsed.pathname.includes('/functions/v1/') ||
+      parsed.pathname.includes('/object/sign/')
+    ) {
+      return true
+    }
+    if (parsed.searchParams.has('token')) return true
+    const scopeOrigin = new URL(self.registration.scope).origin
+    return parsed.origin !== scopeOrigin
+  } catch {
+    return true
+  }
+}
+
+function isStaticAsset(rawUrl) {
+  try {
+    const p = new URL(rawUrl).pathname
+    return p.includes('/assets/') || p.includes('/icons/') || p.endsWith('/manifest.webmanifest')
+  } catch {
+    return false
+  }
+}
+
+self.addEventListener('install', (event) => {
   self.skipWaiting()
+  if (typeof caches !== 'undefined') {
+    event.waitUntil(
+      caches
+        .open(SHELL_CACHE)
+        .then((cache) => cache.addAll(SHELL_URLS))
+        .catch(() => undefined),
+    )
+  }
 })
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim())
+  const cleanup =
+    typeof caches !== 'undefined'
+      ? caches
+          .keys()
+          .then((keys) =>
+            Promise.all(
+              keys
+                .filter((k) => k.startsWith('olc-shell-') && k !== SHELL_CACHE)
+                .map((k) => caches.delete(k)),
+            ),
+          )
+          .catch(() => undefined)
+      : Promise.resolve()
+
+  event.waitUntil(cleanup.then(() => self.clients.claim()))
+})
+
+self.addEventListener('fetch', (event) => {
+  if (typeof caches === 'undefined' || typeof fetch === 'undefined') return
+  const req = event.request
+  if (!req || req.method !== 'GET') return
+  if (isNeverCacheUrl(req.url)) return
+
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone()
+            void caches
+              .open(SHELL_CACHE)
+              .then((c) => c.put('./index.html', copy))
+              .catch(() => undefined)
+          }
+          return res
+        })
+        .catch(() =>
+          caches
+            .open(SHELL_CACHE)
+            .then((c) => c.match('./index.html'))
+            .then(
+              (cached) =>
+                cached ||
+                (typeof Response !== 'undefined'
+                  ? new Response(OFFLINE_HTML, {
+                      status: 200,
+                      headers: { 'content-type': 'text/html; charset=utf-8' },
+                    })
+                  : undefined),
+            ),
+        ),
+    )
+    return
+  }
+
+  if (isStaticAsset(req.url)) {
+    event.respondWith(
+      caches.open(SHELL_CACHE).then((cache) =>
+        cache.match(req).then((cached) => {
+          const networkPromise = fetch(req)
+            .then((res) => {
+              if (res && res.ok) {
+                void cache.put(req, res.clone()).catch(() => undefined)
+              }
+              return res
+            })
+            .catch(() => cached)
+          return cached || networkPromise
+        }),
+      ),
+    )
+  }
 })
 
 function closeNotificationsByTag(dismissTag, onlyOriginal) {

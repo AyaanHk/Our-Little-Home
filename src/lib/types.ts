@@ -5,6 +5,7 @@ export interface Profile {
   timezone: string
   avatar: string | null
   role: 'a' | 'b'
+  accent_theme?: string | null
   first_login_at: string | null
   names_chosen: boolean
   skip_pose_prompt?: boolean

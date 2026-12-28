@@ -2285,5 +2285,226 @@ begin
     perform t.logout();
   end;
 
+  -- =========================================================================
+  -- Section 42: Phase 8 Surprises & Rewards (0030_surprises_rewards_polish.sql)
+  -- =========================================================================
+  declare
+    v_surp_a public.daily_surprises;
+    v_surp_a2 public.daily_surprises;
+    v_surp_b public.daily_surprises;
+    v_stars_a_surp int := 0;
+    v_events_a_surp int := 0;
+    v_mem jsonb;
+    v_sync_1 jsonb;
+    v_sync_2 jsonb;
+    v_badge_cnt_1 int := 0;
+    v_badge_cnt_2 int := 0;
+    v_badge_ev_1 int := 0;
+    v_badge_ev_2 int := 0;
+    v_bd jsonb;
+    v_snap jsonb;
+    v_theme_b text;
+    v_room_keys text[] := array[
+      'cozy_rug', 'fairy_lights', 'star_pillow', 'ribbon_collar', 'window_plant',
+      'teacup_set', 'flower_crown', 'cloud_mobile', 'tiny_scarf', 'moon_lamp'
+    ];
+    v_rk text;
+    i_off int;
+  begin
+    -- 42a. daily_surprises: direct writes blocked, open_daily_surprise idempotency, date bounds, safe memory picker
+    perform t.login('A');
+    assert t.fails(format('insert into public.daily_surprises(day, kind, content) values (%L::date, ''compliment'', ''{}''::jsonb)', d0 + 1)),
+      'authenticated must not insert daily_surprises directly';
+    assert t.fails(format('delete from public.daily_surprises where day = %L::date', d0)),
+      'authenticated must not delete daily_surprises directly';
+
+    assert t.fails(format('select public.open_daily_surprise(%L::date)', d0 + 3)),
+      'open_daily_surprise must reject far future date';
+    assert t.fails(format('select public.open_daily_surprise(%L::date)', d0 - 3)),
+      'open_daily_surprise must reject far past date';
+
+    select * into v_surp_a from public.open_daily_surprise(d0);
+    assert v_surp_a.day = d0, 'open_daily_surprise must return row for requested day';
+    assert (v_surp_a.content->'opened_by') ? a::text, 'opened_by must include caller A';
+    assert t.fails(format('update public.daily_surprises set kind = ''fact'' where id = %L', v_surp_a.id)),
+      'authenticated must not update daily_surprises directly';
+
+    -- Second open by A is idempotent (no duplicate opened_by, stars, or feed event)
+    select * into v_surp_a2 from public.open_daily_surprise(d0);
+    assert jsonb_array_length(v_surp_a2.content->'opened_by') = 1,
+      'duplicate open by A must not duplicate opened_by entry';
+    perform t.logout();
+
+    select count(*)::int into v_stars_a_surp
+      from public.star_ledger
+     where user_id = a and reason = 'daily_surprise' and ref_id = v_surp_a.id;
+    assert v_stars_a_surp = 1, 'A must receive daily_surprise stars exactly once';
+
+    select count(*)::int into v_events_a_surp
+      from public.events_feed
+     where type = 'surprise_opened' and actor_id = a and payload->>'surprise_id' = v_surp_a.id::text;
+    assert v_events_a_surp = 1, 'surprise_opened event for A must emit exactly once';
+
+    -- B opens the same day: both UUIDs preserved in opened_by, B gets stars once
+    perform t.login('B');
+    select * into v_surp_b from public.open_daily_surprise(d0);
+    perform t.logout();
+    assert (v_surp_b.content->'opened_by') ? a::text and (v_surp_b.content->'opened_by') ? b::text,
+      'opened_by must preserve both A and B UUIDs';
+    assert (select count(*) from public.star_ledger where user_id = b and reason = 'daily_surprise' and ref_id = v_surp_a.id) = 1,
+      'B must receive daily_surprise stars once';
+
+    -- Safe memory selection: NEVER leaks drafts, soft-deleted rows, unrevealed wishlist, or locked capsules/letters
+    delete from public.notes;
+    delete from public.timeline_events;
+    delete from public.wishlist_items;
+    delete from public.bucket_places;
+    insert into public.notes(author_id, kind, body, is_draft) values (a, 'wish', 'SECRET_DRAFT_42', true);
+    insert into public.notes(author_id, kind, body, is_draft) values (a, 'sweet', 'SECRET_DEL_NOTE_42', false);
+    update public.notes set deleted_at = now() where body = 'SECRET_DEL_NOTE_42';
+    insert into public.timeline_events(created_by, title, event_date, description) values (a, 'SECRET_DEL_TL_42', d0, 'gone');
+    update public.timeline_events set deleted_at = now() where title = 'SECRET_DEL_TL_42';
+    insert into public.wishlist_items(owner_id, title, note, revealed) values (a, 'SECRET_WL_42', 'hidden', false);
+    insert into public.capsules(author_id, "to", body, unlock_at) values (a, 'b', 'SECRET_CAP_42', now() + interval '30 days');
+    insert into public.letters(from_id, to_id, body, deliver_at) values (a, b, 'SECRET_LET_42', now() + interval '30 days');
+
+    v_mem := public.pick_daily_surprise_memory(d0, 'UTC');
+    assert v_mem is null, 'pick_daily_surprise_memory must return null when only private/deleted/locked rows exist, got ' || coalesce(v_mem::text, 'null');
+
+    -- Adding a single safe published note returns it cleanly without any SECRET_ content
+    insert into public.notes(author_id, kind, body, is_draft) values (a, 'sweet', 'SAFE_NOTE_42 love you', false);
+    v_mem := public.pick_daily_surprise_memory(d0, 'UTC');
+    assert v_mem is not null and (v_mem->>'body') like '%SAFE_NOTE_42%' and (v_mem::text) not like '%SECRET_%',
+      'pick_daily_surprise_memory must pick safe published note only, got ' || coalesce(v_mem::text, 'null');
+
+    -- 42b. badges_earned & sync_rewards(): direct writes blocked, idempotent, preserves all 10 ROOM_ITEMS
+    perform t.login('A');
+    assert t.fails('insert into public.badges_earned(badge_key) values (''cheater'')'),
+      'authenticated must not insert badges_earned directly';
+    assert t.fails('delete from public.badges_earned'),
+      'authenticated must not delete badges_earned directly';
+    assert t.fails('select public.evaluate_room_unlocks()'),
+      'authenticated must not call internal evaluate_room_unlocks()';
+
+    v_sync_1 := public.sync_rewards();
+    assert jsonb_typeof(v_sync_1->'badges') = 'array' and jsonb_typeof(v_sync_1->'unlocks') = 'array',
+      'sync_rewards must return badges and unlocks JSON arrays';
+    perform t.logout();
+
+    assert exists (select 1 from public.badges_earned where badge_key = 'first_selfie'),
+      'sync_rewards must award first_selfie badge when confirmed selfies exist';
+    assert exists (select 1 from public.events_feed where type = 'badge_earned' and payload->>'badge_key' = 'first_selfie'),
+      'sync_rewards must emit badge_earned event';
+
+    select count(*)::int into v_badge_cnt_1 from public.badges_earned;
+    select count(*)::int into v_badge_ev_1 from public.events_feed where type = 'badge_earned';
+
+    -- Second call is strictly idempotent
+    perform t.login('A');
+    v_sync_2 := public.sync_rewards();
+    perform t.logout();
+    select count(*)::int into v_badge_cnt_2 from public.badges_earned;
+    select count(*)::int into v_badge_ev_2 from public.events_feed where type = 'badge_earned';
+    assert v_badge_cnt_2 = v_badge_cnt_1, 'second sync_rewards must not add duplicate badges';
+    assert v_badge_ev_2 = v_badge_ev_1, 'second sync_rewards must not emit duplicate badge_earned events';
+
+    -- Preserve all 10 existing ROOM_ITEMS when thresholds are met (including 7-day streak for teacup_set)
+    update public.app_settings set start_date = d0 - 120;
+    for i_off in 0..6 loop
+      dd := d0 - i_off;
+      if exists (select 1 from public.selfies where author_id = a and day = dd) then
+        update public.selfies set status = 'confirmed', confirmed_by = b, confirmed_at = now() where author_id = a and day = dd;
+      else
+        insert into public.selfies(author_id, day, storage_path) values (a, d0 + 1, a || '/seed42.jpg') returning id into sid;
+        update public.selfies set day = dd, status = 'confirmed', confirmed_by = b, confirmed_at = now() where id = sid;
+      end if;
+      if exists (select 1 from public.selfies where author_id = b and day = dd) then
+        update public.selfies set status = 'confirmed', confirmed_by = a, confirmed_at = now() where author_id = b and day = dd;
+      else
+        insert into public.selfies(author_id, day, storage_path) values (b, d0 + 1, b || '/seed42.jpg') returning id into sid;
+        update public.selfies set day = dd, status = 'confirmed', confirmed_by = a, confirmed_at = now() where id = sid;
+      end if;
+    end loop;
+    insert into public.star_ledger(user_id, amount, reason, ref_table, ref_id)
+      values (a, 1000, 'rls_test_bonus', 'manual', gen_random_uuid());
+    update public.pet_state set level = 5, xp = 250;
+    perform t.login('A');
+    perform public.sync_rewards();
+    perform t.logout();
+    foreach v_rk in array v_room_keys loop
+      assert exists (select 1 from public.room_unlocks where item_key = v_rk),
+        'existing ROOM_ITEMS key missing after sync_rewards: ' || v_rk;
+    end loop;
+    assert exists (select 1 from public.room_unlocks where item_key = 'love_note_1'),
+      'Phase 8 love_note_1 should unlock once thresholds met';
+    assert exists (select 1 from public.room_unlocks where item_key = 'theme_lavender'),
+      'Phase 8 theme_lavender should unlock once thresholds met';
+
+    -- 42c. get_star_breakdown(): accurate totals, byReason, recent <= 30
+    perform t.login('A');
+    v_bd := public.get_star_breakdown();
+    assert (v_bd->>'total')::bigint = public.star_total(),
+      'get_star_breakdown total must match star_total()';
+    assert (v_bd->>'total')::bigint = (v_bd->>'myTotal')::bigint + (v_bd->>'otherTotal')::bigint,
+      'total must equal myTotal + otherTotal';
+    assert (v_bd->>'todayEarned')::bigint > 0, 'todayEarned must be > 0';
+    assert exists (
+      select 1 from jsonb_array_elements(v_bd->'byReason') el
+       where el->>'reason' = 'daily_surprise'
+    ), 'byReason must include daily_surprise';
+    assert jsonb_array_length(v_bd->'recent') <= 30, 'recent ledger entries must cap at 30';
+    perform t.logout();
+
+    -- 42d. profiles.accent_theme: valid theme on own row only; invalid rejected
+    perform t.login('A');
+    assert t.fails(format('update public.profiles set accent_theme = ''neon_green'' where id = %L', a)),
+      'invalid accent_theme must be rejected';
+    update public.profiles set accent_theme = 'lavender' where id = a;
+    assert (select accent_theme from public.profiles where id = a) = 'lavender',
+      'valid accent_theme update on own row must succeed';
+    update public.profiles set accent_theme = 'sky' where id = b;
+    perform t.logout();
+    select accent_theme into v_theme_b from public.profiles where id = b;
+    assert v_theme_b = 'blush', 'A must not be able to update B accent_theme, got ' || coalesce(v_theme_b, 'null');
+
+    -- 42e. get_corner_snapshot(): includes Phase 8 keys alongside all existing keys (no puzzlesUnsolved)
+    perform t.login('A');
+    v_snap := public.get_corner_snapshot(d0);
+    perform t.logout();
+    assert v_snap ? 'badgesCount' and v_snap ? 'unlockablesCount'
+       and v_snap ? 'dailySurpriseOpenedByMe' and v_snap ? 'unreadSurprise',
+      'get_corner_snapshot missing Phase 8 keys';
+    assert (v_snap->>'dailySurpriseOpenedByMe')::boolean = true,
+      'dailySurpriseOpenedByMe should be true after A opened surprise';
+    assert (v_snap->>'unreadSurprise')::boolean = false,
+      'unreadSurprise should be false after A opened surprise';
+    assert v_snap ? 'moods' and v_snap ? 'quizWaiting' and v_snap ? 'wishlistFulfillPending',
+      'get_corner_snapshot must preserve existing keys';
+    assert not (v_snap ? 'puzzlesUnsolved'),
+      'get_corner_snapshot must still exclude puzzlesUnsolved';
+
+    -- 42f. Privileges: A blocked from internal helper; stranger C & anon blocked from all Phase 8 RPCs
+    perform t.login('A');
+    assert t.fails(format('select public.pick_daily_surprise_memory(%L::date, ''UTC'')', d0)),
+      'authenticated must not call internal pick_daily_surprise_memory';
+    perform t.logout();
+
+    perform t.login('C');
+    assert t.fails('select public.get_star_breakdown()'), 'stranger called get_star_breakdown';
+    assert t.fails(format('select public.open_daily_surprise(%L::date)', d0)), 'stranger called open_daily_surprise';
+    assert t.fails('select public.sync_rewards()'), 'stranger called sync_rewards';
+    assert t.fails(format('select public.snapshot_surprises(%L, %L::date, now())', a, d0)), 'stranger called snapshot_surprises';
+    assert t.fails(format('select public.pick_daily_surprise_memory(%L::date, ''UTC'')', d0)), 'stranger called pick_daily_surprise_memory';
+    perform t.logout();
+
+    perform set_config('role', 'anon', true);
+    assert t.fails('select public.get_star_breakdown()'), 'anon called get_star_breakdown';
+    assert t.fails(format('select public.open_daily_surprise(%L::date)', d0)), 'anon called open_daily_surprise';
+    assert t.fails('select public.sync_rewards()'), 'anon called sync_rewards';
+    assert t.fails(format('select public.snapshot_surprises(%L, %L::date, now())', a, d0)), 'anon called snapshot_surprises';
+    assert t.fails(format('select public.pick_daily_surprise_memory(%L::date, ''UTC'')', d0)), 'anon called pick_daily_surprise_memory';
+    perform t.logout();
+  end;
+
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

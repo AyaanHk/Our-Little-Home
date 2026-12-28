@@ -2,6 +2,7 @@ import { canUnsealCapsule, isCapsuleOpenedBy, matchOnThisDay, type CapsuleRecipi
 import { reviewWeek, weekStartFor } from './review'
 import { buildWeeklyRecap, type SelfieRow, type ServerStreakSummary, type WeeklyRecap } from './showUp'
 import { supabase } from './supabase'
+import { isSurpriseOpenedBy } from './surprises'
 import { todayIn } from './time'
 import type { RoomUnlock } from './world'
 
@@ -98,6 +99,9 @@ export interface CornerData {
   bucketDreaming?: number
   revealedWishlistForMe?: number
   wishlistFulfillPending?: number
+  badgesCount?: number
+  unlockablesCount?: number
+  dailySurpriseOpenedByMe?: boolean
   recentNotes: number
   events: FeedEvent[]
   upcomingLetters: { id: string; from_id: string; deliver_at: string }[]
@@ -259,6 +263,9 @@ interface AssembleInput {
   bucketDreaming?: number
   revealedWishlistForMe?: number
   wishlistFulfillPending?: number
+  badgesCount?: number
+  unlockablesCount?: number
+  dailySurpriseOpenedByMe?: boolean
   recentNotes: number
   events: FeedEvent[]
   upcomingLetters: CornerData['upcomingLetters']
@@ -341,6 +348,9 @@ function assembleCornerData(input: AssembleInput): CornerData {
     bucketDreaming: input.bucketDreaming ?? 0,
     revealedWishlistForMe: input.revealedWishlistForMe ?? 0,
     wishlistFulfillPending: input.wishlistFulfillPending ?? 0,
+    badgesCount: input.badgesCount ?? 0,
+    unlockablesCount: input.unlockablesCount ?? input.roomUnlocks.length,
+    dailySurpriseOpenedByMe: input.dailySurpriseOpenedByMe ?? isSurpriseOpenedBy(input.surprise, input.meId),
     recentNotes: input.recentNotes,
     events: input.events,
     upcomingLetters: input.upcomingLetters,
@@ -419,6 +429,7 @@ async function loadCornerDataLegacy(
     goals,
     bucketPlaces,
     wishlistItems,
+    badgesEarned,
   ] = await Promise.all([
     rows<CornerMood>(
       supabase
@@ -488,6 +499,7 @@ async function loadCornerDataLegacy(
     rows<{ id: string; owner_id: string; revealed: boolean; got_it: boolean; fulfill_requested_by?: string | null }>(
       supabase.from('wishlist_items').select('id, owner_id, revealed, got_it, fulfill_requested_by'),
     ),
+    rows<{ id: string }>(supabase.from('badges_earned').select('id')),
   ])
 
   return assembleCornerData({
@@ -522,6 +534,9 @@ async function loadCornerDataLegacy(
     wishlistFulfillPending: wishlistItems.filter(
       (w) => w.owner_id === meId && w.revealed && !w.got_it && Boolean(w.fulfill_requested_by),
     ).length,
+    badgesCount: badgesEarned.length,
+    unlockablesCount: unlocksResult.data.length,
+    dailySurpriseOpenedByMe: isSurpriseOpenedBy(surprise[0] ?? null, meId),
     recentNotes: notes.length,
     events,
     upcomingLetters: upLetters,
@@ -641,6 +656,18 @@ export async function loadCornerData(
         typeof snap.wishlistFulfillPending === 'number' && Number.isFinite(snap.wishlistFulfillPending)
           ? Math.max(0, Math.floor(snap.wishlistFulfillPending))
           : 0,
+      badgesCount:
+        typeof snap.badgesCount === 'number' && Number.isFinite(snap.badgesCount)
+          ? Math.max(0, Math.floor(snap.badgesCount))
+          : 0,
+      unlockablesCount:
+        typeof snap.unlockablesCount === 'number' && Number.isFinite(snap.unlockablesCount)
+          ? Math.max(0, Math.floor(snap.unlockablesCount))
+          : asArray<RoomUnlock>(snap.roomUnlocks).length,
+      dailySurpriseOpenedByMe:
+        typeof snap.dailySurpriseOpenedByMe === 'boolean'
+          ? snap.dailySurpriseOpenedByMe
+          : isSurpriseOpenedBy(rawSurprise, meId),
       recentNotes: Number(snap.recentNotes) || 0,
       events: asArray<FeedEvent>(snap.events),
       upcomingLetters: asArray<CornerData['upcomingLetters'][number]>(snap.upcomingLetters),

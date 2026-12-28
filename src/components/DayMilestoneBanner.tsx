@@ -11,6 +11,15 @@ const MILESTONE_COPY: Record<number, { title: string; subtitle: string }> = {
   365: { title: 'One whole year of us! 🎂✨', subtitle: '365 days in our little home — Biscuit is doing zoomies.' },
 }
 
+function copyForMilestone(days: number): { title: string; subtitle: string } {
+  if (days in MILESTONE_COPY) return MILESTONE_COPY[days]
+  const years = Math.round(days / 365)
+  return {
+    title: `Happy ${years}-year anniversary of us! 🎂💗`,
+    subtitle: `${days.toLocaleString()} glowing days together in our little home.`,
+  }
+}
+
 function dismissKey(day: number): string {
   return `olc-milestone-seen-${day}`
 }
@@ -23,15 +32,18 @@ function isDismissed(day: number): boolean {
   }
 }
 
-/** One-time sparkle banner shown on milestone days (50, 100, 200, 365 of us). */
+/** One-time sparkle banner shown on milestone days (50, 100, 200, 365, and yearly anniversaries). */
 export function DayMilestoneBanner() {
   const { settings, profile } = useAuth()
   const days = settings?.start_date && profile ? daysOfUs(settings.start_date, profile.timezone) : null
-  const milestone = days && (DAY_MILESTONES as readonly number[]).includes(days) ? days : null
+  const isMilestone =
+    Boolean(days) &&
+    ((DAY_MILESTONES as readonly number[]).includes(days!) || (days! > 365 && days! % 365 === 0))
+  const milestone = isMilestone ? days : null
   const [dismissed, setDismissed] = useState<number | null>(() => (milestone && isDismissed(milestone) ? milestone : null))
 
   if (!milestone || dismissed === milestone) return null
-  const copy = MILESTONE_COPY[milestone]
+  const copy = copyForMilestone(milestone)
 
   function handleDismiss() {
     if (!milestone) return
@@ -46,13 +58,15 @@ export function DayMilestoneBanner() {
   return (
     <section
       aria-label={`Milestone celebration: ${copy.title}`}
-      className="card pop-in presence-glow flex flex-wrap items-center justify-between gap-3 bg-card2"
+      className="card pop-in presence-glow milestone-sparkles flex flex-wrap items-center justify-between gap-3 bg-card2"
     >
-      <div className="min-w-0 flex-1">
+      <span aria-hidden="true" className="milestone-sparkle-dot right-3 top-2">💗</span>
+      <span aria-hidden="true" className="milestone-sparkle-dot bottom-2 right-24" style={{ animationDelay: '0.8s' }}>✨</span>
+      <div className="relative z-10 min-w-0 flex-1">
         <p className="font-hand text-2xl text-ink">{copy.title}</p>
         <p className="text-sm text-ink-soft">{copy.subtitle}</p>
       </div>
-      <button type="button" onClick={handleDismiss} className="btn-soft shrink-0 text-xs">
+      <button type="button" onClick={handleDismiss} className="btn-soft relative z-10 shrink-0 text-xs">
         Keep glowing ✨
       </button>
     </section>

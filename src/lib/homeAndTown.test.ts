@@ -46,7 +46,8 @@ const empty = (over: Partial<CornerData> = {}): CornerData => ({
   pet: null,
   totalStars: 0,
   unlockedItems: [],
-  surprise: null,
+  surprise: { content: { opened_by: [ME] } },
+  dailySurpriseOpenedByMe: true,
   carePackagesUnseen: 0,
   feelingsUnseen: 0,
   recentFeelings: [],
@@ -89,9 +90,9 @@ describe('Today ribbon', () => {
     expect(chip(yesterday, 'feed').done).toBe(false)
   })
   it('ticks the surprise box only when I opened it', () => {
-    expect(chip(empty({ surprise: { content: { opened_by: [ME] } } }), 'surprise').done).toBe(true)
-    expect(chip(empty({ surprise: { content: { opened_by: [OTHER] } } }), 'surprise').done).toBe(false)
-    expect(chip(empty({ surprise: { content: {} } }), 'surprise').done).toBe(false)
+    expect(chip(empty({ surprise: { content: { opened_by: [ME] } }, dailySurpriseOpenedByMe: true }), 'surprise').done).toBe(true)
+    expect(chip(empty({ surprise: { content: { opened_by: [OTHER] } }, dailySurpriseOpenedByMe: false }), 'surprise').done).toBe(false)
+    expect(chip(empty({ surprise: { content: {} }, dailySurpriseOpenedByMe: false }), 'surprise').done).toBe(false)
   })
   it('only links to places that exist', () => {
     const exists = (path: string) => {
@@ -137,6 +138,10 @@ describe('badges', () => {
       wishlistFulfillPending: 1,
     })
     expect(buildBadges(withP7, ME)).toEqual({ 'play-together': 3, adventures: 4 })
+  })
+  it('adds a surprises badge only when today\'s Daily Surprise Box is unopened by me', () => {
+    expect(buildBadges(empty({ dailySurpriseOpenedByMe: false }), ME)).toEqual({ surprises: 1 })
+    expect(buildBadges(empty({ dailySurpriseOpenedByMe: true }), ME)).toEqual({})
   })
   it('generates cozy pup thought bubbles from time of day and existing CornerData', () => {
     expect(pupThoughtFor(empty({ wishlistFulfillPending: 1 }), 'UTC', new Date('2026-12-10T10:00:00Z'))).toContain('wish')
@@ -299,6 +304,22 @@ describe('"Today" feed', () => {
     })
     expect(buildFeed(advOnly, names, ME, 'UTC', NOW)).toEqual([
       { key: 'event-a1', emoji: '🎡', text: 'We did this: Picnic', to: PATHS.adventureWheel },
+    ])
+  })
+  it('renders Phase 8 surprise_opened, badge_earned, and love-note/theme unlock events with links', () => {
+    const d = empty({
+      events: [
+        { id: 's1', type: 'surprise_opened', actor_id: OTHER, payload: { kind: 'compliment' }, created_at: NOW.toISOString() },
+        { id: 'b1', type: 'badge_earned', actor_id: ME, payload: { badge_key: 'first_selfie' }, created_at: NOW.toISOString() },
+        { id: 'u1', type: 'room_unlock', actor_id: ME, payload: { item_key: 'love_note_1' }, created_at: NOW.toISOString() },
+        { id: 'u2', type: 'room_unlock', actor_id: ME, payload: { item_key: 'theme_lavender' }, created_at: NOW.toISOString() },
+      ],
+    })
+    expect(buildFeed(d, names, ME, 'UTC', NOW)).toEqual([
+      { key: 'event-s1', emoji: '🎁', text: "Moonie opened today's Daily Surprise Box", to: PATHS.surprise },
+      { key: 'event-b1', emoji: '📸', text: 'Earned badge: First Smile Together!', to: PATHS.badges },
+      { key: 'event-u1', emoji: '💌', text: 'Unlocked love note: For the Spark!', to: PATHS.unlockables },
+      { key: 'event-u2', emoji: '💜', text: 'Unlocked Lavender Dream palette!', to: PATHS.unlockables },
     ])
   })
 })
