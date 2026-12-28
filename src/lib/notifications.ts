@@ -552,6 +552,20 @@ export function buildNotifications(
       unread: true,
     })
   }
+  if (prefs.items.wishlist && (corner.wishlistFulfillPending ?? 0) > 0) {
+    const n = corner.wishlistFulfillPending!
+    items.push({
+      key: `notif-wishlist-approval-${corner.day}-${n}`,
+      emoji: '💗',
+      title:
+        n === 1
+          ? 'Confirm a fulfilled wishlist gift!'
+          : `${n} wishlist gifts are waiting for your confirmation`,
+      subtitle: 'Open Secret Wishlist to approve or decline',
+      to: PATHS.wishlist,
+      unread: true,
+    })
+  }
 
   // 7. Sealed letters on the way (non-unread info)
   if (prefs.items.letters) {
@@ -796,7 +810,9 @@ export function isDeletableNotificationKey(key: string): boolean {
     key.startsWith('notif-bucket-') ||
     key.startsWith('notif-adventure-') ||
     key.startsWith('notif-goal-') ||
-    key.startsWith('notif-wishlist-')
+    (key.startsWith('notif-wishlist-') &&
+      !key.startsWith('notif-wishlist-for-me-') &&
+      !key.startsWith('notif-wishlist-approval-'))
   )
 }
 

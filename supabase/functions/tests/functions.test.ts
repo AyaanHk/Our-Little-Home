@@ -1057,6 +1057,27 @@ describe('notify-due', () => {
       expect(shared).toContain(key)
       expect(sendPush).toContain(key)
     }
+    const parseMap = (src: string, name: string): Record<string, boolean> => {
+      const m = src.match(new RegExp(`${name}[^=]*=\\s*\\{([\\s\\S]*?)\\n\\}`))
+      expect(m, `${name} not found`).toBeTruthy()
+      const entries = Array.from(m![1].matchAll(/([a-zA-Z0-9_]+)\s*:\s*(true|false)/g))
+      return Object.fromEntries(entries.map((e) => [e[1], e[2] === 'true']))
+    }
+    const sharedItems = parseMap(shared, 'DEFAULT_ITEM_BY_TYPE')
+    const sendPushItems = parseMap(sendPush, 'DEFAULT_ITEM_BY_TYPE')
+    const sharedPush = parseMap(shared, 'DEFAULT_PUSH_BY_TYPE')
+    const sendPushPush = parseMap(sendPush, 'DEFAULT_PUSH_BY_TYPE')
+    expect(Object.keys(sharedItems)).toHaveLength(30)
+    expect(sendPushItems).toEqual(sharedItems)
+    expect(sendPushPush).toEqual(sharedPush)
+
+    expect(shared).toContain('export function isQuietNow')
+    expect(sendPush).toContain('function isQuietNow')
+    expect(notifyDue).toContain('function isQuietNow')
+    expect(shared).toContain('export function isAllowedPushEndpoint')
+    expect(sendPush).toContain('function isAllowedPushEndpoint')
+    expect(notifyDue).toContain('function isAllowedPushEndpoint')
+
     expect(notifyDue).toContain('capsules: true')
     expect(notifyDue).toContain('onThisDay: true')
     expect(notifyDue).toContain('letters: true')

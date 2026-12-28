@@ -84,11 +84,21 @@ describe('KnowMeQuizTab', () => {
       root.render(<KnowMeQuizTab />)
     })
 
-    // Revealed pair shows Match! and score 1/1; waiting pair shows hidden notice
+    // Revealed pair shows Match! and score 1/1, sticker reactions, and hug button
     expect(container.textContent).toContain('Score: 1/1')
     expect(container.textContent).toContain('Match! 💞')
     expect(container.textContent).toContain('Hot chai')
     expect(container.textContent).toContain('Waiting for Moonie')
+    const stickerBtn = container.querySelector('button[aria-label="React with 🥰"]') as HTMLButtonElement
+    expect(stickerBtn).not.toBeNull()
+    await act(async () => {
+      stickerBtn.click()
+    })
+    expect(stickerBtn.getAttribute('aria-pressed')).toBe('true')
+
+    // Mode-scoped draft: typing in About me for q2 must NOT bleed into Guess Moonie
+    const aboutMeQ1 = container.querySelector('#quiz-input-about-me-q1')
+    expect(aboutMeQ1).toBeNull()
 
     // Switch to Guess Moonie -> shows inline guess form
     const guessBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Guess Moonie'))!
@@ -100,7 +110,17 @@ describe('KnowMeQuizTab', () => {
     await act(async () => {
       setNativeValue(input, 'Hot cocoa')
     })
-    const form = input.closest('form')!
+    // Switch back to About me and confirm q1 draft doesn't appear under q1 guess-other
+    const aboutBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'About me')!
+    await act(async () => {
+      aboutBtn.click()
+    })
+    await act(async () => {
+      guessBtn.click()
+    })
+    const freshInput = container.querySelector('#quiz-input-guess-other-q1') as HTMLInputElement
+    expect(freshInput.value).toBe('Hot cocoa')
+    const form = freshInput.closest('form')!
     await act(async () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     })

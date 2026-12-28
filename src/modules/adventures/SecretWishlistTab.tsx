@@ -356,7 +356,7 @@ export function SecretWishlistTab() {
       if (approve) setConfirmFulfillApprove(null)
       softHaptic()
       if (approve) {
-        show({ message: `Wish "${item.title}" completed! 🎁✨` })
+        show({ message: 'Wish came true! 🎁💗' })
         void sendPushNotice({
           type: 'wishlist',
           title: `✨ ${myName} confirmed "${item.title}" fulfilled!`,
@@ -381,7 +381,13 @@ export function SecretWishlistTab() {
     if (item.owner_id !== meId) return
     if (!canDeleteWishlistItem(item, meId, new Date())) {
       setNowMs(Date.now())
-      show({ message: 'Secret wishes can only be deleted within 24 hours of adding.' })
+      show({
+        message: item.got_it
+          ? 'Completed wishes are permanent keepsakes.'
+          : item.fulfill_requested_by
+            ? 'Respond to the fulfillment request before deleting this wish.'
+            : 'Secret wishes can only be deleted within 24 hours of adding.',
+      })
       return
     }
     try {
@@ -394,9 +400,13 @@ export function SecretWishlistTab() {
     } catch (err) {
       const msg = (err as { message?: string } | null)?.message ?? ''
       show({
-        message: /24 hours/i.test(msg)
-          ? 'Secret wishes can only be deleted within 24 hours of adding.'
-          : SAVE_PROBLEM,
+        message: /completed wishlist/i.test(msg)
+          ? 'Completed wishes are permanent keepsakes.'
+          : /fulfillment request/i.test(msg)
+            ? 'Respond to the fulfillment request before deleting this wish.'
+            : /24 hours/i.test(msg)
+              ? 'Secret wishes can only be deleted within 24 hours of adding.'
+              : SAVE_PROBLEM,
       })
     }
   }
@@ -766,6 +776,11 @@ export function SecretWishlistTab() {
                         </span>
                       )}
                     </div>
+                    {view === 'for-me' && group.items.some((i) => !i.got_it) && (
+                      <span className="wishlist-unwrap-ribbon">
+                        ✨ New surprise unwrapped!
+                      </span>
+                    )}
                     <p className="line-clamp-2 break-words text-xs font-semibold leading-snug text-ink sm:text-sm">
                       {group.items[0].title}
                     </p>

@@ -8,13 +8,21 @@ export function Wanderer({
   name,
   carrying = false,
   accessories = [],
+  still = false,
 }: {
   state: PupState
   name: string
   carrying?: boolean
   accessories?: string[]
+  still?: boolean
 }) {
-  const place = state === 'sleep' ? { left: '30%' } : state === 'cheer' ? { left: '46%' } : undefined
+  const place = still
+    ? undefined
+    : state === 'sleep'
+      ? { left: '30%' }
+      : state === 'cheer'
+        ? { left: '46%' }
+        : undefined
   const label = carrying && state !== 'sleep'
     ? `${name} the puppy is carrying a little envelope for you`
     : `${name} the puppy is ${{ sleep: 'sleeping', cheer: 'bouncing happily', walk: 'wandering', idle: 'relaxing' }[state]}`

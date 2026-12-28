@@ -2,7 +2,7 @@
 
 A cozy, private web app & installable phone PWA built for two. React + Vite + TypeScript + Tailwind CSS on the frontend, Supabase for sign-in, Postgres, Row Level Security, Realtime, Storage & Edge Functions, and GitHub Pages for hosting — everything runs on free plans.
 
-> **Current release:** version 0.7.9 (Phase 7 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), Play Together (Know-Me Quiz, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), live Realtime + Presence, and optional Web Push notifications.
+> **Current release:** version 0.7.10 (Phase 7 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, 8-bloom flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), Play Together (Know-Me Quiz, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), live Realtime + Presence, and optional Web Push notifications.
 
 ---
 
@@ -33,7 +33,7 @@ A cozy, private web app & installable phone PWA built for two. React + Vite + Ty
 - **Show Up (Daily Selfie Booth):** Uncompressed original selfies (HEIC auto-converted to high-quality JPEG), two-sided reveal, confirm/retry with reaction stickers & notes, **Save to my phone**, automatic **24-hour photo deletion** enforced by the database, Faces Over Time calendar, and Streaks & Grace (1 automatic grace day per week).
 - **Our Little World:** Shared puppy (feed, cuddle, treat-catching mini-game, tuck in, rename, milestone accessories), a cozy Room with 7 automatic milestone decorations (no shop), and a Season & Weather window with optional opt-in live weather (Open-Meteo).
 - **Reach Out:**
-  - **Send a Feeling:** 8 tactile tiles including **Hold-to-Hug** (big hug burst) and a **7-bloom Flower picker** (`💐 🌸 💮 🪷 🌹 🌻 🌼`), Warmth Jar counter, "you're both here" online presence glow, and floating arrival celebration.
+  - **Send a Feeling:** 8 tactile tiles including **Hold-to-Hug** (big hug burst) and an **8-bloom Flower picker** (`💐 🌸 💮 🪷 🌹 🌻 🌼 🌷`), Warmth Jar counter, "you're both here" online presence glow, and floating arrival celebration.
   - **Little Promises:** Redeemable ticket coupons with starter presets, optional expiry dates, fulfilled stamps, and a gentle "Promise of the week" nudge.
   - **Mailbox:** Delayed sealed letters with 7 stationery themes, handwritten font, wax-seal medallions, paw-print postmarks, photo attachments, and an optional **Open together** mode that unlocks when both are online.
   - **Voice Note Drawer:** 60-second in-browser recorder (with audio file upload fallback), cassette waveforms, unplayed badges, replay counts, and favourites.
@@ -120,6 +120,7 @@ Open **Supabase Dashboard → SQL Editor → New query**. Copy and paste each fi
 26. `supabase/migrations/0026_adventure_ideas_shared_delete.sql` — Lets either member delete any `adventure_ideas` card (including long-distance friendly and completed cards)
 27. `supabase/migrations/0027_wishlist_fulfill_approval.sql` — Adds owner-approval flow (`request_wishlist_fulfill` / `respond_wishlist_fulfill`) and irreversible completion for revealed Secret Wishlist items
 28. `supabase/migrations/0028_remove_coop_puzzles.sql` — Removes Co-op Puzzles (`puzzles` & `puzzle_messages` tables, RPCs, triggers, Realtime entries, `puzzlesUnsolved` snapshot key, and stale `puzzle_solved` feed rows) while keeping previously earned `star_ledger` XP intact
+29. `supabase/migrations/0029_phase7_audit_hardening.sql` — Phase 7 audit hardening: consolidates `award_stars_capped()`, revokes direct DELETE on locked `quiz_answers`/`this_or_that_choices`, blocks deleting completed/pending wishlist items, adds `wishlistFulfillPending` to `snapshot_play_adventures()`, enables cross-owner storage cleanup for deleted `adventures/` & `bucket/` photos, and locks direct `goals` progress updates behind `olc.goal_water`
 
 ---
 
@@ -179,7 +180,8 @@ In **Supabase Dashboard → Edge Functions → Secrets**:
    - `YOUR_CLEANUP_WORD` → the exact `CLEANUP_SECRET` passphrase you set in Step 5
 3. Paste the updated SQL into **Supabase Dashboard → SQL Editor → New query** and click **Run**.
    - This schedules `cleanup-selfies-hourly` (every hour) and `notify-due-every-5m` (every 5 minutes).
-   - **Note if upgrading from v0.6.5:** Run `supabase/migrations/0023_play_together_adventures.sql` in **SQL Editor → New query** (choose **Run with RLS**), then redeploy **`cleanup-selfies`** (**Verify JWT OFF**) and **`send-push`** (**Verify JWT ON**). Push notifications for Phase 7 modules start **opt-in (OFF)** by default in Settings → Notifications.
+   - **Note if upgrading from v0.6.5:** Run migrations **`0023` through `0029`** in order in **SQL Editor → New query** (choose **Run with RLS**), then redeploy **`cleanup-selfies`** (**Verify JWT OFF**) and **`send-push`** (**Verify JWT ON**). Push notifications for Phase 7 modules start **opt-in (OFF)** by default in Settings → Notifications.
+   - **Note if upgrading from v0.7.9:** Run **`supabase/migrations/0029_phase7_audit_hardening.sql`** in **SQL Editor → New query** (choose **Run with RLS**). No Edge Function code changed in `0.7.10` (redeploy `cleanup-selfies` and `send-push` only if you haven't redeployed them since `0023`/`0028`).
 
 ---
 

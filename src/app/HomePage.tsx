@@ -17,6 +17,8 @@ export function HomePage() {
   const { data } = useCornerData()
   const badges = profile ? buildBadges(data, profile.id) : {}
 
+  const hasOnThisDay = (data?.onThisDayCount ?? 0) > 0
+
   return (
     <div className="flex flex-col gap-5">
       <h1 className="sr-only">Home</h1>
@@ -24,34 +26,6 @@ export function HomePage() {
       <TownHero />
       <DayMilestoneBanner />
       <TodayRibbon />
-
-      {(data?.onThisDayCount ?? 0) > 0 && (
-        <Link
-          to={PATHS.onThisDay}
-          data-testid="on-this-day-home-card"
-          className="on-this-day-card card flex min-h-[68px] items-center justify-between gap-3 transition-transform active:scale-[0.99]"
-        >
-          <div className="flex min-w-0 items-center gap-3">
-            <span
-              aria-hidden="true"
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-peach text-2xl"
-            >
-              🌅
-            </span>
-            <div className="min-w-0">
-              <p className="font-heading text-lg font-semibold leading-tight text-ink">On This Day</p>
-              <p className="text-sm text-ink-soft">
-                {(data?.onThisDayCount ?? 0) === 1
-                  ? '1 memory from an earlier month or year'
-                  : `${data?.onThisDayCount} memories from earlier months or years`}
-              </p>
-            </div>
-          </div>
-          <span className="shrink-0 rounded-full bg-bg px-3 py-1.5 text-sm font-semibold text-primary">
-            Look back →
-          </span>
-        </Link>
-      )}
 
       {/* Phones: bubble cards. Bigger screens open places by tapping the buildings above. */}
       <section aria-label="Places in our corner" className="home-places-grid grid grid-cols-2 gap-3 md:hidden">
@@ -69,7 +43,36 @@ export function HomePage() {
         ))}
       </section>
 
-      <RightNow />
+      <div className={hasOnThisDay ? 'grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-stretch' : 'flex flex-col gap-4'}>
+        {hasOnThisDay && (
+          <Link
+            to={PATHS.onThisDay}
+            data-testid="on-this-day-home-card"
+            className="on-this-day-card card flex min-h-[68px] items-center justify-between gap-3 transition-transform active:scale-[0.99]"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-peach text-2xl"
+              >
+                🌅
+              </span>
+              <div className="min-w-0">
+                <p className="font-heading text-lg font-semibold leading-tight text-ink">On This Day</p>
+                <p className="text-sm text-ink-soft">
+                  {(data?.onThisDayCount ?? 0) === 1
+                    ? '1 memory from an earlier month or year'
+                    : `${data?.onThisDayCount} memories from earlier months or years`}
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 rounded-full bg-bg px-3 py-1.5 text-sm font-semibold text-primary">
+              Look back →
+            </span>
+          </Link>
+        )}
+        <RightNow />
+      </div>
     </div>
   )
 }

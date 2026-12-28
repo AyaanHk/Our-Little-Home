@@ -151,5 +151,9 @@ describe('adventures helpers', () => {
     expect(canDeleteWishlistItem(freshRev, 'me', past24h)).toBe(false)
     expect(canDeleteWishlistItem(freshPriv, 'other', new Date(baseMs + 1000))).toBe(false)
     expect(canDeleteWishlistItem(badDate, 'me', new Date(baseMs + 1000))).toBe(false)
+    expect(canDeleteWishlistItem({ ...freshRev, got_it: true }, 'me', new Date(baseMs + 1000))).toBe(false)
+    expect(
+      canDeleteWishlistItem({ ...freshRev, fulfill_requested_by: 'other' }, 'me', new Date(baseMs + 1000)),
+    ).toBe(false)
   })
 })

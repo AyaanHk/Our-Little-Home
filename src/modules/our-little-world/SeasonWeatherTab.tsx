@@ -221,7 +221,7 @@ export function SeasonWeatherTab() {
   const showSoftClouds = windowWeather === null || windowWeather === 'partly-cloudy' || windowWeather === 'snowy' || windowWeather === 'rainbow'
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-start">
       {/* Window scene showing time of day + season + shared/live weather */}
       <section aria-label="Room window scene" className="card flex flex-col gap-3">
         <div className="overflow-hidden rounded-2xl">
@@ -232,7 +232,7 @@ export function SeasonWeatherTab() {
             data-day-part={dayPart}
             data-season={season}
             data-weather={windowWeather ?? 'calm'}
-            className="block h-auto w-full"
+            className="mx-auto block h-auto max-h-[300px] w-full"
           >
             <defs>
               <linearGradient id="window-sky-grad" x1="0" y1="0" x2="0" y2="1">

@@ -1737,7 +1737,8 @@ begin
     -- Watering again is a no-op and completed_at is sticky
     select * into v_goal_row from public.water_goal(v_goal);
     assert v_goal_row.progress = 4 and v_goal_row.completed_at = v_goal_done_at, 'completed goal changed on extra water';
-    update public.goals set progress = 1, completed_at = null where id = v_goal;
+    assert t.fails(format('update public.goals set progress = 1, completed_at = null where id = %L', v_goal)),
+      'direct authenticated update to goals.progress/completed_at must be rejected';
     assert (select progress = 4 and completed_at = v_goal_done_at from public.goals where id = v_goal),
       'completed_at and progress must be sticky once bloomed';
     assert exists (select 1 from public.events_feed where type = 'goal_completed' and payload->>'goal_id' = v_goal::text),
@@ -2133,6 +2134,155 @@ begin
     assert not (v_snap ? 'puzzlesUnsolved'), 'get_corner_snapshot must not include puzzlesUnsolved';
     assert v_snap ? 'quizWaiting' and v_snap ? 'thisOrThatWaiting',
       'get_corner_snapshot must keep quizWaiting and thisOrThatWaiting';
+  end;
+
+  -- =========================================================================
+  -- Section 41: Phase 7 audit hardening (0029_phase7_audit_hardening.sql)
+  -- =========================================================================
+  declare
+    v_cq uuid;
+    v_cp uuid;
+    v_g_lock uuid;
+    v_g_row public.goals;
+    v_wl_pend uuid;
+    v_wl_done uuid;
+    v_snap jsonb;
+    v_adv_photo uuid;
+    v_bp_photo uuid;
+  begin
+    -- 41a. Direct authenticated DELETE blocked on quiz_answers & this_or_that_choices,
+    --      while deleting a custom parent row still cascades and cleans up events_feed.
+    perform t.login('A');
+    insert into public.quiz_questions(text, category) values ('Cascade test question?', 'silly') returning id into v_cq;
+    insert into public.quiz_answers(question_id, about_id, answer) values (v_cq, a, 'Marshmallow');
+    assert t.fails(format('delete from public.quiz_answers where question_id = %L', v_cq)),
+      'authenticated user must not directly delete quiz_answers';
+
+    insert into public.this_or_that_pairs(option_a, option_b) values ('Waffles test', 'Pancakes test') returning id into v_cp;
+    insert into public.this_or_that_choices(pair_id, choice) values (v_cp, 'a');
+    assert t.fails(format('delete from public.this_or_that_choices where pair_id = %L', v_cp)),
+      'authenticated user must not directly delete this_or_that_choices';
+    perform t.logout();
+
+    perform t.login('B');
+    insert into public.this_or_that_choices(pair_id, choice) values (v_cp, 'a');
+    perform t.logout();
+
+    assert exists (select 1 from public.events_feed where type = 'quiz_answered' and payload->>'question_id' = v_cq::text),
+      'quiz_answered event missing before cascade delete';
+    assert exists (select 1 from public.events_feed where type = 'this_or_that_match' and payload->>'pair_id' = v_cp::text),
+      'this_or_that_match event missing before cascade delete';
+
+    perform t.login('A');
+    delete from public.quiz_questions where id = v_cq;
+    delete from public.this_or_that_pairs where id = v_cp;
+    perform t.logout();
+    assert (select count(*) from public.events_feed where type = 'quiz_answered' and payload->>'question_id' = v_cq::text) = 0,
+      'cascade delete on quiz_questions did not clean up quiz_answered event';
+    assert (select count(*) from public.events_feed where type = 'this_or_that_match' and payload->>'pair_id' = v_cp::text) = 0,
+      'cascade delete on this_or_that_pairs did not clean up this_or_that_match event';
+
+    -- 41b. Direct authenticated INSERT/UPDATE on goals cannot bypass water_goal().
+    perform t.login('A');
+    insert into public.goals(title, target, progress, stage, completed_at)
+      values ('No shortcut goal', 3, 3, 4, now())
+      returning id into v_g_lock;
+    assert (select progress = 0 and stage = 0 and completed_at is null from public.goals where id = v_g_lock),
+      'authenticated goal INSERT must clamp progress/stage/completed_at to 0/0/null';
+    assert t.fails(format('update public.goals set progress = 3 where id = %L', v_g_lock)),
+      'direct authenticated update to goals.progress must fail';
+    assert t.fails(format('update public.goals set target = 1 where id = %L', v_g_lock)),
+      'direct authenticated update to goals.target must fail';
+    assert t.fails(format('update public.goals set stage = 4 where id = %L', v_g_lock)),
+      'direct authenticated update to goals.stage must fail';
+    assert t.fails(format('update public.goals set completed_at = now() where id = %L', v_g_lock)),
+      'direct authenticated update to goals.completed_at must fail';
+    select * into v_g_row from public.water_goal(v_g_lock);
+    assert v_g_row.progress = 1, 'water_goal must still increment progress';
+    assert coalesce(current_setting('olc.goal_water', true), '0') = '0',
+      'olc.goal_water flag leaked after water_goal';
+    delete from public.goals where id = v_g_lock;
+    perform t.logout();
+
+    -- 41c. Wishlist cannot be deleted within 24h when pending approval or completed;
+    --      get_corner_snapshot reports wishlistFulfillPending accurately.
+    perform t.login('A');
+    insert into public.wishlist_items(title, revealed) values ('Pending delete lock', true) returning id into v_wl_pend;
+    insert into public.wishlist_items(title, revealed) values ('Completed delete lock', true) returning id into v_wl_done;
+    perform t.logout();
+
+    perform t.login('B');
+    perform public.request_wishlist_fulfill(v_wl_pend);
+    perform public.request_wishlist_fulfill(v_wl_done);
+    perform t.logout();
+
+    perform t.login('A');
+    v_snap := public.get_corner_snapshot(d0);
+    assert (v_snap->>'wishlistFulfillPending')::int >= 2,
+      'get_corner_snapshot must report pending wishlist fulfillment requests';
+    assert t.fails(format('delete from public.wishlist_items where id = %L', v_wl_pend)),
+      'owner deleted wish while fulfillment request was pending';
+    perform public.respond_wishlist_fulfill(v_wl_pend, false);
+    perform public.respond_wishlist_fulfill(v_wl_done, true);
+    assert t.fails(format('delete from public.wishlist_items where id = %L', v_wl_done)),
+      'owner deleted completed wish within 24h';
+    delete from public.wishlist_items where id = v_wl_pend;
+    v_snap := public.get_corner_snapshot(d0);
+    assert (v_snap->>'wishlistFulfillPending')::int = 0,
+      'wishlistFulfillPending should drop to 0 after respond_wishlist_fulfill';
+    perform t.logout();
+
+    -- 41d. Cross-owner storage cleanup allowed for adventures/ and bucket/ ONLY after DB row is deleted.
+    perform t.login('A');
+    insert into storage.objects(bucket_id, name, owner_id)
+      values ('memories', 'adventures/' || a || '/shared-del.webp', a);
+    insert into public.adventure_ideas(title, category, status, photo_path)
+      values ('Shared photo adventure', 'cozy', 'done', 'adventures/' || a || '/shared-del.webp')
+      returning id into v_adv_photo;
+    insert into storage.objects(bucket_id, name, owner_id)
+      values ('memories', 'bucket/' || a || '/shared-del.webp', a);
+    insert into public.bucket_places(title, lat, lng, status, photo_path)
+      values ('Shared photo place', 35.0, 135.0, 'visited', 'bucket/' || a || '/shared-del.webp')
+      returning id into v_bp_photo;
+    perform t.logout();
+
+    perform t.login('B');
+    -- Still referenced by live row -> partner B cannot delete storage object
+    delete from storage.objects where bucket_id = 'memories' and name = 'adventures/' || a || '/shared-del.webp';
+    assert exists (select 1 from storage.objects where bucket_id = 'memories' and name = 'adventures/' || a || '/shared-del.webp'),
+      'partner B deleted referenced adventure photo';
+    delete from storage.objects where bucket_id = 'memories' and name = 'bucket/' || a || '/shared-del.webp';
+    assert exists (select 1 from storage.objects where bucket_id = 'memories' and name = 'bucket/' || a || '/shared-del.webp'),
+      'partner B deleted referenced bucket photo';
+    -- Delete DB rows -> partner B can now clean up unreferenced storage objects
+    delete from public.adventure_ideas where id = v_adv_photo;
+    delete from storage.objects where bucket_id = 'memories' and name = 'adventures/' || a || '/shared-del.webp';
+    assert not exists (select 1 from storage.objects where bucket_id = 'memories' and name = 'adventures/' || a || '/shared-del.webp'),
+      'partner B could not clean up unreferenced adventure photo after deleting card';
+    perform t.logout();
+
+    perform t.login('A');
+    delete from public.bucket_places where id = v_bp_photo;
+    perform t.logout();
+    perform t.login('B');
+    delete from storage.objects where bucket_id = 'memories' and name = 'bucket/' || a || '/shared-del.webp';
+    assert not exists (select 1 from storage.objects where bucket_id = 'memories' and name = 'bucket/' || a || '/shared-del.webp'),
+      'partner B could not clean up unreferenced bucket photo after row deleted';
+    perform t.logout();
+
+    -- 41e. award_stars_capped is internal and revoked from authenticated, stranger C, and anon.
+    perform t.login('A');
+    assert t.fails(format('select public.award_stars_capped(%L, 5, ''quiz_answer'', ''quiz_answers'', %L, 5)', a, gen_random_uuid())),
+      'authenticated user called internal award_stars_capped';
+    perform t.logout();
+    perform t.login('C');
+    assert t.fails(format('select public.award_stars_capped(%L, 5, ''quiz_answer'', ''quiz_answers'', %L, 5)', c, gen_random_uuid())),
+      'stranger called internal award_stars_capped';
+    perform t.logout();
+    perform set_config('role', 'anon', true);
+    assert t.fails(format('select public.award_stars_capped(%L, 5, ''quiz_answer'', ''quiz_answers'', %L, 5)', a, gen_random_uuid())),
+      'anon called internal award_stars_capped';
+    perform t.logout();
   end;
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';

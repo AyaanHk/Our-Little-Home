@@ -19,7 +19,16 @@ interface TotPayload {
   choices: ThisOrThatChoiceRow[]
 }
 
-const SWIPE_THRESHOLD = 60
+const SWIPE_THRESHOLD = 72
+const SWIPE_RATIO = 1.8
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
 
 export function ThisOrThatTab() {
   const { profile, other } = useAuth()
@@ -30,16 +39,17 @@ export function ThisOrThatTab() {
   const myName = preferredName(profile, 'You')
   const otherName = preferredName(other, 'the other person')
 
-  const [view, setView] = useState<'play' | 'all'>('play')
+  const [view, setView] = useState<'play' | 'all' | 'mismatches'>('play')
   const [cardIndex, setCardIndex] = useState(0)
   const [pickingId, setPickingId] = useState<string | null>(null)
   const [burstPairId, setBurstPairId] = useState<string | null>(null)
+  const [dragOffset, setDragOffset] = useState(0)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [optionA, setOptionA] = useState('')
   const [optionB, setOptionB] = useState('')
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
-  const dragStartX = useRef<number | null>(null)
+  const dragStart = useRef<{ x: number; y: number } | null>(null)
 
   const loaded = useLoad<TotPayload>(
     async () => {
@@ -65,9 +75,27 @@ export function ThisOrThatTab() {
   const pairs = useMemo(() => loaded.data?.pairs ?? [], [loaded.data?.pairs])
   const choices = useMemo(() => loaded.data?.choices ?? [], [loaded.data?.choices])
   const summary = useMemo(() => matchThisOrThat(pairs, choices, meId), [pairs, choices, meId])
+  const mismatchPairs = useMemo(() => {
+    return pairs.filter((pair) => {
+      const list = choices.filter((c) => c.pair_id === pair.id)
+      const mine = list.find((c) => c.user_id === meId)
+      const theirs = list.find((c) => c.user_id !== meId)
+      return Boolean(mine && theirs && mine.choice !== theirs.choice)
+    })
+  }, [pairs, choices, meId])
+  const syncPct =
+    summary.bothAnswered >= 5 ? Math.round((summary.matches / summary.bothAnswered) * 100) : null
 
   if (!profile) return null
   if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />
+  if (loaded.loading && !loaded.data) {
+    return (
+      <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading This or That">
+        <div className="card skeleton-pulse h-24 rounded-3xl" />
+        <div className="card skeleton-pulse h-52 rounded-3xl" />
+      </div>
+    )
+  }
 
   const activePair = pairs.length > 0 ? pairs[Math.min(cardIndex, pairs.length - 1)] : null
 
@@ -89,9 +117,19 @@ export function ThisOrThatTab() {
       const { error } = await supabase.from('this_or_that_choices').insert({ pair_id: pair.id, choice })
       if (error) throw error
       softHaptic()
-      const theirs = choicePairFor(pair.id).theirs
-      if (theirs && theirs.choice === choice) {
+      // Under hidden-until-both RLS, partner's row is only visible AFTER our insert succeeds.
+      const pairChoicesRes = await supabase
+        .from('this_or_that_choices')
+        .select('user_id, choice')
+        .eq('pair_id', pair.id)
+      const partnerChoice = ((pairChoicesRes.data ?? []) as { user_id: string; choice: string }[]).find(
+        (c) => c.user_id !== meId,
+      )
+      if (partnerChoice && partnerChoice.choice === choice) {
         setBurstPairId(pair.id)
+        window.setTimeout(() => {
+          setBurstPairId((cur) => (cur === pair.id ? null : cur))
+        }, 1600)
       }
       show({ message: `Picked ${choice === 'a' ? pair.option_a : pair.option_b} ✨` })
       void sendPushNotice({
@@ -109,17 +147,50 @@ export function ThisOrThatTab() {
     }
   }
 
+  function isInteractiveTarget(target: EventTarget | null): boolean {
+    if (!target || !(target instanceof HTMLElement)) return false
+    return Boolean(target.closest('button, a, input, textarea, select, label'))
+  }
+
   function onCardPointerDown(e: ReactPointerEvent<HTMLElement>) {
-    dragStartX.current = e.clientX
+    if (isInteractiveTarget(e.target)) {
+      dragStart.current = null
+      return
+    }
+    dragStart.current = { x: e.clientX, y: e.clientY }
+    setDragOffset(0)
+  }
+
+  function onCardPointerMove(e: ReactPointerEvent<HTMLElement>, pair: ThisOrThatPairRow) {
+    if (!dragStart.current || choicePairFor(pair.id).mine || prefersReducedMotion()) return
+    const dx = e.clientX - dragStart.current.x
+    const dy = e.clientY - dragStart.current.y
+    if (Math.abs(dx) > Math.abs(dy) * 1.4 && Math.abs(dx) > 10) {
+      setDragOffset(Math.max(-44, Math.min(44, dx * 0.35)))
+    } else if (Math.abs(dy) > Math.abs(dx)) {
+      setDragOffset(0)
+    }
   }
 
   function onCardPointerUp(e: ReactPointerEvent<HTMLElement>, pair: ThisOrThatPairRow) {
-    if (dragStartX.current === null) return
-    const dx = e.clientX - dragStartX.current
-    dragStartX.current = null
+    if (!dragStart.current) {
+      setDragOffset(0)
+      return
+    }
+    const dx = e.clientX - dragStart.current.x
+    const dy = e.clientY - dragStart.current.y
+    dragStart.current = null
+    setDragOffset(0)
     if (choicePairFor(pair.id).mine) return
-    if (dx <= -SWIPE_THRESHOLD) void pick(pair, 'a')
-    else if (dx >= SWIPE_THRESHOLD) void pick(pair, 'b')
+    if (Math.abs(dx) >= SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy) * SWIPE_RATIO) {
+      if (dx < 0) void pick(pair, 'a')
+      else void pick(pair, 'b')
+    }
+  }
+
+  function onCardPointerCancel() {
+    dragStart.current = null
+    setDragOffset(0)
   }
 
   async function addPair(e: FormEvent) {
@@ -212,6 +283,14 @@ export function ThisOrThatTab() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="day-of-us-stamp">Matches: {summary.matches}</span>
+          {syncPct !== null && (
+            <span className="sync-meter-pill" aria-label={`Sync meter ${syncPct} percent`}>
+              <span className="whitespace-nowrap">{syncPct}% same brain 💞</span>
+              <span className="sync-meter-bar" aria-hidden="true">
+                <span className="sync-meter-fill" style={{ width: `${syncPct}%` }} />
+              </span>
+            </span>
+          )}
           <span className="inline-flex items-center rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink-soft">
             Revealed: {summary.bothAnswered}/{summary.totalPairs}
           </span>
@@ -245,20 +324,52 @@ export function ThisOrThatTab() {
         >
           All pairs ({pairs.length})
         </button>
+        <button
+          type="button"
+          aria-pressed={view === 'mismatches'}
+          onClick={() => setView('mismatches')}
+          className={view === 'mismatches' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+        >
+          Mismatches 😄 ({mismatchPairs.length})
+        </button>
       </div>
 
       {pairs.length === 0 ? (
         <EmptyState title="No pairs to pick yet">
           Add two fun choices like Chai vs Coffee to start matching!
         </EmptyState>
+      ) : view === 'mismatches' ? (
+        mismatchPairs.length === 0 ? (
+          <EmptyState title="No mismatches yet">
+            You two are either totally in sync or still waiting to reveal more picks!
+          </EmptyState>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm font-semibold text-ink-soft">Opposites we&apos;ll laugh about 😄</p>
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {mismatchPairs.map((pair) => (
+                <article key={pair.id} className="card flex flex-col gap-2">
+                  <p className="text-sm font-semibold text-ink">
+                    {pair.option_a} <span className="text-ink-soft">or</span> {pair.option_b}
+                  </p>
+                  {renderResult(pair)}
+                </article>
+              ))}
+            </div>
+          </div>
+        )
       ) : view === 'play' && activePair ? (
         (() => {
           const { mine } = choicePairFor(activePair.id)
+          const swipeStyle = dragOffset ? { transform: `translateX(${dragOffset}px)` } : undefined
           return (
             <article
-              className="card flex flex-col gap-4"
+              className="card flex flex-col gap-4 transition-transform duration-100"
+              style={swipeStyle}
               onPointerDown={onCardPointerDown}
+              onPointerMove={(e) => onCardPointerMove(e, activePair)}
               onPointerUp={(e) => onCardPointerUp(e, activePair)}
+              onPointerCancel={onCardPointerCancel}
             >
               <div className="flex items-center justify-between gap-2 text-xs font-semibold text-ink-soft">
                 <span>
@@ -355,8 +466,8 @@ export function ThisOrThatTab() {
                     onClick={() => void pick(pair, 'a')}
                     className={
                       mine?.choice === 'a'
-                        ? 'btn-primary min-h-[48px] rounded-2xl !px-3 text-sm'
-                        : 'btn-soft min-h-[48px] rounded-2xl !px-3 text-sm'
+                        ? 'btn-primary min-h-[48px] rounded-2xl !px-3 py-2.5 text-xs leading-snug sm:text-sm'
+                        : 'btn-soft min-h-[48px] rounded-2xl !px-3 py-2.5 text-xs leading-snug sm:text-sm'
                     }
                   >
                     {pair.option_a}
@@ -368,8 +479,8 @@ export function ThisOrThatTab() {
                     onClick={() => void pick(pair, 'b')}
                     className={
                       mine?.choice === 'b'
-                        ? 'btn-primary min-h-[48px] rounded-2xl !px-3 text-sm'
-                        : 'btn-soft min-h-[48px] rounded-2xl !px-3 text-sm'
+                        ? 'btn-primary min-h-[48px] rounded-2xl !px-3 py-2.5 text-xs leading-snug sm:text-sm'
+                        : 'btn-soft min-h-[48px] rounded-2xl !px-3 py-2.5 text-xs leading-snug sm:text-sm'
                     }
                   >
                     {pair.option_b}

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
+import { useRealtimeTables } from '../../app/CornerData'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { preferredName } from '../../lib/names'
@@ -44,6 +45,15 @@ export function UsTriviaTab() {
     `play-trivia|${meId}`,
   )
 
+  useRealtimeTables(
+    ['timeline_events', 'bucket_places', 'wishlist_items', 'quiz_questions', 'quiz_answers'],
+    () => {
+      if (!finished && pickedIndex === null && index === 0) {
+        void loaded.reload()
+      }
+    },
+  )
+
   const names = useMemo(() => {
     const map: Record<string, string> = {}
     if (profile) map[profile.id] = preferredName(profile, 'Sunny')
@@ -58,6 +68,14 @@ export function UsTriviaTab() {
 
   if (!profile) return null
   if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />
+  if (loaded.loading && !loaded.data) {
+    return (
+      <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading Us Trivia">
+        <div className="card skeleton-pulse h-24 rounded-3xl" />
+        <div className="card skeleton-pulse h-48 rounded-3xl" />
+      </div>
+    )
+  }
 
   if (questions.length === 0) {
     return (

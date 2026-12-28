@@ -54,3 +54,35 @@ export function pupStateFor(
   if (hour >= 22 || hour < 6 || petSleepy) return 'sleep'
   return everythingDone ? 'cheer' : 'walk'
 }
+
+/** Tiny affectionate thought bubble for the hero puppy based on local time and existing CornerData (zero extra queries). */
+export function pupThoughtFor(
+  data: CornerData | null,
+  timeZone: string,
+  now: Date = new Date(),
+): string {
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', { timeZone: timeZone || 'UTC', hour: '2-digit', hour12: false }).format(now),
+  ) % 24
+
+  if (data) {
+    if ((data.wishlistFulfillPending ?? 0) > 0) return 'A wish is waiting for your smile! 🎁'
+    if (data.lettersWaiting > 0) return 'A sweet letter is in the mailbox 💌'
+    if (data.capsulesWaiting > 0) return 'A time capsule is ready to open! 🔮'
+    const confirmedCount = new Set(
+      data.selfies.filter((s) => s.status === 'confirmed').map((s) => s.author_id),
+    ).size
+    if (confirmedCount >= 2) return 'Both of you showed up today! ✨'
+    if (data.events.some((e) => e.type === 'this_or_that_match' && todayIn(timeZone || 'UTC', new Date(e.created_at)) === data.day)) {
+      return 'You two matched on This or That! 💞'
+    }
+    if ((data.thisOrThatWaiting ?? 0) > 0 || (data.quizWaiting ?? 0) > 0) {
+      return 'Ready for a cozy game together? 🎲'
+    }
+  }
+
+  if (hour >= 22 || hour < 5) return 'Late-night cozy hours 🌙'
+  if (hour < 12) return 'Waiting for sleepy morning hellos ☀️'
+  if (hour < 17) return 'Cozy afternoon sunbeams together 🌤️'
+  return 'Golden hour in our little corner 🌇'
+}

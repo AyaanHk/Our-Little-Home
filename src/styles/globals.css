@@ -88,8 +88,14 @@
   bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 .app-fab {
-  bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 5.25rem);
-  right: max(1rem, env(safe-area-inset-right));
+  bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 4.75rem);
+  right: max(0.75rem, env(safe-area-inset-right));
+}
+@media (min-width: 640px) {
+  .app-fab {
+    bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 5.25rem);
+    right: max(1rem, env(safe-area-inset-right));
+  }
 }
 .app-toast-stack {
   bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 5.5rem);
@@ -176,7 +182,7 @@
 }
 
 /* phone header: the puppy stays put at the right instead of wandering */
-.pup-still .pup-walker { left: auto; right: 8%; bottom: 5%; width: 26%; max-width: 110px; }
+.pup-still .pup-walker { left: auto; right: 4%; bottom: 2%; width: 25%; max-width: 102px; }
 .pup-still .pup-cheer { animation-duration: 2.4s; }
 
 /* Tailwind can't add opacity to colours that come from CSS variables, so these are written by hand. */
@@ -1584,7 +1590,7 @@ textarea {
 }
 @media (min-width: 768px) {
   .bucket-map-wrap {
-    scroll-margin-top: 12rem;
+    scroll-margin-top: 8rem;
   }
 }
 .bucket-map-ocean {
@@ -1888,8 +1894,169 @@ textarea {
   border-color: color-mix(in srgb, var(--mint) 28%, transparent);
 }
 
+@keyframes goal-petal-drift {
+  0% { opacity: 0; transform: translateY(8px) scale(0.8); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-44px) scale(1.1); }
+}
+
+@keyframes wishlist-ribbon-pop {
+  0% { opacity: 0; transform: translateY(3px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.desktop-nav-popover {
+  background: var(--card);
+  border: 1.5px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+:root[data-theme='night'] .desktop-nav-popover {
+  background: var(--card2);
+  border-color: color-mix(in srgb, var(--line) 45%, transparent);
+}
+
+.pup-thought-bubble {
+  display: inline-block;
+  width: fit-content;
+  border-radius: 999px;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 8%, transparent);
+}
+:root[data-theme='night'] .pup-thought-bubble {
+  background: color-mix(in srgb, var(--card2) 90%, transparent);
+  border-color: color-mix(in srgb, var(--line) 40%, transparent);
+}
+.pup-thought-hero {
+  position: absolute;
+  left: 2.5%;
+  bottom: 4%;
+  pointer-events: none;
+  z-index: 2;
+  max-width: 340px;
+}
+
+.sync-meter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 999px;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--blush) 55%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+}
+:root[data-theme='night'] .sync-meter-pill {
+  background: color-mix(in srgb, var(--primary) 22%, var(--card2));
+  border-color: color-mix(in srgb, var(--primary) 42%, transparent);
+}
+.sync-meter-bar {
+  display: inline-block;
+  width: 44px;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--card2) 90%, transparent);
+}
+.sync-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}
+
+.quiz-reaction-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 999px;
+  font-size: 1rem;
+  background: var(--card2);
+  border: 1px solid transparent;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.quiz-reaction-btn:active {
+  transform: scale(0.92);
+}
+.quiz-reaction-btn-active {
+  background: color-mix(in srgb, var(--blush) 65%, var(--card));
+  border-color: var(--primary);
+}
+:root[data-theme='night'] .quiz-reaction-btn-active {
+  background: color-mix(in srgb, var(--primary) 28%, var(--card2));
+  border-color: var(--primary);
+}
+
+.passport-stamp {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 0.45rem;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--blush) 32%, var(--bg));
+  border: 1.5px dashed color-mix(in srgb, var(--primary) 65%, transparent);
+  min-height: 32px;
+}
+.passport-stamp-left { transform: rotate(-2deg); }
+.passport-stamp-right { transform: rotate(1.8deg); }
+:root[data-theme='night'] .passport-stamp {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--primary) 20%, var(--card2));
+  border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+}
+
+.goal-bloom-petals {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  font-size: 1.25rem;
+  animation: goal-petal-drift 1.5s ease-out both;
+}
+
+.wishlist-unwrap-ribbon {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.16rem 0.5rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--butter) 58%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
+  animation: wishlist-ribbon-pop 0.4s ease-out both;
+}
+:root[data-theme='night'] .wishlist-unwrap-ribbon {
+  background: color-mix(in srgb, var(--primary) 24%, var(--card2));
+  border-color: color-mix(in srgb, var(--primary) 42%, transparent);
+}
+
+.skeleton-pulse {
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tot-heart-burst { display: none; animation: none !important; }
+  .goal-bloom-petals { display: none; animation: none !important; }
+  .wishlist-unwrap-ribbon { animation: none !important; }
+  .skeleton-pulse { animation: none !important; }
   .adventure-wheel-rotor { transition-duration: 0.01ms !important; }
   .bucket-pin-teardrop { animation: none !important; }
 }
@@ -1909,5 +2076,11 @@ textarea {
   }
   .goal-pot-card {
     padding: 0.9rem;
+  }
+  .sky-header {
+    height: 170px;
+  }
+  .app-fab {
+    bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 4.25rem);
   }
 }

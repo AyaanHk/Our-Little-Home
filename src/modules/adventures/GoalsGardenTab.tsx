@@ -132,6 +132,7 @@ export function GoalsGardenTab() {
   const myName = preferredName(profile, 'You')
 
   const [wateringId, setWateringId] = useState<string | null>(null)
+  const [justBloomedId, setJustBloomedId] = useState<string | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [plantType, setPlantType] = useState<GoalPlantType>('tulip')
@@ -172,6 +173,12 @@ export function GoalsGardenTab() {
       const updated = data as GoalRow | null
       softHaptic()
       const justBloomed = !goal.completed_at && Boolean(updated?.completed_at)
+      if (justBloomed) {
+        setJustBloomedId(goal.id)
+        window.setTimeout(() => {
+          setJustBloomedId((cur) => (cur === goal.id ? null : cur))
+        }, 1600)
+      }
       show({
         message: justBloomed ? `🌸 "${goal.title}" bloomed into a flower!` : `Watered "${goal.title}" 🌱`,
       })
@@ -328,14 +335,26 @@ export function GoalsGardenTab() {
             {bloomedGoals.map((goal) => {
               const plantMeta = GOAL_PLANTS.find((p) => p.id === goal.plant_type)
               return (
-                <article key={goal.id} className="flex flex-col items-center gap-2 rounded-2xl bg-bg p-4 text-center">
+                <article key={goal.id} className="relative flex flex-col items-center gap-2 overflow-hidden rounded-2xl bg-bg p-4 text-center">
+                  {justBloomedId === goal.id && (
+                    <span aria-hidden="true" className="goal-bloom-petals pointer-events-none">
+                      <span>🌸</span>
+                      <span>✨</span>
+                      <span>🌷</span>
+                      <span>🌼</span>
+                      <span>✨</span>
+                      <span>🌸</span>
+                    </span>
+                  )}
                   <PlantIllustration type={goal.plant_type} stage={4} />
                   <span className="rounded-full bg-card2 px-2.5 py-0.5 text-[11px] font-semibold text-ink-soft">
                     {plantMeta?.emoji ?? '🌱'} {plantMeta?.label ?? 'Sprout'}
                   </span>
                   <p className="font-semibold text-ink">{goal.title}</p>
                   {goal.completed_at && (
-                    <p className="text-xs text-ink-soft">Bloomed {formatShortDate(goal.completed_at)}</p>
+                    <p className="font-hand text-base text-ink-soft">
+                      Bloomed together on {formatShortDate(goal.completed_at)} 🌸
+                    </p>
                   )}
                   {goal.created_by === meId && (
                     <button

@@ -244,6 +244,7 @@ describe('buildNotifications', () => {
       quizWaiting: 2,
       thisOrThatWaiting: 1,
       revealedWishlistForMe: 3,
+      wishlistFulfillPending: 2,
       events: [
         { id: 'e-qz', type: 'quiz_answered', actor_id: 'other', payload: { answer_id: 'qa-1' }, created_at: NOW.toISOString() },
         { id: 'e-tt', type: 'this_or_that_match', actor_id: 'other', payload: { label: 'Chai' }, created_at: NOW.toISOString() },
@@ -256,6 +257,7 @@ describe('buildNotifications', () => {
     expect(list.some((i) => i.key.startsWith('notif-quiz-waiting-') && i.unread && i.to === PATHS.quiz)).toBe(true)
     expect(list.some((i) => i.key.startsWith('notif-tot-waiting-') && i.unread && i.to === PATHS.thisOrThat)).toBe(true)
     expect(list.some((i) => i.key.startsWith('notif-wishlist-for-me-') && i.unread && i.to === PATHS.wishlist)).toBe(true)
+    expect(list.some((i) => i.key.startsWith('notif-wishlist-approval-') && i.unread && i.to === PATHS.wishlist)).toBe(true)
     expect(list.some((i) => i.key === 'notif-goal-g-1' && i.title.includes('Read more'))).toBe(true)
     expect(list.some((i) => i.key === 'notif-bucket-b-1' && i.title.includes('Kyoto'))).toBe(true)
     expect(list.some((i) => i.key === 'notif-adventure-a-1' && i.title.includes('Picnic'))).toBe(true)
@@ -264,6 +266,8 @@ describe('buildNotifications', () => {
     expect(isDeletableNotificationKey('notif-goal-g-1')).toBe(true)
     expect(isDeletableNotificationKey('notif-puzzle-pz-1')).toBe(false)
     expect(isDeletableNotificationKey('notif-wishlist-w-1')).toBe(true)
+    expect(isDeletableNotificationKey('notif-wishlist-for-me-2026-12-10-3')).toBe(false)
+    expect(isDeletableNotificationKey('notif-wishlist-approval-2026-12-10-2')).toBe(false)
   })
 
   it('persists per-device bell last-opened timestamp and generates spoiler-free push titles', () => {

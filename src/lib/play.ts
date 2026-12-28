@@ -1,3 +1,5 @@
+import { CITY_PRESETS } from './adventures'
+
 export type QuizCategory = 'romantic' | 'favorites' | 'memories' | 'what_would_i_do' | 'silly'
 
 export interface QuizCategoryDef {
@@ -102,6 +104,34 @@ export function normalizeAnswerText(raw: string | null | undefined): string {
     .trim()
 }
 
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * Checks whether a quiz guess matches the real answer without letting tiny
+ * single-letter/two-letter substrings (like "a" or "i") count as a false match.
+ */
+export function isQuizAnswerMatch(real: string | null | undefined, guess: string | null | undefined): boolean {
+  const realNorm = normalizeAnswerText(real)
+  const guessNorm = normalizeAnswerText(guess)
+  if (!realNorm || !guessNorm) return false
+  if (realNorm === guessNorm) return true
+  if (realNorm.length < 3 || guessNorm.length < 3) return false
+
+  const [shorter, longer] = realNorm.length <= guessNorm.length ? [realNorm, guessNorm] : [guessNorm, realNorm]
+  const boundaryRe = new RegExp(`(^|\\s)${escapeRegExp(shorter)}(\\s|$)`)
+  if (boundaryRe.test(longer)) return true
+
+  const realTokens = Array.from(new Set(realNorm.split(' ').filter(Boolean)))
+  const guessTokens = Array.from(new Set(guessNorm.split(' ').filter(Boolean)))
+  const shorterTokens = realTokens.length <= guessTokens.length ? realTokens : guessTokens
+  const longerSet = new Set(realTokens.length <= guessTokens.length ? guessTokens : realTokens)
+  const overlap = shorterTokens.filter((t) => longerSet.has(t))
+  const hasMeaningfulToken = overlap.some((t) => t.length >= 3)
+  return hasMeaningfulToken && overlap.length / Math.max(1, shorterTokens.length) >= 0.5
+}
+
 /** Scores revealed Know-Me Quiz pairs where BOTH the real answer and the guess exist. */
 export function scoreQuizPairs(rows: readonly QuizAnswerRow[]): QuizScoreSummary {
   const realMap = new Map<string, QuizAnswerRow>()
@@ -122,9 +152,7 @@ export function scoreQuizPairs(rows: readonly QuizAnswerRow[]): QuizScoreSummary
   for (const [key, real] of realMap.entries()) {
     const guess = guessMap.get(key)
     if (!guess) continue
-    const realNorm = normalizeAnswerText(real.answer)
-    const guessNorm = normalizeAnswerText(guess.guess)
-    const isMatch = Boolean(realNorm && guessNorm && (realNorm === guessNorm || realNorm.includes(guessNorm) || guessNorm.includes(realNorm)))
+    const isMatch = isQuizAnswerMatch(real.answer, guess.guess)
     if (isMatch) matched += 1
     pairs.push({
       questionId: real.question_id,
@@ -257,8 +285,19 @@ export function buildUsTrivia(
   if (totalFacts < MIN_TRIVIA_FACTS) return []
 
   const allDates = timeline.map((t) => t.event_date.trim())
-  const allPlaces = bucket.map((b) => b.title.trim())
-  const allWishes = wishlist.map((w) => w.title.trim())
+  const allPlacesNorm = new Set(bucket.map((b) => b.title.trim().toLowerCase()))
+  const visitedPlacesNorm = new Set(
+    bucket.filter((b) => b.status === 'visited').map((b) => b.title.trim().toLowerCase()),
+  )
+  const dreamingPlaces = bucket.filter((b) => b.status !== 'visited').map((b) => b.title.trim())
+  const nonBucketPlaces = [
+    ...CITY_PRESETS.map((c) => c.name),
+    ...FALLBACK_PLACES,
+  ].filter((name) => !allPlacesNorm.has(name.trim().toLowerCase()))
+  const nonVisitedPlaces = [
+    ...dreamingPlaces,
+    ...nonBucketPlaces,
+  ].filter((name) => !visitedPlacesNorm.has(name.trim().toLowerCase()))
   const allQuizAnswers = selfAnswers.map((a) => a.answer!.trim())
 
   const questions: UsTriviaQuestion[] = []
@@ -281,11 +320,16 @@ export function buildUsTrivia(
 
   for (const place of bucket) {
     const title = place.title.trim()
-    const { options, correctIndex } = pickFourOptions(title, allPlaces, FALLBACK_PLACES, seed + idx * 13)
-    const prompt =
-      place.status === 'visited'
-        ? 'Which of these places have we already stamped as visited?'
-        : 'Which of these dream places is pinned on our bucket list?'
+    const isVisited = place.status === 'visited'
+    // Never pull another real bucket-list (or visited) place as a "wrong" distractor.
+    const pool = isVisited ? nonVisitedPlaces : nonBucketPlaces
+    const safeFallbacks = FALLBACK_PLACES.filter((name) =>
+      isVisited ? !visitedPlacesNorm.has(name.toLowerCase()) : !allPlacesNorm.has(name.toLowerCase()),
+    )
+    const { options, correctIndex } = pickFourOptions(title, pool, safeFallbacks, seed + idx * 13)
+    const prompt = isVisited
+      ? 'Which of these places have we already stamped as visited?'
+      : 'Which of these dream places is pinned on our bucket list?'
     questions.push({
       id: `trivia-bp-${place.id}`,
       source: 'bucket',
@@ -301,7 +345,23 @@ export function buildUsTrivia(
     const title = item.title.trim()
     const owner = item.owner_id && names[item.owner_id] ? names[item.owner_id] : 'one of us'
     const occ = item.occasion?.trim() ? ` for ${item.occasion.trim()}` : ''
-    const { options, correctIndex } = pickFourOptions(title, allWishes, FALLBACK_WISHES, seed + idx * 17)
+    // Exclude ALL revealed wishes owned by the same person so there is only one right answer.
+    const sameOwnerNorm = new Set(
+      wishlist
+        .filter((w) => (item.owner_id ? w.owner_id === item.owner_id : w.id === item.id))
+        .map((w) => w.title.trim().toLowerCase()),
+    )
+    const otherOwnerWishes = wishlist
+      .filter((w) => item.owner_id && w.owner_id && w.owner_id !== item.owner_id)
+      .map((w) => w.title.trim())
+      .filter((t) => !sameOwnerNorm.has(t.toLowerCase()))
+    const safeWishFallbacks = FALLBACK_WISHES.filter((t) => !sameOwnerNorm.has(t.toLowerCase()))
+    const { options, correctIndex } = pickFourOptions(
+      title,
+      otherOwnerWishes,
+      safeWishFallbacks,
+      seed + idx * 17,
+    )
     questions.push({
       id: `trivia-wl-${item.id}`,
       source: 'wishlist',

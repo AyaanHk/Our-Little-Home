@@ -24,19 +24,19 @@ export function TodayRibbon({ layout = 'ribbon' }: { layout?: 'ribbon' | 'cards'
   return (
     <section aria-label="Today" className="flex flex-col gap-2">
       {!cards && <h2 className="font-hand text-2xl text-ink-soft">today</h2>}
-      <ul className={cards ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'flex flex-wrap gap-2'}>
+      <ul className={cards ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'flex flex-wrap gap-2 md:grid md:grid-cols-5 md:gap-3'}>
         {chips.map((chip) => {
           const both = chip.people ? chip.people.me && chip.people.other === true : chip.done
           return (
-            <li key={chip.id} className={cards ? '' : 'max-w-full'}>
+            <li key={chip.id} className={cards ? '' : 'max-w-full md:min-w-0'}>
               <Link
                 to={chip.to}
                 aria-label={describe(chip, myName, otherName)}
-                className={`flex min-h-[44px] items-center gap-2 rounded-full px-4 py-2 font-heading text-sm font-medium shadow-soft transition-transform active:scale-95 ${both ? 'bg-done' : 'bg-card'} ${cards ? 'min-h-[64px] justify-between rounded-card px-5 text-base' : ''}`}
+                className={`flex min-h-[44px] items-center gap-2 rounded-full px-4 py-2 font-heading text-sm font-medium shadow-soft transition-transform active:scale-95 ${both ? 'bg-done' : 'bg-card'} ${cards ? 'min-h-[64px] justify-between rounded-card px-5 text-base' : 'md:w-full md:justify-between md:px-3.5'}`}
               >
-                <span className="flex items-center gap-2">
-                  <span aria-hidden="true">{chip.emoji}</span>
-                  {chip.label}
+                <span className="flex min-w-0 items-center gap-2">
+                  <span aria-hidden="true" className="shrink-0">{chip.emoji}</span>
+                  <span className="truncate">{chip.label}</span>
                 </span>
                 {chip.people ? (
                   <span className="flex gap-1.5">

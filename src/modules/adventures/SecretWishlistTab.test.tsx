@@ -210,7 +210,7 @@ describe('SecretWishlistTab', () => {
 
     const btnLabels = (card: Element) => Array.from(card.querySelectorAll('button')).map((b) => b.textContent?.trim())
     expect(btnLabels(cards[0])).toEqual(['Reveal', 'Edit', 'Delete'])
-    expect(btnLabels(cards[1])).toEqual(['Approve & complete ✓', 'Not yet', 'Delete'])
+    expect(btnLabels(cards[1])).toEqual(['Approve & complete ✓', 'Not yet'])
     expect(btnLabels(cards[2])).toEqual(['Reveal'])
     expect(btnLabels(cards[3])).toEqual([])
     expect(cards[3].textContent).toContain('Fulfilled ✓ 🎁')
@@ -230,6 +230,7 @@ describe('SecretWishlistTab', () => {
       yesComplete.click()
     })
     expect(rpcMock).toHaveBeenCalledWith('respond_wishlist_fulfill', { p_item: 'fresh-rev', p_approve: true })
+    expect(toastShowMock).toHaveBeenCalledWith({ message: 'Wish came true! 🎁💗' })
 
     // Switch to Revealed for Me -> open Anytime deck -> verify Cancel request and irreversible completed badge
     rpcMock.mockClear()
@@ -238,6 +239,7 @@ describe('SecretWishlistTab', () => {
       forMeBtn.click()
     })
     const pDeck = container.querySelector('button[aria-label="Open Anytime wishes (2)"]') as HTMLButtonElement
+    expect(container.textContent).toContain('New surprise unwrapped!')
     await act(async () => {
       pDeck.click()
     })

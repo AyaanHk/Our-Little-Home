@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from './AuthProvider'
 import { MODULES } from './modules'
@@ -10,8 +10,9 @@ import { OrbPair } from '../components/OrbPair'
 import { NotificationBell } from '../components/NotificationBell'
 import { FeelingOverlay } from '../components/FeelingOverlay'
 import { Fab } from '../components/Fab'
-import { CornerDataProvider } from './CornerData'
+import { CornerDataProvider, useCornerData } from './CornerData'
 import { ToastProvider } from './Toast'
+import { buildBadges } from '../lib/badges'
 import { resolveSiteName } from '../lib/brand'
 import { daysOfUs, greetingEmojiFor, greetingFor } from '../lib/time'
 import { preferredName } from '../lib/names'
@@ -23,13 +24,39 @@ const NAV = [
   { to: '/memories', label: 'Memories', emoji: '🔮', end: false },
 ]
 
+const DESKTOP_PRIMARY_IDS = new Set(['daily-notes', 'show-up', 'reach-out', 'memories'])
+
 function Shell() {
   const { settings, profile } = useAuth()
+  const { data } = useCornerData()
   const [moreOpen, setMoreOpen] = useState(false)
+  const [desktopMoreOpen, setDesktopMoreOpen] = useState(false)
   const [jumpOpen, setJumpOpen] = useState(false)
+  const desktopMoreRef = useRef<HTMLDivElement>(null)
   const location = useLocation()
 
-  useEffect(() => setMoreOpen(false), [location.pathname])
+  useEffect(() => {
+    setMoreOpen(false)
+    setDesktopMoreOpen(false)
+  }, [location.pathname])
+
+  useEffect(() => {
+    if (!desktopMoreOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (desktopMoreRef.current && !desktopMoreRef.current.contains(e.target as Node)) {
+        setDesktopMoreOpen(false)
+      }
+    }
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDesktopMoreOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('keydown', onEsc)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('keydown', onEsc)
+    }
+  }, [desktopMoreOpen])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -41,6 +68,18 @@ function Shell() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  const badges = profile ? buildBadges(data, profile.id) : {}
+  const desktopPrimary = [
+    { id: 'home', path: '/', name: 'Home', emoji: '☁️' },
+    { id: 'today', path: '/today', name: 'Today', emoji: '🌷' },
+    ...MODULES.filter((m) => DESKTOP_PRIMARY_IDS.has(m.id)),
+  ]
+  const desktopSecondary = MODULES.filter((m) => !DESKTOP_PRIMARY_IDS.has(m.id))
+  const secondaryBadgeTotal = desktopSecondary.reduce((sum, m) => sum + (badges[m.id] ?? 0), 0)
+  const secondaryActive = desktopSecondary.some(
+    (m) => location.pathname === m.path || location.pathname.startsWith(`${m.path}/`),
+  )
 
   const days = settings?.start_date && profile ? daysOfUs(settings.start_date, profile.timezone) : null
 
@@ -69,17 +108,65 @@ function Shell() {
             </Link>
           </div>
         </div>
-        <nav aria-label="All places" className="app-desktop-nav mx-auto hidden max-w-5xl flex-wrap gap-2 px-4 pb-3 md:flex">
-          {[{ path: '/', name: 'Home', emoji: '☁️' }, { path: '/today', name: 'Today', emoji: '🌷' }, ...MODULES].map((m) => (
-            <NavLink key={m.path} to={m.path} end={m.path === '/'} className="pill-tab bg-card2">
+        <nav aria-label="All places" className="app-desktop-nav mx-auto hidden max-w-5xl items-center gap-2 px-4 pb-2.5 md:flex">
+          {desktopPrimary.map((m) => (
+            <NavLink key={m.path} to={m.path} end={m.path === '/'} className="pill-tab shrink-0 whitespace-nowrap bg-card2">
               <span aria-hidden="true" className="mr-1">{m.emoji}</span>
               {m.name}
+              {badges[m.id] ? (
+                <span className="ml-1.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-on-primary">
+                  {badges[m.id]}
+                </span>
+              ) : null}
             </NavLink>
           ))}
+          <div ref={desktopMoreRef} className="relative shrink-0">
+            <button
+              type="button"
+              aria-expanded={desktopMoreOpen}
+              aria-haspopup="menu"
+              onClick={() => setDesktopMoreOpen((v) => !v)}
+              className={`pill-tab whitespace-nowrap ${secondaryActive ? 'bg-primary text-on-primary shadow-soft' : 'bg-card2'}`}
+            >
+              <span>More places</span>
+              {secondaryBadgeTotal > 0 && (
+                <span className="ml-1.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-on-primary">
+                  {secondaryBadgeTotal}
+                </span>
+              )}
+              <span aria-hidden="true" className="ml-1 text-xs">{desktopMoreOpen ? '▴' : '▾'}</span>
+            </button>
+            {desktopMoreOpen && (
+              <div role="menu" aria-label="More places" className="desktop-nav-popover absolute right-0 top-full z-40 mt-2 w-64 rounded-2xl p-2 shadow-lift">
+                {desktopSecondary.map((m) => (
+                  <NavLink
+                    key={m.id}
+                    to={m.path}
+                    role="menuitem"
+                    className={({ isActive }) =>
+                      `flex min-h-[44px] items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
+                        isActive ? 'bg-primary text-on-primary' : 'text-ink hover:bg-card2'
+                      }`
+                    }
+                  >
+                    <span className="flex items-center gap-2">
+                      <span aria-hidden="true">{m.emoji}</span>
+                      <span>{m.name}</span>
+                    </span>
+                    {badges[m.id] ? (
+                      <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-on-primary">
+                        {badges[m.id]}
+                      </span>
+                    ) : null}
+                  </NavLink>
+                ))}
+              </div>
+            )}
+          </div>
         </nav>
       </header>
 
-      <main className="app-main safe-x mx-auto max-w-5xl px-4 pb-32 pt-4 md:pb-10">
+      <main className="app-main safe-x mx-auto max-w-5xl px-4 pb-40 pt-4 md:pb-10">
         <Outlet />
       </main>
 

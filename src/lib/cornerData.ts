@@ -97,6 +97,7 @@ export interface CornerData {
   activeGoals?: number
   bucketDreaming?: number
   revealedWishlistForMe?: number
+  wishlistFulfillPending?: number
   recentNotes: number
   events: FeedEvent[]
   upcomingLetters: { id: string; from_id: string; deliver_at: string }[]
@@ -257,6 +258,7 @@ interface AssembleInput {
   activeGoals?: number
   bucketDreaming?: number
   revealedWishlistForMe?: number
+  wishlistFulfillPending?: number
   recentNotes: number
   events: FeedEvent[]
   upcomingLetters: CornerData['upcomingLetters']
@@ -338,6 +340,7 @@ function assembleCornerData(input: AssembleInput): CornerData {
     activeGoals: input.activeGoals ?? 0,
     bucketDreaming: input.bucketDreaming ?? 0,
     revealedWishlistForMe: input.revealedWishlistForMe ?? 0,
+    wishlistFulfillPending: input.wishlistFulfillPending ?? 0,
     recentNotes: input.recentNotes,
     events: input.events,
     upcomingLetters: input.upcomingLetters,
@@ -482,8 +485,8 @@ async function loadCornerDataLegacy(
     loadOnThisDayCountLegacy(day, timeZone),
     rows<{ id: string; completed_at?: string | null }>(supabase.from('goals').select('id, completed_at')),
     rows<{ id: string; status: string }>(supabase.from('bucket_places').select('id, status')),
-    rows<{ id: string; owner_id: string; revealed: boolean; got_it: boolean }>(
-      supabase.from('wishlist_items').select('id, owner_id, revealed, got_it'),
+    rows<{ id: string; owner_id: string; revealed: boolean; got_it: boolean; fulfill_requested_by?: string | null }>(
+      supabase.from('wishlist_items').select('id, owner_id, revealed, got_it, fulfill_requested_by'),
     ),
   ])
 
@@ -516,6 +519,9 @@ async function loadCornerDataLegacy(
     activeGoals: goals.filter((g) => !g.completed_at).length,
     bucketDreaming: bucketPlaces.filter((b) => b.status === 'dreaming').length,
     revealedWishlistForMe: wishlistItems.filter((w) => w.owner_id !== meId && w.revealed && !w.got_it).length,
+    wishlistFulfillPending: wishlistItems.filter(
+      (w) => w.owner_id === meId && w.revealed && !w.got_it && Boolean(w.fulfill_requested_by),
+    ).length,
     recentNotes: notes.length,
     events,
     upcomingLetters: upLetters,
@@ -630,6 +636,10 @@ export async function loadCornerData(
       revealedWishlistForMe:
         typeof snap.revealedWishlistForMe === 'number' && Number.isFinite(snap.revealedWishlistForMe)
           ? Math.max(0, Math.floor(snap.revealedWishlistForMe))
+          : 0,
+      wishlistFulfillPending:
+        typeof snap.wishlistFulfillPending === 'number' && Number.isFinite(snap.wishlistFulfillPending)
+          ? Math.max(0, Math.floor(snap.wishlistFulfillPending))
           : 0,
       recentNotes: Number(snap.recentNotes) || 0,
       events: asArray<FeedEvent>(snap.events),

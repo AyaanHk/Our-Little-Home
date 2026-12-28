@@ -1,5 +1,5 @@
 import type { CornerData, CornerMood, CornerPet } from './cornerData'
-import { buildChips, allDone, pupStateFor } from './today'
+import { buildChips, allDone, pupStateFor, pupThoughtFor } from './today'
 import { buildBadges } from './badges'
 import { buildFeed } from './feed'
 import { orbFill, orbShape } from './orb'
@@ -130,8 +130,28 @@ describe('badges', () => {
     expect(buildBadges(withPromises, ME)).toEqual({ 'reach-out': 3 })
   })
   it('adds Phase 7 badges for play-together and adventures when waiting', () => {
-    const withP7 = empty({ quizWaiting: 2, revealedWishlistForMe: 3 })
-    expect(buildBadges(withP7, ME)).toEqual({ 'play-together': 2, adventures: 3 })
+    const withP7 = empty({
+      quizWaiting: 2,
+      thisOrThatWaiting: 1,
+      revealedWishlistForMe: 3,
+      wishlistFulfillPending: 1,
+    })
+    expect(buildBadges(withP7, ME)).toEqual({ 'play-together': 3, adventures: 4 })
+  })
+  it('generates cozy pup thought bubbles from time of day and existing CornerData', () => {
+    expect(pupThoughtFor(empty({ wishlistFulfillPending: 1 }), 'UTC', new Date('2026-12-10T10:00:00Z'))).toContain('wish')
+    expect(pupThoughtFor(empty({ lettersWaiting: 1 }), 'UTC', new Date('2026-12-10T10:00:00Z'))).toContain('letter')
+    expect(
+      pupThoughtFor(
+        empty({ selfies: [{ author_id: ME, status: 'confirmed' }, { author_id: OTHER, status: 'confirmed' }] }),
+        'UTC',
+        new Date('2026-12-10T10:00:00Z'),
+      ),
+    ).toContain('Both of you')
+    expect(pupThoughtFor(null, 'UTC', new Date('2026-12-10T23:00:00Z'))).toContain('Late-night')
+    expect(pupThoughtFor(null, 'UTC', new Date('2026-12-10T08:00:00Z'))).toContain('morning')
+    expect(pupThoughtFor(null, 'UTC', new Date('2026-12-10T14:00:00Z'))).toContain('afternoon')
+    expect(pupThoughtFor(null, 'UTC', new Date('2026-12-10T19:00:00Z'))).toContain('Golden hour')
   })
 })
 

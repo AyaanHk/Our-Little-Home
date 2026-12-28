@@ -233,6 +233,7 @@ export function PromisesTab() {
         </section>
       )}
 
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:items-start">
       <form onSubmit={createPromise} className="card flex flex-col gap-4">
         <div>
           <h2 className="text-xl font-semibold">Give a little promise</h2>
@@ -310,6 +311,7 @@ export function PromisesTab() {
         </button>
       </form>
 
+      <div className="flex flex-col gap-5">
       <section className="card flex flex-col gap-3">
         <h2 className="text-xl font-semibold">For you</h2>
         {loaded.loading && !loaded.data ? (
@@ -461,6 +463,8 @@ export function PromisesTab() {
           </button>
         )}
       </section>
+      </div>
+      </div>
     </div>
   )
 }

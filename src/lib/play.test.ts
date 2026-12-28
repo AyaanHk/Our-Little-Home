@@ -1,6 +1,7 @@
 import {
   MIN_TRIVIA_FACTS,
   buildUsTrivia,
+  isQuizAnswerMatch,
   matchThisOrThat,
   normalizeAnswerText,
   scoreQuizPairs,
@@ -12,6 +13,17 @@ import {
 describe('play helpers', () => {
   it('normalizes quiz answers consistently', () => {
     expect(normalizeAnswerText('  Hot   Chai!!  ')).toBe('hot chai')
+  })
+
+  it('prevents tiny single-letter or two-letter false matches in isQuizAnswerMatch', () => {
+    expect(isQuizAnswerMatch('Hot chocolate with marshmallows', 'a')).toBe(false)
+    expect(isQuizAnswerMatch('Hot chocolate with marshmallows', 'i')).toBe(false)
+    expect(isQuizAnswerMatch('Hot chocolate with marshmallows', 'hi')).toBe(false)
+    expect(isQuizAnswerMatch('Warm masala chai', 'chai')).toBe(true)
+    expect(isQuizAnswerMatch('Chai', 'warm masala chai')).toBe(true)
+    expect(isQuizAnswerMatch('A', 'a')).toBe(true)
+    expect(isQuizAnswerMatch('Blueberry muffin', 'strawberry muffin')).toBe(true)
+    expect(isQuizAnswerMatch('Rainy afternoon walk', 'sunny beach')).toBe(false)
   })
 
   it('scores only revealed quiz pairs where both real answer and guess exist', () => {
@@ -97,6 +109,43 @@ describe('play helpers', () => {
       expect(q.correctIndex).toBeLessThan(4)
       expect(q.prompt).not.toContain('SUPER SECRET GIFT')
       expect(q.options.join(' ')).not.toContain('SUPER SECRET GIFT')
+    }
+  })
+
+  it('never uses another real bucket place, visited place, or same-owner revealed wish as a wrong distractor', () => {
+    const questions = buildUsTrivia(
+      {
+        bucketPlaces: [
+          { id: 'b1', title: 'Bali', status: 'visited' },
+          { id: 'b2', title: 'Paris', status: 'visited' },
+          { id: 'b3', title: 'Istanbul', status: 'dreaming' },
+          { id: 'b4', title: 'Dubai', status: 'dreaming' },
+        ],
+        revealedWishlist: [
+          { id: 'w1', title: 'Silk scarf', revealed: true, owner_id: 'a' },
+          { id: 'w2', title: 'Espresso cup', revealed: true, owner_id: 'a' },
+          { id: 'w3', title: 'Vinyl record', revealed: true, owner_id: 'b' },
+        ],
+        names: { a: 'Sunny', b: 'Moonie' },
+      },
+      { seed: 7, maxQuestions: 20 },
+    )
+
+    const allBucket = new Set(['bali', 'paris', 'istanbul', 'dubai'])
+    const allVisited = new Set(['bali', 'paris'])
+
+    for (const q of questions) {
+      const distractors = q.options.filter((_, idx) => idx !== q.correctIndex).map((o) => o.toLowerCase())
+      if (q.prompt.includes('pinned on our bucket list')) {
+        for (const d of distractors) expect(allBucket.has(d), `${d} should not be a distractor`).toBe(false)
+      }
+      if (q.prompt.includes('stamped as visited')) {
+        for (const d of distractors) expect(allVisited.has(d), `${d} should not be a distractor`).toBe(false)
+      }
+      if (q.prompt.includes('Sunny add')) {
+        expect(distractors).not.toContain('silk scarf')
+        expect(distractors).not.toContain('espresso cup')
+      }
     }
   })
 })

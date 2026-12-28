@@ -68,7 +68,12 @@ describe('ThisOrThatTab', () => {
       select: () =>
         table === 'this_or_that_pairs'
           ? { order: async () => ({ data: pairs, error: null }) }
-          : Promise.resolve({ data: choices, error: null }),
+          : Object.assign(Promise.resolve({ data: choices, error: null }), {
+              eq: async (_c: string, pid: string) => ({
+                data: choices.filter((c) => c.pair_id === pid),
+                error: null,
+              }),
+            }),
       insert: async (row: Record<string, unknown>) => {
         inserts.push({ table, row })
         if (table === 'this_or_that_choices') {
@@ -84,6 +89,15 @@ describe('ThisOrThatTab', () => {
 
     expect(container.textContent).toContain('Matches: 1')
     expect(container.textContent).toContain('Match! You both picked Chai')
+
+    // Switch to Mismatches view to verify opposites filter
+    const mismatchBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Mismatches'))!
+    await act(async () => {
+      mismatchBtn.click()
+    })
+    expect(container.textContent).toContain("Opposites we'll laugh about")
+    expect(container.textContent).toContain('Beach')
+    expect(container.textContent).not.toContain('Match! You both picked Chai')
 
     // Switch to All pairs to verify mismatch + picking waiting pair
     const allBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('All pairs'))!
@@ -112,5 +126,82 @@ describe('ThisOrThatTab', () => {
       dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     })
     expect(inserts.some((i) => i.table === 'this_or_that_pairs' && i.row.option_a === 'Pancakes')).toBe(true)
+  })
+
+  it('fires heart-burst after post-insert fetch detects a match, renders Sync Meter at >= 5 revealed, and ignores diagonal swipes', async () => {
+    const pairs = Array.from({ length: 6 }, (_, i) => ({
+      id: `p${i + 1}`,
+      created_at: `t${i + 1}`,
+      created_by: null,
+      option_a: `A${i + 1}`,
+      option_b: `B${i + 1}`,
+    }))
+    const choices: Array<{ id: string; created_at: string; pair_id: string; user_id: string; choice: 'a' | 'b' }> = [
+      // 5 already revealed (4 matches, 1 mismatch -> 80%)
+      ...Array.from({ length: 4 }, (_, i) => [
+        { id: `cm${i}`, created_at: 't', pair_id: `p${i + 1}`, user_id: 'me', choice: 'a' as const },
+        { id: `co${i}`, created_at: 't', pair_id: `p${i + 1}`, user_id: 'other', choice: 'a' as const },
+      ]).flat(),
+      { id: 'cm5', created_at: 't', pair_id: 'p5', user_id: 'me', choice: 'a' },
+      { id: 'co5', created_at: 't', pair_id: 'p5', user_id: 'other', choice: 'b' },
+    ]
+    let insertedP6 = false
+    fromMock.mockImplementation((table: string) => ({
+      select: () =>
+        table === 'this_or_that_pairs'
+          ? { order: async () => ({ data: pairs, error: null }) }
+          : Object.assign(Promise.resolve({ data: choices, error: null }), {
+              eq: async (_c: string, pid: string) => ({
+                data:
+                  pid === 'p6' && insertedP6
+                    ? [
+                        { user_id: 'me', choice: 'a' },
+                        { user_id: 'other', choice: 'a' },
+                      ]
+                    : choices.filter((c) => c.pair_id === pid),
+                error: null,
+              }),
+            }),
+      insert: async (row: Record<string, unknown>) => {
+        if (row.pair_id === 'p6') {
+          insertedP6 = true
+          choices.push(
+            { id: 'c6m', created_at: 't', pair_id: 'p6', user_id: 'me', choice: 'a' },
+            { id: 'c6o', created_at: 't', pair_id: 'p6', user_id: 'other', choice: 'a' },
+          )
+        }
+        return { error: null }
+      },
+    }))
+
+    await act(async () => {
+      root.render(<ThisOrThatTab />)
+    })
+
+    expect(container.textContent).toContain('80% same brain 💞')
+
+    // Go to card 6
+    const nextBtn = () => Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Next'))!
+    for (let i = 0; i < 5; i += 1) {
+      await act(async () => {
+        nextBtn().click()
+      })
+    }
+
+    // Diagonal swipe (dx=-80, dy=90) must NOT submit p6
+    const article = container.querySelector('article')!
+    await act(async () => {
+      article.dispatchEvent(new PointerEvent('pointerdown', { clientX: 200, clientY: 100, bubbles: true }))
+      article.dispatchEvent(new PointerEvent('pointerup', { clientX: 120, clientY: 190, bubbles: true }))
+    })
+    expect(insertedP6).toBe(false)
+
+    // Clicking A6 inserts and post-insert fetch reveals partner match -> heart burst fires!
+    const a6Btn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'A6')!
+    await act(async () => {
+      a6Btn.click()
+    })
+    expect(insertedP6).toBe(true)
+    expect(container.querySelector('.tot-heart-burst')).not.toBeNull()
   })
 })

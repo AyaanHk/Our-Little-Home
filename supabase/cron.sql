@@ -7,7 +7,7 @@
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
--- 1. Hourly selfie expiry + orphan storage sweep (selfies, notes, voice, capsules, letters, timeline, corkboard)
+-- 1. Hourly selfie expiry + orphan storage sweep (selfies, notes, voice, capsules, letters, timeline, corkboard, bucket, adventures)
 select cron.schedule(
   'cleanup-selfies-hourly',
   '0 * * * *',

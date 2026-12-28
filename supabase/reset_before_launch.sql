@@ -2,7 +2,7 @@
 -- DANGER / WARNING: DESTRUCTIVE RESET SCRIPT — NEVER RUN ON A LIVE DATABASE!
 -- =============================================================================
 -- This script PERMANENTLY DELETES ALL tables, data, triggers, functions, and
--- storage policies created by migrations 0001 through 0028.
+-- storage policies created by migrations 0001 through 0029.
 --
 -- Use this ONLY on a brand-new or throwaway database BEFORE launch when you
 -- have NOT saved anything real yet (no notes, no selfies, nothing you'd miss).
@@ -37,6 +37,7 @@
 --  26. supabase/migrations/0026_adventure_ideas_shared_delete.sql
 --  27. supabase/migrations/0027_wishlist_fulfill_approval.sql
 --  28. supabase/migrations/0028_remove_coop_puzzles.sql
+--  29. supabase/migrations/0029_phase7_audit_hardening.sql
 -- Then run:
 --   select public.setup_two_profiles();
 -- =============================================================================
@@ -72,7 +73,7 @@ drop table if exists
   public.questions, public.gratitude_items, public.notes, public.app_settings, public.profiles
   cascade;
 
--- Drop all functions created across 0001 through 0028.
+-- Drop all functions created across 0001 through 0029.
 drop function if exists
   -- 0001_init.sql
   public.limit_profiles(), public.is_member(), public.my_role(), public.i_answered_question(uuid),
@@ -153,7 +154,9 @@ drop function if exists
   public.wishlist_items_delete_guard(),
   public.request_wishlist_fulfill(uuid),
   public.respond_wishlist_fulfill(uuid, boolean),
-  public.snapshot_play_adventures(uuid, date, timestamptz);
+  public.snapshot_play_adventures(uuid, date, timestamptz),
+  -- 0029_phase7_audit_hardening.sql
+  public.award_stars_capped(uuid, int, text, text, uuid, int);
 
 notify pgrst, 'reload schema';
 commit;

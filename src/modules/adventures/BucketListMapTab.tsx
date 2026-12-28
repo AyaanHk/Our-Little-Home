@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
@@ -69,6 +69,7 @@ export function BucketListMapTab() {
   const myName = preferredName(profile, 'You')
 
   const [filter, setFilter] = useState<'all' | 'dreaming' | 'visited'>('all')
+  const [openDeckStatus, setOpenDeckStatus] = useState<'visited' | 'dreaming' | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [tapToPlace, setTapToPlace] = useState(false)
 
@@ -132,8 +133,111 @@ export function BucketListMapTab() {
 
   const cityMatches = useMemo(() => findCityPresets(cityQuery, 6), [cityQuery])
 
+  const placeGroups = useMemo(() => {
+    const groups: Array<{ status: 'visited' | 'dreaming'; label: string; emoji: string; items: BucketPlaceRow[] }> = [
+      {
+        status: 'visited',
+        label: 'Visited',
+        emoji: '✈️',
+        items: places.filter((p) => p.status === 'visited'),
+      },
+      {
+        status: 'dreaming',
+        label: 'Dreaming',
+        emoji: '💭',
+        items: places.filter((p) => p.status !== 'visited'),
+      },
+    ]
+    return groups.filter((g) => g.items.length > 0)
+  }, [places])
+
+  const activeDeck = useMemo(
+    () => (openDeckStatus ? placeGroups.find((g) => g.status === openDeckStatus) ?? null : null),
+    [openDeckStatus, placeGroups],
+  )
+
+  useEffect(() => {
+    if (filter !== 'all' || (openDeckStatus && !activeDeck)) {
+      setOpenDeckStatus(null)
+    }
+  }, [filter, openDeckStatus, activeDeck])
+
   if (!profile) return null
   if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />
+
+  function renderPlaceCard(place: BucketPlaceRow) {
+    return (
+      <article
+        key={place.id}
+        className={`card flex flex-col gap-3 ${selectedId === place.id ? 'presence-glow' : ''}`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <span
+              className={
+                place.status === 'visited' ? 'quiz-badge-match' : 'day-of-us-stamp'
+              }
+            >
+              {place.status === 'visited' ? 'Visited ✓' : 'Dreaming 💭'}
+            </span>
+            <h3 className="mt-1.5 text-lg font-semibold text-ink">{place.title}</h3>
+            {place.visited_on && (
+              <p className="text-xs text-ink-soft">Stamped {formatShortDate(place.visited_on)}</p>
+            )}
+          </div>
+          {place.lat !== null && place.lng !== null && (
+            <button
+              type="button"
+              className="btn-soft !min-h-[44px] !px-3 text-xs"
+              onClick={() => {
+                setOpenDeckStatus(null)
+                locatePlace(place.id)
+              }}
+            >
+              Locate
+            </button>
+          )}
+        </div>
+
+        {place.note && (
+          <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-ink-soft">
+            <LinkedText text={place.note} />
+          </p>
+        )}
+
+        {place.photo_path && (
+          <SignedImage
+            bucket="memories"
+            path={place.photo_path}
+            alt={place.title}
+            fit="contain"
+            expandable
+            downloadName={`bucket-${place.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.webp`}
+          />
+        )}
+
+        <div className="mt-auto flex flex-wrap gap-2 pt-1">
+          <button
+            type="button"
+            className={place.status === 'visited' ? 'btn-soft !px-3 text-xs' : 'btn-primary !px-3 text-xs'}
+            onClick={() => void toggleVisited(place)}
+          >
+            {place.status === 'visited' ? 'Back to dreaming' : 'Stamp visited ✈️'}
+          </button>
+          {place.created_by === meId && (
+            <button
+              type="button"
+              className="btn-soft !px-3 text-xs"
+              aria-label={`Delete ${place.title}`}
+              onClick={() => void deletePlace(place)}
+            >
+              Delete
+            </button>
+          )}
+        </div>
+      </article>
+    )
+  }
 
   function locatePlace(id: string) {
     setSelectedId(id)
@@ -141,6 +245,7 @@ export function BucketListMapTab() {
   }
 
   function openAdd(prefillLat?: number, prefillLng?: number) {
+    setOpenDeckStatus(null)
     if (prefillLat !== undefined && prefillLng !== undefined) {
       const guessed = nearestPlaceForCoords(prefillLat, prefillLng)
       setTitle(guessed.name)
@@ -364,6 +469,41 @@ export function BucketListMapTab() {
         </div>
       </div>
 
+      {/* Passport header strip (§5.3) */}
+      {(() => {
+        const visitedPlaces = places.filter((p) => p.status === 'visited')
+        const dreamingCount = places.length - visitedPlaces.length
+        return (
+          <div className="card flex flex-col gap-2.5 !px-4 !py-3" aria-label="Travel passport summary">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-heading text-sm font-semibold text-ink">
+                🗺️ {visitedPlaces.length} visited · {dreamingCount} dreaming
+              </span>
+              {visitedPlaces.length > 0 && (
+                <span className="text-xs text-ink-soft">Tap a stamp to locate</span>
+              )}
+            </div>
+            {visitedPlaces.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {visitedPlaces.map((vp, idx) => (
+                  <button
+                    key={`stamp-${vp.id}`}
+                    type="button"
+                    className={`passport-stamp ${idx % 2 === 0 ? 'passport-stamp-left' : 'passport-stamp-right'}`}
+                    onClick={() => {
+                      setSelectedId(vp.id)
+                      mapWrapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }}
+                  >
+                    VISITED · {vp.title.toUpperCase()} ✈️
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })()}
+
       {/* Filter chips */}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filter bucket list places">
         {(['all', 'dreaming', 'visited'] as const).map((key) => {
@@ -464,78 +604,64 @@ export function BucketListMapTab() {
         <EmptyState title="No places pinned here yet">
           Search a city, tap the map, or add a dream spot you want to visit together!
         </EmptyState>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {filteredPlaces.map((place) => (
-            <article
-              key={place.id}
-              className={`card flex flex-col gap-3 ${selectedId === place.id ? 'presence-glow' : ''}`}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <span
-                    className={
-                      place.status === 'visited' ? 'quiz-badge-match' : 'day-of-us-stamp'
-                    }
-                  >
-                    {place.status === 'visited' ? 'Visited ✓' : 'Dreaming 💭'}
-                  </span>
-                  <h3 className="mt-1.5 text-lg font-semibold text-ink">{place.title}</h3>
-                  {place.visited_on && (
-                    <p className="text-xs text-ink-soft">Stamped {formatShortDate(place.visited_on)}</p>
-                  )}
-                </div>
-                {place.lat !== null && place.lng !== null && (
-                  <button
-                    type="button"
-                    className="btn-soft !min-h-[44px] !px-3 text-xs"
-                    onClick={() => locatePlace(place.id)}
-                  >
-                    Locate
-                  </button>
-                )}
+      ) : filter === 'all' ? (
+        <div className="grid grid-cols-2 gap-x-3.5 gap-y-5 sm:gap-x-5">
+          {placeGroups.map((group) => (
+            <div key={group.status} className="flex min-w-0 flex-col">
+              <div className="mb-1.5 flex items-center justify-between gap-1 px-1">
+                <span className="truncate font-heading text-xs font-semibold text-ink sm:text-sm">
+                  {group.emoji} {group.label}
+                </span>
+                <span className="shrink-0 rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-ink-soft">
+                  {group.items.length}
+                </span>
               </div>
-
-              {place.note && (
-                <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-ink-soft">
-                  <LinkedText text={place.note} />
-                </p>
-              )}
-
-              {place.photo_path && (
-                <SignedImage
-                  bucket="memories"
-                  path={place.photo_path}
-                  alt={place.title}
-                  fit="contain"
-                  expandable
-                  downloadName={`bucket-${place.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.webp`}
-                />
-              )}
-
-              <div className="mt-auto flex flex-wrap gap-2 pt-1">
+              <div className="adventure-deck-wrap" data-deck-count={group.items.length}>
+                {group.items.length >= 3 && (
+                  <span aria-hidden="true" className="adventure-deck-layer adventure-deck-layer-2" />
+                )}
+                {group.items.length >= 2 && (
+                  <span aria-hidden="true" className="adventure-deck-layer adventure-deck-layer-1" />
+                )}
                 <button
                   type="button"
-                  className={place.status === 'visited' ? 'btn-soft !px-3 text-xs' : 'btn-primary !px-3 text-xs'}
-                  onClick={() => void toggleVisited(place)}
+                  onClick={() => setOpenDeckStatus(group.status)}
+                  aria-label={`Open ${group.label} places (${group.items.length})`}
+                  className="adventure-deck-front wishlist-deck-card card flex w-full flex-col justify-between gap-2 !p-3 text-left"
                 >
-                  {place.status === 'visited' ? 'Back to dreaming' : 'Stamp visited ✈️'}
+                  <span className="w-fit rounded-full bg-card2 px-2 py-0.5 text-[10px] font-semibold text-ink-soft">
+                    {group.items.length} {group.items.length === 1 ? 'place' : 'places'}
+                  </span>
+                  <p className="line-clamp-2 break-words text-xs font-semibold leading-snug text-ink sm:text-sm">
+                    {group.items[0].title}
+                  </p>
+                  <span className="text-[11px] font-semibold text-primary">
+                    Tap to open ▸
+                  </span>
                 </button>
-                {place.created_by === meId && (
-                  <button
-                    type="button"
-                    className="btn-soft !px-3 text-xs"
-                    aria-label={`Delete ${place.title}`}
-                    onClick={() => void deletePlace(place)}
-                  >
-                    Delete
-                  </button>
-                )}
               </div>
-            </article>
+            </div>
           ))}
         </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {filteredPlaces.map(renderPlaceCard)}
+        </div>
       )}
+
+      {/* Status Deck Popup Window (All view) */}
+      <Sheet
+        open={Boolean(activeDeck)}
+        onClose={() => setOpenDeckStatus(null)}
+        title={activeDeck ? `${activeDeck.emoji} ${activeDeck.label}` : 'Places'}
+        autoFocusField={false}
+      >
+        {activeDeck && (
+          <div className="flex flex-col gap-3">
+            {activeDeck.items.map(renderPlaceCard)}
+          </div>
+        )}
+      </Sheet>
 
       <Sheet
         open={sheetOpen}

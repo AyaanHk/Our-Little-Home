@@ -86,6 +86,7 @@ describe('GoalsGardenTab', () => {
     expect(container.textContent).toContain('Stage 2/4')
     expect(container.textContent).toContain('Bloomed shelf (1)')
     expect(container.textContent).toContain('Morning stretches')
+    expect(container.textContent).toContain('Bloomed together on')
     expect(container.textContent).toContain('🌻 Sunflower')
     // Subtle flower-tinted pot color uses color-mix() per plant type
     const potFills = Array.from(container.querySelectorAll('svg path')).map((el) => el.getAttribute('fill') ?? '')

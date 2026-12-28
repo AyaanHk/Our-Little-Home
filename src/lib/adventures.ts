@@ -385,13 +385,15 @@ export function canEditWishlistItem(
   return now.getTime() <= createdMs + WISHLIST_EDIT_WINDOW_MS
 }
 
-/** True only for the owner within 24 hours of created_at. */
+/** True only for the owner within 24 hours of created_at when not completed or awaiting fulfillment approval. */
 export function canDeleteWishlistItem(
-  item: Pick<WishlistItemRow, 'owner_id' | 'created_at'>,
+  item: Pick<WishlistItemRow, 'owner_id' | 'created_at'> & Partial<Pick<WishlistItemRow, 'got_it' | 'fulfill_requested_by'>>,
   meId: string,
   now: Date = new Date(),
 ): boolean {
   if (!meId || item.owner_id !== meId) return false
+  if (item.got_it === true) return false
+  if (item.fulfill_requested_by) return false
   const createdMs = Date.parse(item.created_at)
   if (!Number.isFinite(createdMs)) return false
   return now.getTime() <= createdMs + WISHLIST_DELETE_WINDOW_MS

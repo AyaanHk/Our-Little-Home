@@ -4,15 +4,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { authState, fromMock } = vi.hoisted(() => ({
+const { authState, fromMock, rtState } = vi.hoisted(() => ({
   authState: {
     profile: { id: 'me', display_name: 'Sunny', nickname: null, timezone: 'UTC', avatar: null, role: 'a' as const, first_login_at: null, names_chosen: true },
     other: { id: 'other', display_name: 'Moonie', nickname: null, timezone: 'UTC', avatar: null, role: 'b' as const, first_login_at: null, names_chosen: true },
   },
   fromMock: vi.fn(),
+  rtState: { tables: [] as string[], cb: null as (() => void) | null },
 }))
 
 vi.mock('../../app/AuthProvider', () => ({ useAuth: () => authState }))
+vi.mock('../../app/CornerData', () => ({
+  useRealtimeTables: (tables: string[], cb: () => void) => {
+    rtState.tables = tables
+    rtState.cb = cb
+  },
+}))
 vi.mock('../../lib/supabase', () => ({ supabase: { from: fromMock } }))
 
 import { UsTriviaTab } from './UsTriviaTab'
@@ -101,5 +108,6 @@ describe('UsTriviaTab', () => {
       replayBtn.click()
     })
     expect(container.textContent).toContain('Question 1 of 3')
+    expect(rtState.tables).toEqual(['timeline_events', 'bucket_places', 'wishlist_items', 'quiz_questions', 'quiz_answers'])
   })
 })

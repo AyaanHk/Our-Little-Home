@@ -1,3 +1,33 @@
+# Changes — Version 0.7.10 (Phase 7 Audit Hardening & Polish)
+
+- **Database & RLS Hardening (`0029_phase7_audit_hardening.sql`):**
+  - Consolidated daily local-timezone star-cap logic into `public.award_stars_capped()` and refactored all 5 Phase 7 star triggers.
+  - Dropped `"write own delete"` and revoked direct authenticated `DELETE` on locked `quiz_answers` and `this_or_that_choices` (preserving parent `ON DELETE CASCADE` and event cleanup).
+  - Blocked deleting completed (`got_it = true`) or pending-approval (`fulfill_requested_by is not null`) wishlist items even within 24 hours, and added `wishlistFulfillPending` to `snapshot_play_adventures()`.
+  - Extended Storage `"memories+voice: remove own"` so either member can remove unreferenced `memories/adventures/*` and `memories/bucket/*` photos after deleting a shared card.
+  - Locked direct authenticated changes to `goals.progress`, `target`, `stage`, and `completed_at` behind transaction-local `olc.goal_water = '1'` inside `water_goal()` and `selfie_after_change()`.
+  - Updated `supabase/reset_before_launch.sql`, `supabase/cron.sql` header comment, and `supabase/tests/rls_test.sql` (updated `35d`, added Section 41).
+- **Play Together & Core Fixes:**
+  - Fixed `buildUsTrivia()` distractor pools so Bucket List, Visited, and Secret Wishlist questions never offer another real valid answer as a distractor.
+  - Fixed `ThisOrThatTab` heart-burst timing by checking partner choice immediately after `INSERT` under hidden-until-both RLS, hardened swipe gesture against diagonal scrolling/buttons, added Sync Meter (`>= 5` revealed) and `Mismatches` view, and tightened `All pairs` phone buttons.
+  - Added `isQuizAnswerMatch()` (eliminating single-letter false matches), mode-scoped `drafts`/`rowError` (`${mode}:${q.id}`), scrollable mobile category rail, 2-column desktop grid, revealed-pair reaction stickers (`🥰`, `😂`, `🥹`), and one-tap `"Send a hug 🤗"` on `KnowMeQuizTab`.
+  - Added cozy loading skeletons to all 3 Play Together tabs and Realtime auto-refresh on `UsTriviaTab`.
+  - Wired `wishlistFulfillPending` into `CornerData`, `buildBadges()` (plus `thisOrThatWaiting` on Play Together), and `buildNotifications()`, and guarded `isDeletableNotificationKey()` against aggregate wishlist bell keys.
+  - Strengthened `supabase/functions/tests/functions.test.ts` with full 30-key parity checks across `_shared/webpush.ts`, `send-push`, and `notify-due`.
+- **Adventures & Experience Upgrades:**
+  - Added stamped passport summary bar (`visited · dreaming` + clickable pastel stamps) on `BucketListMapTab`.
+  - Added pure-CSS bloom petals celebration and handwritten `Caveat` completion caption on `GoalsGardenTab`.
+  - Synced `canDeleteWishlistItem()` with `0029`, added unwrap ribbon on `Revealed for Me` decks, and updated approval toast to `"Wish came true! 🎁💗"`.
+- **Mobile & Desktop Layout Polish:**
+  - Fixed hero puppy `z z z` overlap on mobile (`Wanderer` `still` prop) and added time-of-day/activity puppy thought bubbles (`pupThoughtFor()`).
+  - Compacted mobile heart FAB and increased `<main>` bottom clearance to `pb-40 md:pb-10`.
+  - Added 8th flower (`Tulip 🌷`) for a balanced 4×2 mobile picker grid in `SendFeelingTab`.
+  - Collapsed desktop header navigation to a single sleek row of 6 links + `More places ▾` popover (with Escape/outside-click close and adjusted `.bucket-map-wrap` `scroll-margin-top`).
+  - Stretched desktop `TodayRibbon` to 5 even columns, paired `RightNow` + `On This Day` side-by-side on desktop Home, and gave `PromisesTab` & `SeasonWeatherTab` balanced 2-column desktop layouts (capping the window SVG height).
+- **Version sync:** Bumped to `0.7.10` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.7.9 (Daily Notes Toolbar & Floating Popup Cards)
 
 - **Daily Notes (`NotesTab.tsx`, `NoteCard.tsx`, `Sheet.tsx`, `src/styles/globals.css`):**

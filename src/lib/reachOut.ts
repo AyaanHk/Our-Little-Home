@@ -26,6 +26,7 @@ export const FLOWER_OPTIONS: readonly FlowerOption[] = [
   { id: 'rose', emoji: '🌹', label: 'Rose', articleLabel: 'a rose' },
   { id: 'sunflower', emoji: '🌻', label: 'Sunflower', articleLabel: 'a sunflower' },
   { id: 'daisy', emoji: '🌼', label: 'Daisy', articleLabel: 'a daisy' },
+  { id: 'tulip', emoji: '🌷', label: 'Tulip', articleLabel: 'a tulip' },
 ]
 
 export function flowerOptionFor(item?: string | null): FlowerOption | null {

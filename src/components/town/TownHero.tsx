@@ -5,7 +5,7 @@ import { useCornerData } from '../../app/CornerData'
 import { findModule } from '../../app/modules'
 import { buildBadges } from '../../lib/badges'
 import { seasonFor } from '../../lib/season'
-import { allDone, buildChips, pupStateFor } from '../../lib/today'
+import { allDone, buildChips, pupStateFor, pupThoughtFor } from '../../lib/today'
 import { effectivePetStats } from '../../lib/world'
 import { BuildingsArt, GroundArt, HillsArt, SkyArt, TOWN_BUILDINGS } from './art'
 import { Particles } from './Particles'
@@ -52,6 +52,7 @@ export function TownHero() {
   const frame = useRef<HTMLElement>(null)
   const raf = useRef(0)
   const badges = profile ? buildBadges(data, profile.id) : {}
+  const thought = pupThoughtFor(data, profile?.timezone ?? 'UTC')
 
   const onMove = useCallback((e: React.PointerEvent) => {
     if (e.pointerType !== 'mouse') return
@@ -79,6 +80,9 @@ export function TownHero() {
       <div className="layer" style={layerStyle(1.2)}><BuildingsArt /></div>
       <Particles season={pup.season} />
       <div className="layer layer-fit" style={layerStyle(1.2)}>
+        <span className="pup-thought-bubble pup-thought-hero" aria-label={`${pup.name}'s thought`}>
+          {pup.name}: {thought}
+        </span>
         <Wanderer state={pup.state} name={pup.name} carrying={pup.carrying} accessories={pup.accessories} />
         {TOWN_BUILDINGS.map(({ id, box }) => {
           const m = findModule(id)

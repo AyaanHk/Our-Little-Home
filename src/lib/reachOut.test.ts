@@ -24,7 +24,7 @@ import {
 } from './reachOut'
 
 describe('reachOut pure helpers', () => {
-  it('defines all 8 feeling buttons and 7 flower options and resolves metadata cleanly', () => {
+  it('defines all 8 feeling buttons and 8 flower options and resolves metadata cleanly', () => {
     expect(FEELING_BUTTONS.map((f) => f.type)).toEqual([
       'hug',
       'miss-you',
@@ -35,7 +35,7 @@ describe('reachOut pure helpers', () => {
       'call-me',
       'flower',
     ])
-    expect(FLOWER_OPTIONS.map((f) => f.emoji)).toEqual(['💐', '🌸', '💮', '🪷', '🌹', '🌻', '🌼'])
+    expect(FLOWER_OPTIONS.map((f) => f.emoji)).toEqual(['💐', '🌸', '💮', '🪷', '🌹', '🌻', '🌼', '🌷'])
     expect(flowerOptionFor('rose')?.emoji).toBe('🌹')
     expect(flowerOptionFor('🌻')?.id).toBe('sunflower')
     expect(flowerOptionFor('unknown')).toBeNull()

@@ -97,16 +97,31 @@ describe('BucketListMapTab', () => {
     })
 
     expect(container.querySelector('svg[aria-label="Pastel world map of bucket list places"]')).not.toBeNull()
+    expect(container.textContent).toContain('1 visited · 1 dreaming')
+    expect(container.textContent).toContain('VISITED · ISTANBUL')
     expect(container.textContent).toContain('Istanbul')
     expect(container.textContent).toContain('Reykjavik')
-    expect(container.querySelector('a[href="https://example.com/aurora"]')).not.toBeNull()
-    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Edit')).toBe(false)
+    // All view shows 2 stacked decks (Visited & Dreaming) instead of flat cards
+    const visitedDeckBtn = container.querySelector('button[aria-label="Open Visited places (1)"]') as HTMLButtonElement
+    const dreamingDeckBtn = container.querySelector('button[aria-label="Open Dreaming places (1)"]') as HTMLButtonElement
+    expect(visitedDeckBtn).not.toBeNull()
+    expect(dreamingDeckBtn).not.toBeNull()
+    expect(container.querySelectorAll('article')).toHaveLength(0)
 
-    // Filter to Dreaming only
+    // Opening Dreaming deck popup displays the place card & clickable link
+    await act(async () => {
+      dreamingDeckBtn.click()
+    })
+    const dreamingSheet = document.body.querySelector('[role="dialog"]')!
+    expect(dreamingSheet.querySelector('a[href="https://example.com/aurora"]')).not.toBeNull()
+    expect(Array.from(dreamingSheet.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Edit')).toBe(false)
+
+    // Filter to Dreaming only -> shows flat cards directly without decks
     const dreamingBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.startsWith('Dreaming ('))!
     await act(async () => {
       dreamingBtn.click()
     })
+    expect(container.querySelector('button[aria-label^="Open Dreaming places"]')).toBeNull()
     expect(container.textContent).toContain('Reykjavik')
     expect(container.textContent).not.toContain('Bosporus ferry')
 
@@ -117,12 +132,16 @@ describe('BucketListMapTab', () => {
     })
     expect(updates.some((u) => u.id === 'b2' && u.patch.status === 'visited')).toBe(true)
 
-    // Switch back to All and test C2 storage guard (no row returned -> no storage remove)
+    // Switch back to All -> open Visited deck popup and test C2 storage guard (no row returned -> no storage remove)
     const allBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.startsWith('All ('))!
     await act(async () => {
       allBtn.click()
     })
-    const delBtn = container.querySelector('button[aria-label="Delete Istanbul"]') as HTMLButtonElement
+    await act(async () => {
+      (container.querySelector('button[aria-label="Open Visited places (1)"]') as HTMLButtonElement).click()
+    })
+    const visitedSheet = document.body.querySelector('[role="dialog"]')!
+    const delBtn = visitedSheet.querySelector('button[aria-label="Delete Istanbul"]') as HTMLButtonElement
     await act(async () => {
       delBtn.click()
     })
@@ -213,11 +232,18 @@ describe('BucketListMapTab', () => {
       expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Edit')).toBe(false)
 
       const mapWrap = container.querySelector('.bucket-map-wrap')!
-      const locateBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Locate')!
+      // Open Visited deck popup in All view -> clicking Locate closes the popup, scrolls to map, and shows teardrop pin
+      const visitedDeckBtn = container.querySelector('button[aria-label="Open Visited places (1)"]') as HTMLButtonElement
+      await act(async () => {
+        visitedDeckBtn.click()
+      })
+      const deckDialog = document.body.querySelector('[role="dialog"]')!
+      const locateBtn = Array.from(deckDialog.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Locate')!
       await act(async () => {
         locateBtn.click()
       })
 
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull()
       expect(container.querySelector('[data-pin-marker="teardrop"]')).not.toBeNull()
       expect(scrollSpy).toHaveBeenCalledTimes(1)
       expect(scrollSpy.mock.instances[0]).toBe(mapWrap)
@@ -231,5 +257,26 @@ describe('BucketListMapTab', () => {
       HTMLElement.prototype.scrollIntoView = origScrollIntoView
       window.requestAnimationFrame = origRaf
     }
+  })
+
+  it('renders 3-card fan layers on decks with 3+ places in All view', async () => {
+    const places = [
+      { id: 'd1', created_at: 't1', created_by: 'me', title: 'Bali', lat: -8.34, lng: 115.09, status: 'dreaming', visited_on: null, note: null, photo_path: null },
+      { id: 'd2', created_at: 't2', created_by: 'me', title: 'Paris', lat: 48.85, lng: 2.35, status: 'dreaming', visited_on: null, note: null, photo_path: null },
+      { id: 'd3', created_at: 't3', created_by: 'me', title: 'Dubai', lat: 25.2, lng: 55.27, status: 'dreaming', visited_on: null, note: null, photo_path: null },
+    ]
+    fromMock.mockImplementation(() => ({
+      select: () => ({ order: async () => ({ data: places, error: null }) }),
+    }))
+
+    await act(async () => {
+      root.render(<BucketListMapTab />)
+    })
+
+    const deckWrap = container.querySelector('.adventure-deck-wrap[data-deck-count="3"]')!
+    expect(deckWrap).not.toBeNull()
+    expect(deckWrap.querySelector('.adventure-deck-layer-1')).not.toBeNull()
+    expect(deckWrap.querySelector('.adventure-deck-layer-2')).not.toBeNull()
+    expect(container.querySelector('button[aria-label="Open Visited places"]')).toBeNull()
   })
 })
