@@ -6,6 +6,7 @@ import {
   accentThemeFor,
   badgeFor,
   computeNextMilestone,
+  formatAccentThemeLabel,
   formatLoveNoteBody,
   groupBadges,
   groupStarReasons,
@@ -21,13 +22,22 @@ import {
 import { ROOM_ITEMS } from './world'
 
 describe('surprises catalog & helpers', () => {
-  it('defines 16 romantic/cozy badges, 4 pet-voiced hidden notes, 6 full themes, and keeps all 10 ROOM_ITEMS intact', () => {
+  it('defines 16 romantic/cozy badges, 4 pet-voiced hidden notes, 8 full themes, and keeps all 10 ROOM_ITEMS intact', () => {
     expect(BADGES).toHaveLength(16)
     expect(new Set(BADGES.map((b) => b.key)).size).toBe(16)
     expect(LOVE_NOTE_UNLOCKS).toHaveLength(4)
-    expect(ACCENT_THEMES).toHaveLength(6)
-    expect(ACCENT_THEMES.map((t) => t.id)).toEqual(['blush', 'lavender', 'mint', 'buttercup', 'berry_milk', 'rose_gold'])
-    expect(STAR_LADDER.map((m) => m.stars)).toEqual([50, 100, 250, 500, 1000])
+    expect(ACCENT_THEMES).toHaveLength(8)
+    expect(ACCENT_THEMES.map((t) => t.id)).toEqual([
+      'blush',
+      'berry_milk',
+      'rose_gold',
+      'mint',
+      'cotton_candy',
+      'buttercup',
+      'lavender',
+      'pet_paws',
+    ])
+    expect(STAR_LADDER.map((m) => m.stars)).toEqual([200, 1000, 2800, 3500, 6000, 10000])
     expect(ROOM_ITEMS).toHaveLength(10)
     for (const item of ROOM_ITEMS) {
       expect(isRoomItemKey(item.key)).toBe(true)
@@ -38,9 +48,15 @@ describe('surprises catalog & helpers', () => {
     expect(formatLoveNoteBody(loveNoteFor('love_note_1')!, 'Junie')).toContain('It is Junie!')
     expect(formatLoveNoteBody(loveNoteFor('love_note_1')!, null)).toContain('It is Biscuit!')
     expect(accentThemeFor('buttercup').id).toBe('buttercup')
+    expect(accentThemeFor('cotton_candy').id).toBe('cotton_candy')
+    expect(accentThemeFor('pet_paws').hasPetBackdrop).toBe(true)
+    expect(formatAccentThemeLabel(accentThemeFor('pet_paws'), 'Junie')).toBe("Junie's Cozy Paws")
+    expect(formatAccentThemeLabel(accentThemeFor('pet_paws'), null)).toBe("Biscuit's Cozy Paws")
+    expect(formatAccentThemeLabel(accentThemeFor('berry_milk'), 'Junie')).toBe('Berry Milkshake')
     expect(accentThemeFor('unknown').id).toBe('blush')
     expect(unlockableMetaFor('love_note_2')).toMatchObject({ kind: 'love_note', label: 'From Your Favorite Pup', emoji: '💗' })
     expect(unlockableMetaFor('theme_mint')).toMatchObject({ kind: 'theme', label: 'Soft Mint theme' })
+    expect(unlockableMetaFor('theme_pet_paws')).toMatchObject({ kind: 'theme', label: 'Cozy Paws theme' })
     expect(unlockableMetaFor('nope')).toBeNull()
   })
 
@@ -56,23 +72,27 @@ describe('surprises catalog & helpers', () => {
   })
 
   it('computes star ladder milestones accurately', () => {
-    expect(computeNextMilestone(0)).toMatchObject({ next: { stars: 50 }, remaining: 50, pct: 0 })
-    expect(computeNextMilestone(25)).toMatchObject({ next: { stars: 50 }, remaining: 25, pct: 50 })
-    expect(computeNextMilestone(100)).toMatchObject({ next: { stars: 250 }, remaining: 150, pct: 0 })
-    expect(computeNextMilestone(1200)).toEqual({ currentStars: 1200, next: null, remaining: 0, pct: 100 })
+    expect(computeNextMilestone(0)).toMatchObject({ next: { stars: 200 }, remaining: 200, pct: 0 })
+    expect(computeNextMilestone(100)).toMatchObject({ next: { stars: 200 }, remaining: 100, pct: 50 })
+    expect(computeNextMilestone(1000)).toMatchObject({ next: { stars: 2800 }, remaining: 1800, pct: 0 })
+    expect(computeNextMilestone(12000)).toEqual({ currentStars: 12000, next: null, remaining: 0, pct: 100 })
   })
 
-  it('unlocks both blush and lavender themes by default', () => {
+  it('unlocks both blush and berry_milk themes by default and locks pet_paws until earned', () => {
     expect(isAccentThemeUnlocked('blush', [])).toBe(true)
-    expect(isAccentThemeUnlocked('lavender', [])).toBe(true)
+    expect(isAccentThemeUnlocked('berry_milk', [])).toBe(true)
+    expect(isAccentThemeUnlocked('lavender', [])).toBe(false)
+    expect(isAccentThemeUnlocked('lavender', ['theme_lavender'])).toBe(true)
     expect(isAccentThemeUnlocked('mint', [])).toBe(false)
     expect(isAccentThemeUnlocked('mint', ['theme_mint'])).toBe(true)
+    expect(isAccentThemeUnlocked('pet_paws', [])).toBe(false)
+    expect(isAccentThemeUnlocked('pet_paws', ['theme_pet_paws'])).toBe(true)
     expect(isAccentThemeUnlocked('peach', ['theme_peach'])).toBe(false)
-    expect(unlockedAccentThemes(['theme_mint', 'theme_berry_milk']).map((t) => t.id)).toEqual([
+    expect(unlockedAccentThemes(['theme_mint', 'theme_pet_paws']).map((t) => t.id)).toEqual([
       'blush',
-      'lavender',
-      'mint',
       'berry_milk',
+      'mint',
+      'pet_paws',
     ])
   })
 

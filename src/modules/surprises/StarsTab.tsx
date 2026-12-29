@@ -15,7 +15,7 @@ import {
 } from '../../lib/surprises'
 import { formatShortDate } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
-import { xpProgress } from '../../lib/world'
+import { XP_PER_LEVEL, xpProgress } from '../../lib/world'
 
 async function fetchStarBreakdown(): Promise<StarBreakdown> {
   const { data, error } = await supabase.rpc('get_star_breakdown')
@@ -94,7 +94,7 @@ export function StarsTab() {
           <div className="flex items-center justify-between text-xs font-semibold text-ink-soft">
             <span>{petName}&apos;s XP progress</span>
             <span>
-              {xp.currentInLevel} / 50 XP to Level {xp.level + 1}
+              {xp.currentInLevel} / {XP_PER_LEVEL} XP to Level {xp.level + 1}
             </span>
           </div>
           <div className="pet-meter-track h-2.5 w-full overflow-hidden rounded-full" role="progressbar" aria-valuenow={xp.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Pet XP progress">

@@ -178,8 +178,8 @@ describe('PetCornerTab', () => {
     expect(container.querySelector('[data-pet-mood-bubble="true"]')?.textContent).toContain(
       'Biscuit noticed Sunny is feeling cozy',
     )
-    expect(container.textContent).toContain('Level 3')
-    expect(container.textContent).toContain('20 / 50 XP')
+    expect(container.textContent).toContain('Level 1')
+    expect(container.textContent).toContain('120 / 250 XP')
     expect(container.textContent).toContain('Fullness')
     expect(container.textContent).toContain('Happiness')
     expect(container.textContent).toContain('Sleepiness')

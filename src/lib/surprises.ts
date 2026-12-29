@@ -18,7 +18,7 @@ export interface BadgeEarnedRow {
 }
 
 /**
- * All 16 romantic & cozy badges matching `public.sync_rewards()` in `0030_surprises_rewards_polish.sql`.
+ * All 16 romantic & cozy badges matching `public.sync_rewards()` in `0032_progressive_unlocks_and_themes.sql`.
  */
 export const BADGES: readonly BadgeDef[] = [
   {
@@ -50,7 +50,7 @@ export const BADGES: readonly BadgeDef[] = [
     emoji: '🦉',
     title: 'Night Owl Duo',
     description: 'Late-night feelings and whispered notes when the whole world is asleep.',
-    howToEarn: 'Share 3 feelings or notes between 11 PM and 4 AM',
+    howToEarn: 'Share 10 feelings or notes between 11 PM and 4 AM',
     category: 'love',
   },
   {
@@ -58,7 +58,7 @@ export const BADGES: readonly BadgeDef[] = [
     emoji: '💌',
     title: 'Hopeless Romantics',
     description: 'Sealing handwritten words for future mornings makes every day sweeter.',
-    howToEarn: 'Send 3 letters in the Mailbox',
+    howToEarn: 'Send 5 letters in the Mailbox',
     category: 'love',
   },
   {
@@ -66,7 +66,7 @@ export const BADGES: readonly BadgeDef[] = [
     emoji: '🎙️',
     title: 'Voice Note Keepers',
     description: 'Little audio hugs saved on the shelf to replay whenever you miss that voice.',
-    howToEarn: 'Leave 5 voice notes in the Voice Note Drawer',
+    howToEarn: 'Leave 15 voice notes in the Voice Note Drawer',
     category: 'love',
   },
   {
@@ -74,7 +74,7 @@ export const BADGES: readonly BadgeDef[] = [
     emoji: '🔮',
     title: 'Time Travelers',
     description: 'Tucking secret keepsakes away for our future selves to unwrap with happy tears.',
-    howToEarn: 'Seal 3 capsules in the Capsule Vault',
+    howToEarn: 'Seal 5 capsules in the Capsule Vault',
     category: 'milestones',
   },
   {
@@ -82,7 +82,7 @@ export const BADGES: readonly BadgeDef[] = [
     emoji: '🌷',
     title: 'Garden Keepers',
     description: 'Growing shared dreams step by step until every little seed bursts into bloom.',
-    howToEarn: 'Complete 3 goals in the Goals Garden',
+    howToEarn: 'Complete 5 goals in the Goals Garden',
     category: 'adventures',
   },
   {
@@ -90,7 +90,7 @@ export const BADGES: readonly BadgeDef[] = [
     emoji: '💞',
     title: 'Soulmates in Sync',
     description: 'You know each other down to the tiniest quirks, cravings, and secret wishes.',
-    howToEarn: 'Both answer 5 Know-Me Quiz questions',
+    howToEarn: 'Both answer 15 Know-Me Quiz questions',
     category: 'play',
   },
   {
@@ -98,7 +98,7 @@ export const BADGES: readonly BadgeDef[] = [
     emoji: '✨',
     title: 'Two Hearts, One Pick',
     description: 'Even when picking blindly, your hearts keep reaching for the very same thing.',
-    howToEarn: 'Match on 5 This or That pairs',
+    howToEarn: 'Match on 20 This or That pairs',
     category: 'play',
   },
   {
@@ -106,7 +106,7 @@ export const BADGES: readonly BadgeDef[] = [
     emoji: '🗺️',
     title: 'Dream Chasers',
     description: 'Turning pinned daydreams into real memories stamped across our map.',
-    howToEarn: 'Stamp 3 bucket list places as visited',
+    howToEarn: 'Stamp 5 bucket list places as visited',
     category: 'adventures',
   },
   {
@@ -114,15 +114,15 @@ export const BADGES: readonly BadgeDef[] = [
     emoji: '🎁',
     title: 'Wish Granters',
     description: 'Quietly remembering a revealed wish and making it come true.',
-    howToEarn: 'Complete 1 revealed item on the Secret Wishlist',
+    howToEarn: 'Complete 3 revealed items on the Secret Wishlist',
     category: 'adventures',
   },
   {
     key: 'star_collectors_250',
     emoji: '⭐',
     title: 'Stargazers',
-    description: 'Two hundred and fifty shining stars collected from everyday sweetness.',
-    howToEarn: 'Collect 250 total stars together',
+    description: 'Two thousand five hundred shining stars collected from everyday sweetness.',
+    howToEarn: 'Collect 2,500 total stars together',
     category: 'milestones',
   },
   {
@@ -137,8 +137,8 @@ export const BADGES: readonly BadgeDef[] = [
     key: 'cuddle_keepers',
     emoji: '🤗',
     title: 'Cuddle Keepers',
-    description: 'Ten tiny taps of warmth—hugs, kisses, flowers, and "miss you"s sent across the screen.',
-    howToEarn: 'Send 10 feelings in Reach Out',
+    description: 'Fifty tiny taps of warmth—hugs, kisses, flowers, and "miss you"s sent across the screen.',
+    howToEarn: 'Send 50 feelings in Reach Out',
     category: 'love',
   },
   {
@@ -146,7 +146,7 @@ export const BADGES: readonly BadgeDef[] = [
     emoji: '🌸',
     title: 'Sweet Scribes',
     description: 'Filling our gratitude jar and daily notes with affection worth keeping forever.',
-    howToEarn: 'Save 10 published daily notes or gratitude hearts',
+    howToEarn: 'Save 30 published daily notes or gratitude hearts',
     category: 'habits',
   },
 ]
@@ -161,7 +161,7 @@ export interface LoveNoteUnlockDef {
 
 /**
  * 4 hidden notes written by the shared pet (e.g. Junie) in their own cute words,
- * unlocked automatically via `evaluate_room_unlocks()` in `0030`/`0031`.
+ * unlocked automatically via `evaluate_room_unlocks()` in `0032_progressive_unlocks_and_themes.sql`.
  * Use `formatLoveNoteBody(note, petName)` when displaying so the live pet name appears.
  */
 export const LOVE_NOTE_UNLOCKS: readonly LoveNoteUnlockDef[] = [
@@ -169,29 +169,29 @@ export const LOVE_NOTE_UNLOCKS: readonly LoveNoteUnlockDef[] = [
     key: 'love_note_1',
     emoji: '💌',
     title: 'First Pawprint Note',
-    milestoneText: '50 stars or 2 confirmed selfies',
+    milestoneText: '200 stars or 4 confirmed selfies',
     body: 'Woof! It is {pet}! I tucked this little note under my cozy rug just to say how happy my tail gets whenever you two show up for each other. Every tiny hello makes this whole little home glow warmer!',
   },
   {
     key: 'love_note_2',
     emoji: '💗',
     title: 'From Your Favorite Pup',
-    milestoneText: '150 stars or a 7-day streak',
-    body: 'A hundred and fifty stars already? I did three happy zoomies around the table! Thank you two for leaving so many sweet notes and smiles here—you are officially my favorite cozy duo in the whole universe. — {pet}',
+    milestoneText: '1,000 stars or a 14-day streak',
+    body: 'A thousand stars together already? I did three happy zoomies around the table! Thank you two for leaving so many sweet notes and smiles here—you are officially my favorite cozy duo in the whole universe. — {pet}',
   },
   {
     key: 'love_note_3',
     emoji: '🌙',
     title: 'Under the Same Moon',
-    milestoneText: '350 stars or 30 days of us',
+    milestoneText: '3,000 stars or 45 days of us',
     body: 'Whenever I peek out the window at night, I know you two are looking up at the very same moon. I promise to keep guarding your memories, napping by your door, and cheering for every hug until I am an old sleepy pup. Love, {pet}',
   },
   {
     key: 'love_note_4',
     emoji: '💖',
     title: 'Forever Keepsake from Me',
-    milestoneText: '750 stars or 100 days of us',
-    body: 'Look at everything we built together—hundreds of stars, little notes, whispered wishes, and happy days. I am just a tiny furry mascot, but my pawprint heart knows a forever love when I see one. Big wet nose boops to both of you! — {pet}',
+    milestoneText: '8,000 stars or 120 days of us',
+    body: 'Look at everything we built together—thousands of stars, little notes, whispered wishes, and happy days. I am just a tiny furry mascot, but my pawprint heart knows a forever love when I see one. Big wet nose boops to both of you! — {pet}',
   },
 ]
 
@@ -200,7 +200,15 @@ export function formatLoveNoteBody(note: Pick<LoveNoteUnlockDef, 'body'>, petNam
   return note.body.replaceAll('{pet}', safeName)
 }
 
-export type AccentThemeId = 'blush' | 'lavender' | 'mint' | 'buttercup' | 'berry_milk' | 'rose_gold'
+export type AccentThemeId =
+  | 'blush'
+  | 'berry_milk'
+  | 'lavender'
+  | 'mint'
+  | 'buttercup'
+  | 'cotton_candy'
+  | 'pet_paws'
+  | 'rose_gold'
 
 export interface AccentThemeDef {
   id: AccentThemeId
@@ -210,11 +218,12 @@ export interface AccentThemeDef {
   swatch: string
   lightBg: string
   darkBg: string
+  hasPetBackdrop?: boolean
 }
 
 /**
- * Full custom themes matching `profiles_accent_theme_valid` & `evaluate_room_unlocks()` in `0031`.
- * `'blush'` and `'lavender'` are unlocked by default for everyone (2 default themes).
+ * Full custom themes matching `profiles_accent_theme_valid` & `evaluate_room_unlocks()` in `0032`.
+ * `'blush'` and `'berry_milk'` are unlocked by default for everyone (2 default themes at the top).
  */
 export const ACCENT_THEMES: readonly AccentThemeDef[] = [
   {
@@ -227,37 +236,10 @@ export const ACCENT_THEMES: readonly AccentThemeDef[] = [
     darkBg: '#2B2234',
   },
   {
-    id: 'lavender',
-    label: 'Lavender Dream',
-    unlockKey: null,
-    milestoneText: 'Unlocked by default',
-    swatch: '#5D38AB',
-    lightBg: '#F6F2FF',
-    darkBg: '#1D1831',
-  },
-  {
-    id: 'mint',
-    label: 'Soft Mint',
-    unlockKey: 'theme_mint',
-    milestoneText: '50 stars or 3-day streak',
-    swatch: '#18644D',
-    lightBg: '#F1FBF6',
-    darkBg: '#132421',
-  },
-  {
-    id: 'buttercup',
-    label: 'Buttercup Honey',
-    unlockKey: 'theme_buttercup',
-    milestoneText: '100 stars or pet level 3',
-    swatch: '#8C4A0B',
-    lightBg: '#FFFBF0',
-    darkBg: '#292014',
-  },
-  {
     id: 'berry_milk',
     label: 'Berry Milkshake',
-    unlockKey: 'theme_berry_milk',
-    milestoneText: '250 stars or 7-day streak',
+    unlockKey: null,
+    milestoneText: 'Unlocked by default',
     swatch: '#9E2767',
     lightBg: '#FFF4F9',
     darkBg: '#2B1726',
@@ -266,10 +248,56 @@ export const ACCENT_THEMES: readonly AccentThemeDef[] = [
     id: 'rose_gold',
     label: 'Rose Gold',
     unlockKey: 'theme_rose_gold',
-    milestoneText: '500 stars or 100 days of us',
+    milestoneText: '750 stars or 10-day streak',
     swatch: '#8C3548',
     lightBg: '#FCF5F3',
     darkBg: '#281C1F',
+  },
+  {
+    id: 'mint',
+    label: 'Soft Mint',
+    unlockKey: 'theme_mint',
+    milestoneText: '2,000 stars or 25-day streak',
+    swatch: '#18644D',
+    lightBg: '#F1FBF6',
+    darkBg: '#132421',
+  },
+  {
+    id: 'cotton_candy',
+    label: 'Cotton Candy',
+    unlockKey: 'theme_cotton_candy',
+    milestoneText: '3,500 stars or 45-day streak',
+    swatch: '#2B57A8',
+    lightBg: '#F3F8FF',
+    darkBg: '#151E33',
+  },
+  {
+    id: 'buttercup',
+    label: 'Buttercup Honey',
+    unlockKey: 'theme_buttercup',
+    milestoneText: '5,500 stars or 70-day streak',
+    swatch: '#8C4A0B',
+    lightBg: '#FFFBF0',
+    darkBg: '#292014',
+  },
+  {
+    id: 'lavender',
+    label: 'Lavender Dream',
+    unlockKey: 'theme_lavender',
+    milestoneText: '7,500 stars or 100 days of us',
+    swatch: '#5D38AB',
+    lightBg: '#F6F2FF',
+    darkBg: '#1D1831',
+  },
+  {
+    id: 'pet_paws',
+    label: 'Cozy Paws',
+    unlockKey: 'theme_pet_paws',
+    milestoneText: 'Reach pet level 15',
+    swatch: '#9A4A24',
+    lightBg: '#FFF9F2',
+    darkBg: '#241A15',
+    hasPetBackdrop: true,
   },
 ]
 
@@ -284,11 +312,12 @@ export interface StarMilestone {
  * Milestone ladder (NO shop, NO spending — stars only drive levels and automatic unlocks).
  */
 export const STAR_LADDER: readonly StarMilestone[] = [
-  { stars: 50, label: 'Twinkling Start', rewardHint: 'Fairy lights, Pawprint Note #1 & Soft Mint theme', emoji: '✨' },
-  { stars: 100, label: 'Warm Glow', rewardHint: 'Window plant & Buttercup Honey theme', emoji: '🪴' },
-  { stars: 250, label: 'Starry Keepsake', rewardHint: 'Cloud mobile, Berry Milkshake theme & Stargazers badge', emoji: '☁️' },
-  { stars: 500, label: 'Golden Constellation', rewardHint: 'Tiny scarf for your pup & Rose Gold theme', emoji: '🧣' },
-  { stars: 1000, label: 'Moonlight Home', rewardHint: 'Moon lamp for the room', emoji: '🌙' },
+  { stars: 200, label: 'Twinkling Start', rewardHint: 'Fairy lights & Pawprint Note #1', emoji: '✨' },
+  { stars: 1000, label: 'Warm Glow', rewardHint: 'Window plant, Rose Gold theme & Pawprint Note #2', emoji: '🪴' },
+  { stars: 2800, label: 'Starry Keepsake', rewardHint: 'Soft Mint theme & Pawprint Note #3 soon', emoji: '☁️' },
+  { stars: 3500, label: 'Best Friends Forever', rewardHint: "Pet Level 15, Cotton Candy & your pet's Cozy Paws theme", emoji: '🐾' },
+  { stars: 6000, label: 'Golden Constellation', rewardHint: 'Tiny scarf for your pup & Buttercup Honey theme', emoji: '🧣' },
+  { stars: 10000, label: 'Moonlight Home', rewardHint: 'Moon lamp for the room & Lavender Dream theme', emoji: '🌙' },
 ]
 
 export const STAR_REASON_LABELS: Record<string, { label: string; emoji: string; group: string }> = {
@@ -352,6 +381,15 @@ export function accentThemeFor(id: string | null | undefined): AccentThemeDef {
 
 export function accentThemeByUnlockKey(key: string): AccentThemeDef | undefined {
   return ACCENT_THEMES.find((t) => t.unlockKey === key)
+}
+
+export function formatAccentThemeLabel(
+  theme: Pick<AccentThemeDef, 'label' | 'hasPetBackdrop'>,
+  petName?: string | null,
+): string {
+  if (!theme.hasPetBackdrop) return theme.label
+  const safeName = petName?.trim() || 'Biscuit'
+  return `${safeName}'s ${theme.label}`
 }
 
 export function isRoomItemKey(key: string): boolean {

@@ -30,20 +30,20 @@ export interface RoomItemDef {
 }
 
 /**
- * All 10 automatic milestone items matching `0005_show_up_stars_world.sql`.
+ * All 10 automatic milestone items matching `0032_progressive_unlocks_and_themes.sql`.
  * Zero shopping UI: decorations and pet accessories unlock automatically via milestones.
  */
 export const ROOM_ITEMS: readonly RoomItemDef[] = [
   { key: 'cozy_rug', label: 'Cozy rug', emoji: '🧶', kind: 'room', milestoneText: 'Confirm your first selfie' },
-  { key: 'fairy_lights', label: 'Fairy lights', emoji: '✨', kind: 'room', milestoneText: '3-day streak or 50 stars' },
+  { key: 'fairy_lights', label: 'Fairy lights', emoji: '✨', kind: 'room', milestoneText: '3-day streak or 200 stars' },
   { key: 'star_pillow', label: 'Star pillow', emoji: '⭐', kind: 'room', milestoneText: 'Reach pet level 2' },
-  { key: 'ribbon_collar', label: 'Ribbon collar', emoji: '🎀', kind: 'accessory', milestoneText: 'Pet level 3 or 7-day streak' },
-  { key: 'window_plant', label: 'Window plant', emoji: '🪴', kind: 'room', milestoneText: 'Earn 100 stars' },
-  { key: 'teacup_set', label: 'Teacup set', emoji: '🍵', kind: 'room', milestoneText: 'Reach a 7-day Show Up streak' },
-  { key: 'flower_crown', label: 'Flower crown', emoji: '🌸', kind: 'accessory', milestoneText: 'Pet level 5 or 14-day streak' },
-  { key: 'cloud_mobile', label: 'Cloud mobile', emoji: '☁️', kind: 'room', milestoneText: '30 days of us or 250 stars' },
-  { key: 'tiny_scarf', label: 'Tiny scarf', emoji: '🧣', kind: 'accessory', milestoneText: '30-day streak or 500 stars' },
-  { key: 'moon_lamp', label: 'Moon lamp', emoji: '🌙', kind: 'room', milestoneText: '100 days of us or 1,000 stars' },
+  { key: 'ribbon_collar', label: 'Ribbon collar', emoji: '🎀', kind: 'accessory', milestoneText: 'Pet level 4 or 7-day streak' },
+  { key: 'window_plant', label: 'Window plant', emoji: '🪴', kind: 'room', milestoneText: 'Earn 1,000 stars' },
+  { key: 'teacup_set', label: 'Teacup set', emoji: '🍵', kind: 'room', milestoneText: 'Reach a 14-day Show Up streak' },
+  { key: 'flower_crown', label: 'Flower crown', emoji: '🌸', kind: 'accessory', milestoneText: 'Pet level 10 or 21-day streak' },
+  { key: 'cloud_mobile', label: 'Cloud mobile', emoji: '☁️', kind: 'room', milestoneText: '45 days of us or 3,500 stars' },
+  { key: 'tiny_scarf', label: 'Tiny scarf', emoji: '🧣', kind: 'accessory', milestoneText: '45-day streak or 6,000 stars' },
+  { key: 'moon_lamp', label: 'Moon lamp', emoji: '🌙', kind: 'room', milestoneText: '120 days of us or 10,000 stars' },
 ]
 
 export function roomItemFor(key: string): RoomItemDef | undefined {
@@ -132,7 +132,7 @@ export function effectivePetStats(
   return { fullness, happiness, sleepiness, mood, moodLabel, moodNote }
 }
 
-export const XP_PER_LEVEL = 50
+export const XP_PER_LEVEL = 250
 
 export interface XpProgress {
   level: number
@@ -141,7 +141,7 @@ export interface XpProgress {
   pct: number
 }
 
-/** 50 XP per level, matching `award_stars()` in `0005_show_up_stars_world.sql`. */
+/** 250 XP per level, matching `award_stars()` in `0032_progressive_unlocks_and_themes.sql`. */
 export function xpProgress(xp: number): XpProgress {
   const safeXp = Math.max(0, Math.floor(Number.isFinite(xp) ? xp : 0))
   const level = 1 + Math.floor(safeXp / XP_PER_LEVEL)

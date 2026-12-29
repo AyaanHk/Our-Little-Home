@@ -86,6 +86,9 @@ describe('UnlockablesTab', () => {
     expect(container.textContent).toContain('Hidden Notes from Junie')
     expect(container.textContent).toContain('Visit The Room →')
     expect(container.textContent).toContain('Moon lamp')
+    expect(container.textContent).toContain('Cotton Candy')
+    expect(container.textContent).toContain("Junie's Cozy Paws")
+    expect(container.textContent).toContain('Reach pet level 15')
 
     // Open unlocked pet-voiced note #1
     const noteBtn = Array.from(container.querySelectorAll('button')).find((b) =>
@@ -104,14 +107,14 @@ describe('UnlockablesTab', () => {
       closeBtn.click()
     })
 
-    // Apply default Lavender Dream theme (index 0)
+    // Apply default Berry Milkshake theme (index 0 beside active Blush Rose)
     const applyBtns = Array.from(container.querySelectorAll('button')).filter((b) => b.textContent?.trim() === 'Apply')
     expect(applyBtns.length).toBeGreaterThanOrEqual(2)
     await act(async () => {
       applyBtns[0].click()
     })
-    expect(setAccentMock).toHaveBeenCalledWith('lavender')
-    expect(updateMock).toHaveBeenCalledWith({ accent_theme: 'lavender' })
+    expect(setAccentMock).toHaveBeenCalledWith('berry_milk')
+    expect(updateMock).toHaveBeenCalledWith({ accent_theme: 'berry_milk' })
     expect(refreshMock).toHaveBeenCalledTimes(1)
   })
 })

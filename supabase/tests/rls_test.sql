@@ -462,7 +462,7 @@ begin
   assert t.fails(format('select public.award_stars(%L, 999, ''hack'', null, null)', b)), 'award_stars must not be callable by anon';
   perform t.logout();
   assert (select xp from public.pet_state) = (select sum(amount) from public.star_ledger), 'pet xp must equal all stars ever earned';
-  assert (select level from public.pet_state) = 1 + (select sum(amount) from public.star_ledger)::int / 50, 'pet level must be 1 + xp / 50';
+  assert (select level from public.pet_state) = 1 + (select sum(amount) from public.star_ledger)::int / 250, 'pet level must be 1 + xp / 250';
 
   -- 18b. Show Up: tighter selfie rules and what a confirmation triggers (scratch DB: start the day fresh)
   delete from public.selfies;
@@ -602,8 +602,12 @@ begin
   assert t.fails('select public.toggle_pet_accessory(''flower_crown'')'), 'locked accessory could be worn';
   assert t.fails('select public.toggle_pet_accessory(''top_hat'')'), 'unknown accessory accepted';
   perform t.logout();
-  perform public.evaluate_room_unlocks();  -- pet level is well past 5 by now, so the crown unlocks again
-  assert (select count(*) from public.room_unlocks where item_key = 'flower_crown') = 1, 'flower_crown must unlock automatically at pet level 5';
+  update public.pet_state set level = 10, xp = 2250;
+  perform public.evaluate_room_unlocks();  -- pet level 10 unlocks the flower crown
+  assert (select count(*) from public.room_unlocks where item_key = 'flower_crown') = 1, 'flower_crown must unlock automatically at pet level 10';
+  update public.pet_state
+     set xp = (select coalesce(sum(amount), 0)::int from public.star_ledger),
+         level = 1 + (select coalesce(sum(amount), 0)::int from public.star_ledger) / 250;
   perform t.login('A');
   select * into ps from public.toggle_pet_accessory('flower_crown');
   assert ps.accessories @> '["flower_crown"]'::jsonb, 'flower_crown not worn';
@@ -2408,9 +2412,9 @@ begin
     assert v_badge_cnt_2 = v_badge_cnt_1, 'second sync_rewards must not add duplicate badges';
     assert v_badge_ev_2 = v_badge_ev_1, 'second sync_rewards must not emit duplicate badge_earned events';
 
-    -- Preserve all 10 existing ROOM_ITEMS when thresholds are met (including 7-day streak for teacup_set)
-    update public.app_settings set start_date = d0 - 120;
-    for i_off in 0..6 loop
+    -- Preserve all 10 existing ROOM_ITEMS when thresholds are met (including 14-day streak for teacup_set & 120d/10000 stars for moon_lamp)
+    update public.app_settings set start_date = d0 - 125;
+    for i_off in 0..13 loop
       dd := d0 - i_off;
       if exists (select 1 from public.selfies where author_id = a and day = dd) then
         update public.selfies set status = 'confirmed', confirmed_by = b, confirmed_at = now() where author_id = a and day = dd;
@@ -2426,8 +2430,8 @@ begin
       end if;
     end loop;
     insert into public.star_ledger(user_id, amount, reason, ref_table, ref_id)
-      values (a, 1000, 'rls_test_bonus', 'manual', gen_random_uuid());
-    update public.pet_state set level = 5, xp = 250;
+      values (a, 10000, 'rls_test_bonus', 'manual', gen_random_uuid());
+    update public.pet_state set level = 10, xp = 2250;
     perform t.login('A');
     perform public.sync_rewards();
     perform t.logout();
@@ -2565,11 +2569,94 @@ begin
       'evaluate_room_unlocks must remain revoked from authenticated';
     perform t.logout();
 
-    -- 43d. evaluate_room_unlocks unlocks new theme keys (mint, buttercup, berry_milk, rose_gold)
+    -- 43d. evaluate_room_unlocks unlocks locked theme keys (berry_milk is now default, not stored in room_unlocks)
+    assert exists (select 1 from public.room_unlocks where item_key = 'theme_lavender'), 'theme_lavender missing';
     assert exists (select 1 from public.room_unlocks where item_key = 'theme_mint'), 'theme_mint missing';
     assert exists (select 1 from public.room_unlocks where item_key = 'theme_buttercup'), 'theme_buttercup missing';
-    assert exists (select 1 from public.room_unlocks where item_key = 'theme_berry_milk'), 'theme_berry_milk missing';
+    assert exists (select 1 from public.room_unlocks where item_key = 'theme_cotton_candy'), 'theme_cotton_candy missing';
+    assert not exists (select 1 from public.room_unlocks where item_key = 'theme_berry_milk'), 'theme_berry_milk must not be stored (default theme)';
     assert exists (select 1 from public.room_unlocks where item_key = 'theme_rose_gold'), 'theme_rose_gold missing';
+  end;
+
+  -- =========================================================================
+  -- Section 44: Progressive unlocks, Cotton Candy & Pawprint Cozy (0032)
+  -- =========================================================================
+  declare
+    v_locked_check text;
+    v_should_stay_locked text[] := array[
+      'window_plant', 'teacup_set', 'flower_crown', 'cloud_mobile', 'tiny_scarf', 'moon_lamp',
+      'theme_lavender', 'theme_mint', 'theme_cotton_candy', 'theme_pet_paws', 'theme_rose_gold',
+      'love_note_2', 'love_note_3', 'love_note_4'
+    ];
+  begin
+    -- 44a. profiles.accent_theme accepts cotton_candy & pet_paws; rejects invalid_theme
+    perform t.login('A');
+    assert t.fails(format('update public.profiles set accent_theme = ''invalid_theme'' where id = %L', a)),
+      'invalid_theme must be rejected';
+    update public.profiles set accent_theme = 'cotton_candy' where id = a;
+    update public.profiles set accent_theme = 'pet_paws' where id = a;
+    assert (select accent_theme from public.profiles where id = a) = 'pet_paws',
+      'valid pet_paws theme update must succeed';
+    perform t.logout();
+
+    -- 44b. theme_pet_paws stays strictly LOCKED at pet level 14 even with 10,000+ stars and 125+ days
+    delete from public.room_unlocks where item_key = 'theme_pet_paws';
+    update public.pet_state set level = 14, xp = 3250;
+    perform t.login('A');
+    perform public.sync_rewards();
+    perform t.logout();
+    assert not exists (select 1 from public.room_unlocks where item_key = 'theme_pet_paws'),
+      'theme_pet_paws must remain locked at pet level 14';
+
+    -- 44c. theme_pet_paws UNLOCKS at pet level 15
+    update public.pet_state set level = 15, xp = 3500;
+    perform t.login('A');
+    perform public.sync_rewards();
+    perform t.logout();
+    assert exists (select 1 from public.room_unlocks where item_key = 'theme_pet_paws'),
+      'theme_pet_paws must unlock at pet level 15';
+
+    -- 44d. Early-game progression keeps mid/late items locked
+    delete from public.room_unlocks;
+    delete from public.star_ledger;
+    delete from public.selfies;
+    update public.pet_state set level = 1, xp = 50;
+    update public.app_settings set start_date = d0;
+    insert into public.selfies(author_id, day, storage_path) values (a, d0, a || '/early44.jpg') returning id into sid;
+    update public.selfies set status = 'confirmed', confirmed_by = b, confirmed_at = now() where id = sid;
+    insert into public.star_ledger(user_id, amount, reason, ref_table, ref_id)
+      values (a, 50, 'early_bonus_44', 'manual', gen_random_uuid());
+    perform t.login('A');
+    perform public.sync_rewards();
+    perform t.logout();
+    assert exists (select 1 from public.room_unlocks where item_key = 'cozy_rug'),
+      'cozy_rug should unlock on first confirmed selfie';
+    foreach v_locked_check in array v_should_stay_locked loop
+      assert not exists (select 1 from public.room_unlocks where item_key = v_locked_check),
+        'mid/late item unlocked too early: ' || v_locked_check;
+    end loop;
+
+    -- 44e. Privileges: award_stars & evaluate_room_unlocks stay revoked from authenticated, stranger C, and anon
+    perform t.login('A');
+    assert t.fails(format('select public.award_stars(%L, 100, ''hack'', ''manual'', %L)', a, gen_random_uuid())),
+      'authenticated must not call award_stars';
+    assert t.fails('select public.evaluate_room_unlocks()'),
+      'authenticated must not call evaluate_room_unlocks';
+    perform t.logout();
+
+    perform t.login('C');
+    assert t.fails(format('select public.award_stars(%L, 100, ''hack'', ''manual'', %L)', c, gen_random_uuid())),
+      'stranger must not call award_stars';
+    assert t.fails('select public.evaluate_room_unlocks()'),
+      'stranger must not call evaluate_room_unlocks';
+    perform t.logout();
+
+    perform set_config('role', 'anon', true);
+    assert t.fails(format('select public.award_stars(%L, 100, ''hack'', ''manual'', %L)', a, gen_random_uuid())),
+      'anon must not call award_stars';
+    assert t.fails('select public.evaluate_room_unlocks()'),
+      'anon must not call evaluate_room_unlocks';
+    perform t.logout();
   end;
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';

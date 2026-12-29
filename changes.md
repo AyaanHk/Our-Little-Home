@@ -1,3 +1,18 @@
+# Changes — Version 0.8.3 (Progressive Unlocks, Cotton Candy & Pawprint Cozy Pet Theme)
+
+- **Migration `0032_progressive_unlocks_and_themes.sql` (plus `reset_before_launch.sql` & `rls_test.sql` Section 44):**
+  - Updated `profiles.accent_theme` CHECK to support all **8 full custom themes**: `blush`, `berry_milk`, `lavender`, `mint`, `buttercup`, `cotton_candy`, `pet_paws`, and `rose_gold`.
+  - Switched the **2 default unlocked themes** at the top to **Blush Rose** & **Berry Milkshake** (removing obsolete `theme_berry_milk` unlock row).
+  - Scaled shared pet XP from `50` → **`250` XP per level** (`award_stars()` + existing `pet_state.level` recalculation) so Pet Level 15 lands around **1.2–1.5 months** of almost-daily shared use.
+  - Rebalanced `evaluate_room_unlocks()` and `sync_rewards()` so the first 2–3 items unlock early while room treasures, pet accessories, hidden pet notes, custom themes, the star ladder (`200` → `10,000`), and badges grow progressively over months.
+- **2 New Full Day & Night Themes (`src/styles/tokens.css`, `src/styles/globals.css`, `src/components/PetThemeBackdrop.tsx`):**
+  - **Cotton Candy** (`cotton_candy`, unlocked at 2,800 stars or 21-day streak): dreamy pastel blue & blush-pink palette in both Day and Night modes.
+  - **Pawprint Cozy** (`pet_paws`, unlocked strictly at **Pet Level 15**): warm caramel-cream palette with subtle repeating pawprint/heart background pattern and a decorative corner `<Pup>` wearing the pet's real equipped accessories (`aria-hidden`, `pointer-events-none`, reduced-motion safe).
+- **UI & Tests:** Updated `world.ts`, `surprises.ts`, `StarsTab.tsx` (uses `XP_PER_LEVEL`), `UnlockablesTab.tsx` (pet backdrop hint), `Layout.tsx` (mounts `PetThemeBackdrop`), `PetThemeBackdrop.test.tsx`, `world.test.ts`, `surprises.test.ts`, `UnlockablesTab.test.tsx`, and `StarsTab.test.tsx`.
+- **Version sync:** Bumped to `0.8.3` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.8.2 (Memories & Media Keepsake Export)
 
 - **Separate Memories & Media Keepsake Export (`src/lib/exportZip.ts`, `src/modules/settings/BackupExportTab.tsx`):**

@@ -13,7 +13,7 @@ vi.mock('../../app/AuthProvider', () => ({
 }))
 
 vi.mock('../../app/CornerData', () => ({
-  useCornerData: () => ({ data: { pet: { name: 'Biscuit', xp: 120 } } }),
+  useCornerData: () => ({ data: { pet: { name: 'Biscuit', xp: 600 } } }),
   useRealtimeTables: () => undefined,
 }))
 
@@ -65,6 +65,7 @@ describe('StarsTab', () => {
     expect(rpcMock).toHaveBeenCalledWith('get_star_breakdown')
     expect(container.textContent).toContain('120')
     expect(container.textContent).toContain('Pet Level 3')
+    expect(container.textContent).toContain('100 / 250 XP to Level 4')
     expect(container.textContent).toContain('Star Milestone Ladder')
     expect(container.textContent).toContain('Show Up')
     expect(container.textContent).toContain('Daily Surprise Box')

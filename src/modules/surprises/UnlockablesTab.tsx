@@ -12,6 +12,7 @@ import { supabase } from '../../lib/supabase'
 import {
   ACCENT_THEMES,
   LOVE_NOTE_UNLOCKS,
+  formatAccentThemeLabel,
   formatLoveNoteBody,
   type AccentThemeId,
   type LoveNoteUnlockDef,
@@ -74,7 +75,8 @@ export function UnlockablesTab() {
     playSoftSound('chime')
     softHaptic()
     await refresh()
-    const label = ACCENT_THEMES.find((t) => t.id === themeId)?.label ?? themeId
+    const found = ACCENT_THEMES.find((t) => t.id === themeId)
+    const label = found ? formatAccentThemeLabel(found, petName) : themeId
     toast.show({ message: `Theme switched to ${label}` })
   }
 
@@ -160,28 +162,33 @@ export function UnlockablesTab() {
             const unlocked = theme.unlockKey === null || unlockedSet.has(theme.unlockKey)
             const active = currentAccent === theme.id
             const bgPreview = resolved === 'night' ? theme.darkBg : theme.lightBg
+            const displayLabel = formatAccentThemeLabel(theme, petName)
             return (
               <div
                 key={theme.id}
-                className={`flex flex-col justify-between gap-3 rounded-2xl p-3.5 ${
+                className={`flex flex-col justify-between gap-3 rounded-2xl p-3 sm:p-3.5 ${
                   active ? 'bg-card2 ring-2 ring-primary' : unlocked ? 'bg-bg' : 'bg-card2 opacity-75'
                 }`}
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-start gap-2 sm:gap-2.5">
                   <span
-                    className="accent-swatch-dot shrink-0"
+                    className="accent-swatch-dot mt-0.5 shrink-0"
                     style={{
                       background: `linear-gradient(135deg, ${theme.swatch} 55%, ${bgPreview} 55%)`,
                     }}
                     aria-hidden="true"
                   />
-                  <div className="min-w-0">
-                    <p className="truncate font-heading text-sm font-semibold text-ink">{theme.label}</p>
-                    <p className="text-xs text-ink-soft">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-heading text-[13px] font-semibold leading-tight text-ink [overflow-wrap:break-word] sm:text-sm">
+                      {displayLabel}
+                    </p>
+                    <p className="mt-0.5 text-xs text-ink-soft">
                       {unlocked
-                        ? theme.unlockKey === null
-                          ? 'Unlocked by default'
-                          : 'Unlocked'
+                        ? theme.hasPetBackdrop
+                          ? `Unlocked · ${petName} peeks in background`
+                          : theme.unlockKey === null
+                            ? 'Unlocked by default'
+                            : 'Unlocked'
                         : theme.milestoneText}
                     </p>
                   </div>

@@ -19,7 +19,7 @@ import { PATHS } from '../../lib/paths'
 import { getSoftSoundsEnabled, playSoftSound, setSoftSoundsEnabled } from '../../lib/sound'
 import { uploadWithRollback } from '../../lib/storage'
 import { supabase } from '../../lib/supabase'
-import { ACCENT_THEMES, type AccentThemeId } from '../../lib/surprises'
+import { ACCENT_THEMES, formatAccentThemeLabel, type AccentThemeId } from '../../lib/surprises'
 import { formatShortDate } from '../../lib/time'
 import { APP_VERSION } from '../../lib/version'
 
@@ -367,12 +367,13 @@ const MODES: { id: ThemeMode; label: string }[] = [
 
 export function ThemeTab() {
   const { mode, setMode, accent, resolved, setAccent } = useTheme()
-  const { profile, refresh } = useAuth()
+  const { profile, settings, refresh } = useAuth()
   const { data: corner } = useCornerData()
   const [softSounds, setSoftSounds] = useState<boolean>(getSoftSoundsEnabled)
   const [accentMsg, setAccentMsg] = useState('')
   const [savingAccent, setSavingAccent] = useState(false)
 
+  const petName = corner?.pet?.name?.trim() || settings?.pet_name?.trim() || 'Biscuit'
   const unlockedSet = new Set(corner?.unlockedItems ?? [])
 
   async function pickTheme(id: AccentThemeId) {
@@ -425,6 +426,7 @@ export function ThemeTab() {
             const unlocked = t.unlockKey === null || unlockedSet.has(t.unlockKey)
             const active = accent === t.id
             const bgPreview = resolved === 'night' ? t.darkBg : t.lightBg
+            const displayLabel = formatAccentThemeLabel(t, petName)
             return (
               <button
                 key={t.id}
@@ -432,7 +434,7 @@ export function ThemeTab() {
                 disabled={!unlocked || savingAccent}
                 aria-pressed={active}
                 onClick={() => void pickTheme(t.id)}
-                className={`flex min-h-[52px] items-center gap-2.5 rounded-2xl px-3 py-2 text-left text-sm font-semibold ${
+                className={`flex min-h-[52px] items-center gap-2 rounded-2xl px-2.5 py-2 text-left text-sm font-semibold sm:gap-2.5 sm:px-3 ${
                   active
                     ? 'bg-card2 ring-2 ring-primary'
                     : unlocked
@@ -448,8 +450,10 @@ export function ThemeTab() {
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-ink">{t.label}</span>
-                  <span className="block text-[11px] font-normal text-ink-soft">
+                  <span className="block text-[13px] leading-tight text-ink [overflow-wrap:break-word] sm:text-sm">
+                    {displayLabel}
+                  </span>
+                  <span className="mt-0.5 block text-[11px] font-normal text-ink-soft">
                     {active ? 'Active' : unlocked ? (t.unlockKey === null ? 'Default' : 'Unlocked') : 'Locked'}
                   </span>
                 </span>

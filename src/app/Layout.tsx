@@ -4,6 +4,7 @@ import { useAuth } from './AuthProvider'
 import { useTheme } from './ThemeProvider'
 import { MODULES } from './modules'
 import { OfflineBanner } from '../components/OfflineBanner'
+import { PetThemeBackdrop } from '../components/PetThemeBackdrop'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { Sheet } from '../components/Sheet'
 import { JumpMenu } from '../components/JumpMenu'
@@ -176,7 +177,8 @@ function Shell() {
         </nav>
       </header>
 
-      <main className="app-main safe-x mx-auto max-w-5xl px-4 pb-40 pt-4 md:pb-10">
+      <PetThemeBackdrop />
+      <main className="app-main safe-x relative z-10 mx-auto max-w-5xl px-4 pb-40 pt-4 md:pb-10">
         <OfflineBanner />
         <Outlet />
       </main>

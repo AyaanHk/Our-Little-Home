@@ -103,13 +103,14 @@ describe('effectivePetStats', () => {
 })
 
 describe('xpProgress', () => {
-  it('computes levels at 50 XP per level', () => {
-    expect(XP_PER_LEVEL).toBe(50)
-    expect(xpProgress(0)).toEqual({ level: 1, currentInLevel: 0, neededForNext: 50, pct: 0 })
-    expect(xpProgress(25)).toEqual({ level: 1, currentInLevel: 25, neededForNext: 25, pct: 50 })
-    expect(xpProgress(50)).toEqual({ level: 2, currentInLevel: 0, neededForNext: 50, pct: 0 })
-    expect(xpProgress(135)).toEqual({ level: 3, currentInLevel: 35, neededForNext: 15, pct: 70 })
-    expect(xpProgress(-10)).toEqual({ level: 1, currentInLevel: 0, neededForNext: 50, pct: 0 })
+  it('computes levels at 250 XP per level', () => {
+    expect(XP_PER_LEVEL).toBe(250)
+    expect(xpProgress(0)).toEqual({ level: 1, currentInLevel: 0, neededForNext: 250, pct: 0 })
+    expect(xpProgress(125)).toEqual({ level: 1, currentInLevel: 125, neededForNext: 125, pct: 50 })
+    expect(xpProgress(250)).toEqual({ level: 2, currentInLevel: 0, neededForNext: 250, pct: 0 })
+    expect(xpProgress(625)).toEqual({ level: 3, currentInLevel: 125, neededForNext: 125, pct: 50 })
+    expect(xpProgress(3500)).toEqual({ level: 15, currentInLevel: 0, neededForNext: 250, pct: 0 })
+    expect(xpProgress(-10)).toEqual({ level: 1, currentInLevel: 0, neededForNext: 250, pct: 0 })
   })
 })
 

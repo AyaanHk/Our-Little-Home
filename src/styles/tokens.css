@@ -164,6 +164,40 @@
   --sky-bottom: #FAECE9;
   --done: #DCEEE5;
 }
+:root[data-accent='cotton_candy'] {
+  --cream: #F3F8FF;
+  --blush: #D7E8FF;
+  --lavender: #F7D9EE;
+  --sky: #CBE2FF;
+  --bg: #F3F8FF;
+  --card: #E5F0FF;
+  --card2: #FCE6F4;
+  --ink: #273D66;
+  --ink-soft: #48608A;
+  --line: #9AC0EE;
+  --primary: #2B57A8;
+  --on-primary: #FFFFFF;
+  --sky-top: #C4E0FF;
+  --sky-bottom: #FFE3F3;
+  --done: #D4EFE7;
+}
+:root[data-accent='pet_paws'] {
+  --cream: #FFF9F2;
+  --blush: #F8DEC8;
+  --lavender: #F4E4D4;
+  --sky: #FBE9D7;
+  --bg: #FFF9F2;
+  --card: #FBECE0;
+  --card2: #F6DFCE;
+  --ink: #4A3224;
+  --ink-soft: #6C4E3C;
+  --line: #D9A782;
+  --primary: #9A4A24;
+  --on-primary: #FFFFFF;
+  --sky-top: #F7D9BC;
+  --sky-bottom: #FFF3E6;
+  --done: #D8EEDB;
+}
 
 :root[data-theme='night'][data-accent='lavender'] {
   --cream: #1D1831;
@@ -249,4 +283,38 @@
   --sky-top: #1E1417;
   --sky-bottom: #4E3339;
   --done: #2D4A42;
+}
+:root[data-theme='night'][data-accent='cotton_candy'] {
+  --cream: #151E33;
+  --blush: #354C80;
+  --lavender: #4E3769;
+  --sky: #34568C;
+  --bg: #151E33;
+  --card: #1F2C4A;
+  --card2: #2E2B52;
+  --ink: #ECF3FF;
+  --ink-soft: #B9CBEB;
+  --line: #546FA3;
+  --primary: #99C2FF;
+  --on-primary: #151E33;
+  --sky-top: #0E1528;
+  --sky-bottom: #312B54;
+  --done: #234747;
+}
+:root[data-theme='night'][data-accent='pet_paws'] {
+  --cream: #241A15;
+  --blush: #5C3F30;
+  --lavender: #4E372B;
+  --sky: #5A4133;
+  --bg: #241A15;
+  --card: #33251E;
+  --card2: #402F26;
+  --ink: #FAF0E6;
+  --ink-soft: #DEC7B4;
+  --line: #8A644E;
+  --primary: #F2B585;
+  --on-primary: #241A15;
+  --sky-top: #1A120E;
+  --sky-bottom: #473226;
+  --done: #2B4739;
 }
