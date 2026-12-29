@@ -43,9 +43,11 @@ describe('exportZip', () => {
     expect(names).not.toContain('puzzles')
     expect(names).not.toContain('puzzle_messages')
     expect(names).not.toContain('push_subscriptions')
+    expect(names).toContain('playlist_items')
     expect(names).toContain('daily_surprises')
     expect(names).toContain('badges_earned')
     expect(names).toContain('notes')
+    expect(names).toContain('playlist_items')
   })
 
   it('computes standard CRC32 and sanitizes zip paths safely', () => {
@@ -192,6 +194,7 @@ describe('exportZip', () => {
     expect(names).not.toContain('puzzles')
     expect(names).not.toContain('puzzle_messages')
     expect(names).not.toContain('push_subscriptions')
+    expect(names).toContain('playlist_items')
   })
 
   it('builds a human-readable memories & media ZIP with zero JSON files and excludes soft-deleted items', async () => {

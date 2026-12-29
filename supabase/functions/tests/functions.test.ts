@@ -962,6 +962,7 @@ describe('notify-due', () => {
         capsulesNotified: 1,
         onThisDayNotified: 0,
         quietSummariesSent: 0,
+        eveningNudgesSent: 0,
         deferredQuiet: 0,
         pruned: 0,
       })
@@ -994,6 +995,7 @@ describe('notify-due', () => {
           capsulesNotified: 0,
           onThisDayNotified: 0,
           quietSummariesSent: 0,
+          eveningNudgesSent: 0,
           deferredQuiet: 1,
           pruned: 0,
         })
@@ -1044,6 +1046,7 @@ describe('notify-due', () => {
         capsulesNotified: 0,
         onThisDayNotified: 1,
         quietSummariesSent: 0,
+        eveningNudgesSent: 0,
         deferredQuiet: 0,
         pruned: 0,
       })
@@ -1237,6 +1240,70 @@ describe('notify-due', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1)
     } finally {
       fetchSpy.mockRestore()
+    }
+  })
+
+  it('notify-due sends optional evening nudge once after configured time and respects opt-out/quiet hours', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-30T20:45:00Z'))
+    const { vapidEnv, p256dh, auth_key } = await generateVapidAndUaKeys()
+    h.state.envExtra = vapidEnv
+    h.state.dueLetters = []
+    h.state.dueCapsules = []
+    h.state.quietQueueRows = []
+    h.state.profileRows = [
+      {
+        id: 'A',
+        role: 'a',
+        display_name: 'Sunny',
+        nickname: null,
+        timezone: 'UTC',
+        notification_prefs: { eveningNudge: { enabled: false, time: '20:30' } },
+        evening_nudge_notified_day: null,
+      },
+      {
+        id: 'B',
+        role: 'b',
+        display_name: 'Moonie',
+        nickname: null,
+        timezone: 'UTC',
+        notification_prefs: {
+          quietHours: { enabled: false, start: '22:30', end: '07:30' },
+          eveningNudge: { enabled: true, time: '20:30' },
+        },
+        evening_nudge_notified_day: null,
+      },
+    ]
+    h.state.pushSubs = [
+      { id: 'sub-a', user_id: 'A', endpoint: 'https://fcm.googleapis.com/fcm/send/a', p256dh, auth_key },
+      { id: 'sub-b', user_id: 'B', endpoint: 'https://fcm.googleapis.com/fcm/send/b', p256dh, auth_key },
+    ]
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 201 }))
+    try {
+      const res = await notifyDueHandler(req({ secret: 'open-sesame' }))
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ ok: true, eveningNudgesSent: 1 })
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+      // Before configured evening time -> 0 sent
+      fetchSpy.mockClear()
+      vi.setSystemTime(new Date('2026-12-30T19:00:00Z'))
+      const earlyRes = await notifyDueHandler(req({ secret: 'open-sesame' }))
+      expect(await earlyRes.json()).toMatchObject({ ok: true, eveningNudgesSent: 0 })
+      expect(fetchSpy).not.toHaveBeenCalled()
+
+      // Inside quiet hours -> 0 sent
+      vi.setSystemTime(new Date('2026-12-30T23:00:00Z'))
+      h.state.profileRows[1].notification_prefs = {
+        quietHours: { enabled: true, start: '22:30', end: '07:30' },
+        eveningNudge: { enabled: true, time: '20:30' },
+      }
+      const quietRes = await notifyDueHandler(req({ secret: 'open-sesame' }))
+      expect(await quietRes.json()).toMatchObject({ ok: true, eveningNudgesSent: 0 })
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      fetchSpy.mockRestore()
+      vi.useRealTimers()
     }
   })
 })

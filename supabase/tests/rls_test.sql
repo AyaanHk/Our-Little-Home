@@ -3256,6 +3256,112 @@ begin
   end;
 
   -- =========================================================================
+  -- Section 49: v0.9.1 Cozy Extras (0037_v091_cozy_extras.sql)
+  -- =========================================================================
+  declare
+    v_song_id uuid;
+    v_yr int := extract(year from (now() at time zone 'UTC'))::int;
+    v_yir jsonb;
+    v_yir_tl_a public.timeline_events;
+    v_yir_tl_b public.timeline_events;
+  begin
+    -- 49a. Shared Playlist: strict https://, creator-only edit, either-member delete, blocked for C & anon
+    perform t.login('A');
+    insert into public.playlist_items(title, artist, url, vibe, note)
+      values ('Golden Hour', 'JVKE', 'https://open.spotify.com/track/123abc', 'romantic', 'Makes me think of you 💗')
+      returning id into v_song_id;
+    assert t.fails(
+      'insert into public.playlist_items(title, url) values (''Bad HTTP'', ''http://example.com/song'')'
+    ), 'http:// playlist link must be rejected';
+    assert t.fails(
+      'insert into public.playlist_items(title, url) values (''Bad JS'', ''javascript:alert(1)'')'
+    ), 'javascript: playlist link must be rejected';
+    assert t.fails(
+      'insert into public.playlist_items(title, url) values (''Bad Creds'', ''https://user:pass@example.com/song'')'
+    ), 'credentialed playlist link must be rejected';
+    assert t.fails(
+      'insert into public.playlist_items(title, url, vibe) values (''Bad Vibe'', ''https://example.com/s'', ''metal'')'
+    ), 'invalid playlist vibe must be rejected';
+    assert t.fails('select public.playlist_items_guard()'),
+      'authenticated called playlist_items_guard()';
+    update public.playlist_items set artist = 'JVKE (Acoustic)' where id = v_song_id;
+    assert (select artist = 'JVKE (Acoustic)' from public.playlist_items where id = v_song_id),
+      'creator A must be able to edit own playlist song';
+    perform t.logout();
+
+    perform t.login('B');
+    assert (select count(*) from public.playlist_items where id = v_song_id) = 1,
+      'member B must be able to read shared playlist';
+    update public.playlist_items set title = 'Hijacked' where id = v_song_id;
+    assert (select title = 'Golden Hour' from public.playlist_items where id = v_song_id),
+      'member B must not edit member A playlist song';
+    perform t.logout();
+
+    perform t.login('C');
+    assert (select count(*) from public.playlist_items) = 0, 'stranger C read playlist_items';
+    assert t.fails('insert into public.playlist_items(title, url) values (''Intruder'', ''https://example.com/x'')'),
+      'stranger C inserted into playlist_items';
+    perform t.logout();
+
+    perform set_config('role', 'anon', true);
+    assert t.fails('select 1 from public.playlist_items') or t.n('select count(*) from public.playlist_items') = 0,
+      'anon read playlist_items';
+    assert t.fails('select public.playlist_items_guard()'), 'anon called playlist_items_guard()';
+    perform t.logout();
+
+    -- 49b. year_in_review & save_year_in_review_to_timeline: excludes drafts/deleted/sealed future rows
+    delete from public.notes where body in ('YIR_SECRET_DRAFT_49', 'YIR_SECRET_DEL_49', 'YIR_PUBLIC_SWEET_49');
+    delete from public.timeline_events where title = 'Our ' || v_yr::text || ' in Review';
+    insert into public.notes(author_id, kind, body, is_draft) values (a, 'sweet', 'YIR_SECRET_DRAFT_49', true);
+    insert into public.notes(author_id, kind, body, is_draft) values (a, 'sweet', 'YIR_SECRET_DEL_49', false);
+    update public.notes set deleted_at = now() where body = 'YIR_SECRET_DEL_49';
+    insert into public.notes(author_id, kind, body, is_draft) values (a, 'sweet', 'YIR_PUBLIC_SWEET_49', false);
+    insert into public.letters(from_id, to_id, body, deliver_at)
+      values (a, b, 'YIR_SEALED_LETTER_49', now() + interval '10 days');
+    insert into public.capsules(author_id, "to", body, unlock_at)
+      values (a, 'both', 'YIR_SEALED_CAPSULE_49', now() + interval '10 days');
+
+    perform t.login('A');
+    v_yir := public.year_in_review(v_yr);
+    assert (v_yir->>'year')::int = v_yr, 'year_in_review year mismatch';
+    assert (v_yir->>'playlist_songs')::int >= 1, 'year_in_review must count playlist songs';
+    assert (v_yir->>'sweet_notes_count')::int >= 1, 'year_in_review must count published sweet notes';
+    assert (v_yir::text) not like '%YIR_SECRET_%' and (v_yir::text) not like '%YIR_SEALED_%',
+      'year_in_review must never leak drafts, deleted notes, or sealed items';
+    assert t.fails('select public.year_in_review(1999)'), 'out-of-range year must be rejected';
+    select * into v_yir_tl_a from public.save_year_in_review_to_timeline(v_yr);
+    perform t.logout();
+
+    perform t.login('B');
+    select * into v_yir_tl_b from public.save_year_in_review_to_timeline(v_yr);
+    -- Member B CAN delete shared playlist song
+    delete from public.playlist_items where id = v_song_id;
+    assert not exists (select 1 from public.playlist_items where id = v_song_id),
+      'member B must be able to remove a shared playlist song';
+    perform t.logout();
+    assert v_yir_tl_a.id = v_yir_tl_b.id,
+      'save_year_in_review_to_timeline must create strictly ONE row per year';
+
+    -- Stranger C & anon blocked from year_in_review RPCs
+    perform t.login('C');
+    assert t.fails(format('select public.year_in_review(%s)', v_yr)), 'stranger called year_in_review';
+    assert t.fails(format('select public.save_year_in_review_to_timeline(%s)', v_yr)),
+      'stranger called save_year_in_review_to_timeline';
+    perform t.logout();
+    perform set_config('role', 'anon', true);
+    assert t.fails(format('select public.year_in_review(%s)', v_yr)), 'anon called year_in_review';
+    assert t.fails(format('select public.save_year_in_review_to_timeline(%s)', v_yr)),
+      'anon called save_year_in_review_to_timeline';
+    perform t.logout();
+
+    -- 49c. profiles.evening_nudge_notified_day is service_role-only (blocked for authenticated)
+    perform t.login('A');
+    assert t.fails(format('update public.profiles set evening_nudge_notified_day = %L::date where id = %L', d0, a)),
+      'authenticated updated evening_nudge_notified_day';
+    perform t.logout();
+  end;
+
+  -- =========================================================================
   -- Section 48: Phase 9 QA function privilege lockdown (0036_phase9_qa_fixes.sql)
   -- =========================================================================
   declare

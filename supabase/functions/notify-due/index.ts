@@ -83,6 +83,7 @@ interface ProfileRow {
   timezone: string | null
   notification_prefs: Record<string, unknown> | null
   on_this_day_notified_day?: string | null
+  evening_nudge_notified_day?: string | null
 }
 
 interface DueLetter {
@@ -416,9 +417,16 @@ Deno.serve(async (req) => {
   const vapidConfigured = Boolean(vapidPublic && vapidPrivate && vapidSubject)
 
   let hasOnThisDayCol = true
+  let hasEveningNudgeCol = true
   let profRes = await admin
     .from('profiles')
-    .select('id, role, display_name, nickname, timezone, notification_prefs, on_this_day_notified_day')
+    .select('id, role, display_name, nickname, timezone, notification_prefs, on_this_day_notified_day, evening_nudge_notified_day')
+  if (profRes.error) {
+    hasEveningNudgeCol = false
+    profRes = await admin
+      .from('profiles')
+      .select('id, role, display_name, nickname, timezone, notification_prefs, on_this_day_notified_day')
+  }
   if (profRes.error) {
     hasOnThisDayCol = false
     profRes = await admin
@@ -776,6 +784,61 @@ Deno.serve(async (req) => {
     // Safe if 0034 has not been applied yet.
   }
 
+  // 5. Optional gentle evening "thinking of you" nudge (opt-in default OFF, max 1/local day)
+  let eveningNudgesSent = 0
+  if (hasEveningNudgeCol && vapidConfigured) {
+    for (const recipient of profiles) {
+      const prefs =
+        recipient.notification_prefs &&
+        typeof recipient.notification_prefs === 'object' &&
+        !Array.isArray(recipient.notification_prefs)
+          ? recipient.notification_prefs
+          : {}
+      if (prefs.enabled === false || prefs.pushEnabled === false) continue
+      const en = prefs.eveningNudge
+      if (!en || typeof en !== 'object' || Array.isArray(en)) continue
+      const enObj = en as Record<string, unknown>
+      if (enObj.enabled !== true) continue
+
+      const tz = recipient.timezone || 'UTC'
+      const todayStr = localDayIn(tz, nowDate)
+      if (recipient.evening_nudge_notified_day === todayStr) continue
+      if (isQuietNow(prefs, tz, nowDate)) continue
+
+      const targetStr = typeof enObj.time === 'string' && HHMM.test(enObj.time) ? enObj.time : '20:30'
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: tz,
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).formatToParts(nowDate)
+      const localMin =
+        (Number(parts.find((p) => p.type === 'hour')?.value ?? 0) % 24) * 60 +
+        Number(parts.find((p) => p.type === 'minute')?.value ?? 0)
+      if (localMin < clockMinutes(targetStr)) continue
+
+      const subs = subsByUser.get(recipient.id) ?? []
+      if (subs.length === 0) continue
+
+      const res = await deliverWebPush(
+        subs,
+        {
+          title: 'Thinking of your love? 🌙',
+          body: 'Take a tiny evening moment to say hi in Our Little Home 💗',
+          url: '/reach-out/send-a-feeling',
+          type: 'eveningNudge',
+          tag: `evening-nudge-${todayStr}`,
+        },
+        { publicKey: vapidPublic, privateKey: vapidPrivate, subject: vapidSubject },
+      )
+      res.expiredIds.forEach((id) => expiredSubIds.add(id))
+      if (res.sent > 0) {
+        await admin.from('profiles').update({ evening_nudge_notified_day: todayStr }).eq('id', recipient.id)
+        eveningNudgesSent += 1
+      }
+    }
+  }
+
   if (expiredSubIds.size > 0) {
     await admin.from('push_subscriptions').delete().in('id', [...expiredSubIds])
   }
@@ -786,6 +849,7 @@ Deno.serve(async (req) => {
     capsulesNotified,
     onThisDayNotified,
     quietSummariesSent,
+    eveningNudgesSent,
     deferredQuiet,
     pruned: expiredSubIds.size,
   })

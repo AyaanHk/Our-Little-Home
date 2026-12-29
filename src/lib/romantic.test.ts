@@ -4,11 +4,13 @@ import {
   buildAwaySummary,
   dayPartFor,
   goodnightNightDayFor,
+  isEveningNudgeWindow,
   isFirstMonthUnlocked,
   isGoodnightHours,
   isMorningTuckHours,
   previousNightDay,
 } from './romantic'
+import { parseNotificationPrefs } from './notifications'
 
 function emptyCorner(overrides: Partial<CornerData> = {}): CornerData {
   return {
@@ -58,6 +60,19 @@ describe('romantic pure helpers (R1-R8)', () => {
 
     expect(isMorningTuckHours('UTC', new Date('2027-01-11T05:30:00Z'))).toBe(false)
     expect(isMorningTuckHours('UTC', new Date('2027-01-11T06:00:00Z'))).toBe(true)
+
+    expect(isEveningNudgeWindow('UTC', new Date('2027-01-10T20:29:00Z'), '20:30')).toBe(false)
+    expect(isEveningNudgeWindow('UTC', new Date('2027-01-10T20:30:00Z'), '20:30')).toBe(true)
+    expect(isEveningNudgeWindow('UTC', new Date('2027-01-10T23:00:00Z'), '20:30')).toBe(false)
+    expect(parseNotificationPrefs(null).eveningNudge).toEqual({ enabled: false, time: '20:30' })
+    expect(parseNotificationPrefs({ eveningNudge: { enabled: true, time: '21:15' } }).eveningNudge).toEqual({
+      enabled: true,
+      time: '21:15',
+    })
+    expect(parseNotificationPrefs({ eveningNudge: { enabled: true, time: 'bad' } }).eveningNudge).toEqual({
+      enabled: true,
+      time: '20:30',
+    })
     expect(isMorningTuckHours('UTC', new Date('2027-01-11T08:00:00Z'))).toBe(true)
     expect(isMorningTuckHours('UTC', new Date('2027-01-11T15:00:00Z'))).toBe(false)
     expect(previousNightDay('2027-01-11')).toBe('2027-01-10')

@@ -6,6 +6,7 @@ import { useTheme, type ThemeMode } from '../../app/ThemeProvider'
 import { useToast } from '../../app/Toast'
 import { Avatar, isAvatarPhotoPath } from '../../components/Avatar'
 import { AvatarCropSheet } from '../../components/AvatarCropSheet'
+import { PetTourSheet } from '../../components/PetOnboardingCard'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { getLastExportedAt, isExportReminderDue } from '../../lib/exportZip'
 import { makeUuid } from '../../lib/id'
@@ -642,13 +643,15 @@ export function ThemeTab() {
 }
 
 export function AboutTab() {
-  const { profile } = useAuth()
+  const { profile, settings } = useAuth()
   const { data } = useCornerData()
   const [installable, setInstallable] = useState<boolean>(canPromptInstall)
+  const [tourOpen, setTourOpen] = useState(false)
   const standalone = isStandalonePwa()
   const lastExported = profile ? getLastExportedAt(profile.id) : null
   const reminderDue = isExportReminderDue(lastExported)
   const tz = profile?.timezone ?? 'UTC'
+  const petName = data?.pet?.name?.trim() || settings?.pet_name?.trim() || 'Junie'
 
   useEffect(() => subscribeInstallPrompt(() => setInstallable(canPromptInstall())), [])
 
@@ -674,7 +677,15 @@ export function AboutTab() {
             A database update is waiting to be applied in Supabase — see README.md when you&apos;re ready.
           </p>
         )}
+        <button
+          type="button"
+          className="btn-soft mt-1 self-start !min-h-[44px] text-sm"
+          onClick={() => setTourOpen(true)}
+        >
+          Take {petName}&apos;s tour again <span aria-hidden="true">🐾</span>
+        </button>
       </div>
+      <PetTourSheet open={tourOpen} onClose={() => setTourOpen(false)} />
 
       <div className="card flex flex-col gap-2">
         <p className="font-heading text-base font-semibold">Backup &amp; memories export</p>

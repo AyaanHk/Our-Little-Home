@@ -131,10 +131,11 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     })
 
     expect(loadMock).toHaveBeenCalledTimes(1)
-    expect(channelState.handlers.length).toBe(31)
+    expect(channelState.handlers.length).toBe(32)
     expect(channelState.handlers.some((h) => h.table === 'daily_surprises')).toBe(true)
     expect(channelState.handlers.some((h) => h.table === 'badges_earned')).toBe(true)
     expect(channelState.handlers.some((h) => h.table === 'module_seen')).toBe(true)
+    expect(channelState.handlers.some((h) => h.table === 'playlist_items')).toBe(true)
 
     // Subscribe succeeds -> connected = true, safety poll is 60s
     await act(async () => {

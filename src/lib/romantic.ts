@@ -227,3 +227,20 @@ export function formatTuckTime(iso: string, timeZone: string): string {
     return ''
   }
 }
+
+/**
+ * True when local time is at or after the user's optional evening nudge time,
+ * before midnight, and outside Goodnight mode (so evening nudge never stacks on GoodnightCard).
+ */
+export function isEveningNudgeWindow(
+  timeZone: string,
+  now: Date = new Date(),
+  eveningTime = '20:30',
+  goodnightWindow: GoodnightWindow = DEFAULT_GOODNIGHT_WINDOW,
+): boolean {
+  if (isGoodnightHours(timeZone, now, goodnightWindow)) return false
+  const target = toMinutes(eveningTime, '20:30')
+  const { hour, minute } = localClockParts(timeZone, now)
+  const cur = hour * 60 + minute
+  return cur >= target && cur < 24 * 60
+}

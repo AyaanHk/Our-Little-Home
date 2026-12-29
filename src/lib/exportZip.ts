@@ -41,6 +41,7 @@ export const EXPORT_TABLES = [
   'events_feed',
   'daily_surprises',
   'goodnight_tucks',
+  'playlist_items',
 ] as const
 
 export type ExportTableName = (typeof EXPORT_TABLES)[number]
@@ -74,6 +75,7 @@ export const MEMORIES_EXPORT_TABLES = [
   'quiz_answers',
   'this_or_that_pairs',
   'this_or_that_choices',
+  'playlist_items',
 ] as const
 
 export type MemoriesExportTableName = (typeof MEMORIES_EXPORT_TABLES)[number]
@@ -1205,6 +1207,22 @@ export function buildMemoriesKeepsakeFiles(
       }
     }
     addFile('quiz-and-this-or-that.md', 'Quiz & This or That', playCount, lines)
+  }
+
+  // Our Shared Playlist (safe https:// links only, zero embeds)
+  const playlistItems = (tables.playlist_items ?? []).slice().sort((a, b) => compareDesc(a, b))
+  if (playlistItems.length > 0) {
+    const lines = pushSectionHeader('Our Playlist', 'Songs that remind us of each other.')
+    for (const s of playlistItems) {
+      const artist = asStr(s.artist) ? ` — ${asStr(s.artist)}` : ''
+      const vibe = asStr(s.vibe) ? ` (${asStr(s.vibe).replace(/_/g, ' ')})` : ''
+      lines.push(`### ${asStr(s.title)}${artist}${vibe}`)
+      lines.push(`- *Added by ${nameFor(s.created_by)} · ${fd(s.created_at)}*`)
+      if (asStr(s.url)) lines.push(`- Link: ${asStr(s.url)}`)
+      if (asStr(s.note)) lines.push('', asStr(s.note))
+      lines.push('')
+    }
+    addFile('our-playlist.md', 'Our Playlist', playlistItems.length, lines)
   }
 
   // README.txt (human summary, no JSON or app config)

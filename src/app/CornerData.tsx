@@ -72,6 +72,7 @@ const REALTIME_TABLES = [
   'badges_earned',
   'module_seen',
   'goodnight_tucks',
+  'playlist_items',
 ] as const
 
 interface RealtimeChangePayload {

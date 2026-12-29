@@ -2,17 +2,17 @@
 
 A cozy, private web app & installable phone PWA built for two. React + Vite + TypeScript + Tailwind CSS on the frontend, Supabase for sign-in, Postgres, Row Level Security, Realtime, Storage & Edge Functions, and GitHub Pages for hosting — everything runs on free plans.
 
-> **Current release:** version 0.9.0 (Phase 9 of 9 — Pre-Launch Release Candidate) — includes the illustrated Home Town (with dawn/day/sunset/night skies & anniversary/goodnight details), Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings with optional `"because…"` line, hold-to-hug, 8-bloom flower picker, promises, wax-sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day, First Month Recap), Play Together (Know-Me Quiz, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), Surprises & Rewards (Stars, Unlockables, Daily Surprise Box with Tiny Dare stamps, Badges), Settings Backup & Memories Export (.zip), offline write queue & PWA app shell, live Realtime + Presence (including ephemeral Hold Hands), and optional Web Push notifications.
+> **Current release:** version 0.9.1 (Phase 9 + Cozy Extras Release Candidate) — includes the illustrated Home Town (with dawn/day/sunset/night skies, one-time pet onboarding tour & anniversary/goodnight/optional evening nudge details), Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy, milestone room & Our Playlist), Reach Out (feelings with optional `"because…"` line, hold-to-hug, 8-bloom flower picker, promises, wax-sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day, First Month Recap & Year in Review), Play Together (Know-Me Quiz, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), Surprises & Rewards (Stars, Unlockables, Daily Surprise Box with Tiny Dare stamps, Badges), Settings Backup & Memories Export (.zip), offline write queue & PWA app shell, live Realtime + Presence (including ephemeral Hold Hands), and optional Web Push notifications.
 
 ---
 
 ## What's Inside
 
-- **Home Town & Today Ribbon:** An illustrated, softly animated town on desktop and a cozy sky header with bubble cards on phones — day & night themes, seasonal particles, both mood orbs, a "Today" progress ribbon, a live "Right now" feed, and Quick Actions (`Send a feeling`, `Add a note`, `Post today's selfie`) inside the **More** sheet.
+- **Home Town & Today Ribbon:** An illustrated, softly animated town on desktop and a cozy sky header with bubble cards on phones — day & night themes, seasonal particles, both mood orbs, a "Today" progress ribbon, a live "Right now" feed, a one-time friendly **pet onboarding tour** (replayable anytime from **Settings → About**), an optional gentle **evening "thinking of you" nudge** (OFF by default in **Settings → Notifications**), and Quick Actions (`Send a feeling`, `Add a note`, `Post today's selfie`) inside the **More** sheet.
 - **Mood & Weather:** Check-in Orb (8 moods + shapes + notes), combined weather forecast + 8-week history grid, Battery Meter (0–100 energy slider + low-battery nudge), and Comfort Menu with care packages.
 - **Daily Notes:** Sweet Things & Little Wishes (compressed WebP photos, private drafts, wish statuses with approval, 10-second Undo), Gratitude Jar (thank-yous & love notes), Question of the Day (160 prompts, hidden until both answer), and Weekly Review (hidden until both submit).
 - **Show Up (Daily Selfie Booth):** Uncompressed original selfies (HEIC auto-converted to high-quality JPEG), two-sided reveal, confirm/retry with reaction stickers & notes, **Save to my phone**, automatic **24-hour photo deletion** enforced by the database, Faces Over Time calendar, and Streaks & Grace (1 automatic grace day per week).
-- **Our Little World:** Shared puppy (feed, cuddle, treat-catching mini-game, tuck in, rename, milestone accessories), a cozy Room & puppy collection with 10 automatic milestone treasures (7 room decorations + 3 puppy accessories, no shop), and a Season & Weather window with optional opt-in live weather (Open-Meteo).
+- **Our Little World:** Shared puppy (feed, cuddle, treat-catching mini-game, tuck in, rename, milestone accessories), a cozy Room & puppy collection with 10 automatic milestone treasures (7 room decorations + 3 puppy accessories, no shop), a Season & Weather window with optional opt-in live weather (Open-Meteo), and **Our Playlist** (a shared shelf of safe `https://` song links with vibes & sweet notes — zero embeds or trackers).
 - **Reach Out:**
   - **Send a Feeling:** 8 tactile tiles including **Hold-to-Hug** (big hug burst) and an **8-bloom Flower picker** (`💐 🌸 💮 🪷 🌹 🌻 🌼 🌷`), Warmth Jar counter, "you're both here" online presence glow, and floating arrival celebration.
   - **Little Promises:** Redeemable ticket coupons with starter presets, optional expiry dates, fulfilled stamps, and a gentle "Promise of the week" nudge.
@@ -23,6 +23,7 @@ A cozy, private web app & installable phone PWA built for two. React + Vite + Ty
   - **Timeline Path:** Constellation milestone path with year filter chips, historical cozy date picker, photo lightbox, 10-second Undo delete, and auto-appearing anniversaries from `app_settings.start_date`.
   - **Photo Corkboard:** Tactile corkboard with draggable Polaroids (touch-friendly Pointer Events + accessible Nudge/Rotate/Layer controls), `Caveat` captions, cute stickers, and 10-second Undo delete.
   - **On This Day:** Automatically resurfaces published notes and timeline milestones from the same day in earlier months or years as keepsake cards, plus a conditional Home card whenever memories match today.
+  - **Year in Review:** Annual keepsake summary aggregating unlocked notes, warmth sent, selfie days, best streak, stars, letters/capsules opened, songs, places, adventures, goals, badges, and favorite sweet note — with a one-tap `"Save to Timeline"` button.
 - **Play Together:**
   - **Know-Me Quiz:** Answer questions about yourself and guess each other's answers — hidden in the database until both submit for that exact question and person, with match scoring, category chips, and custom questions.
   - **This or That:** Tap or swipe A-vs-B pairs hidden until both choose, with heart-burst matches, match counters, playful mismatch reactions, and custom pairs.
@@ -115,6 +116,7 @@ Open **Supabase Dashboard → SQL Editor → New query**. Copy and paste each fi
 34. `supabase/migrations/0034_audit_hardening.sql` — Full audit hardening (Stages 1–2): idempotent `water_goal(p_goal_id, p_request_id)`, `notes_guard()` timestamp safety, server-side delete guards (bloomed goals & partner-answered quiz/pair items), `daily_surprises` delete/restore scrubbing, internal `quiet_push_queue`, owner-only Realtime `module_seen` + `wishlist_items.revealed_at`, `profiles_timezone_guard()`, and O(n) `show_up_streak_summary()`
 35. `supabase/migrations/0035_romantic_upgrades.sql` — Full audit Stage 4 romantic upgrades (`v0.8.8`): `anniversary_first_notes()` RPC, `goodnight_tucks` table (RLS member-only SELECT, Realtime) + quiet `tuck_partner_in()` RPC + `snapshot_goodnight()` inside `get_corner_snapshot()`, `complete_daily_surprise_dare()` RPC, `first_month_recap()` & advisory-locked single-entry `save_first_month_to_timeline()` RPCs, and nullable `letters.seal_initial` column preserved in `letters_guard()`
 36. `supabase/migrations/0036_phase9_qa_fixes.sql` — Phase 9 QA function privilege lockdown: revokes inherited `PUBLIC`/`anon` execute privileges on 7 `SECURITY DEFINER` functions from `0001_init.sql` and revokes `authenticated` execute on trigger `limit_profiles()`, leaving `ping()` as the only `anon`-callable public function.
+37. `supabase/migrations/0037_v091_cozy_extras.sql` — `v0.9.1` cozy extras: `playlist_items` table (strict `https://` links only, Realtime, creator-only edit, either-member delete), `year_in_review()` & advisory-locked `save_year_in_review_to_timeline()` RPCs, and service-role-only `profiles.evening_nudge_notified_day` for the optional evening nudge push.
 
 ---
 
@@ -193,6 +195,7 @@ This schedules `cleanup-selfies-hourly` (every hour) and `notify-due-every-5m` (
 - **Upgrading from v0.8.3:** Run **`supabase/migrations/0033_phase8_audit_hardening.sql`** in **SQL Editor → New query** (choose **Run with RLS**). No Edge Function changes are needed for `0.8.4`.
 - **Upgrading from v0.8.4:** Make a backup first, then run **`supabase/migrations/0034_audit_hardening.sql`** and **`supabase/migrations/0035_romantic_upgrades.sql`** in order in **SQL Editor → New query** (choose **Run with RLS**). Redeploy **`send-push`** (**Verify JWT ON**), **`notify-due`** (**Verify JWT OFF**), and **`cleanup-selfies`** (**Verify JWT OFF**) so quiet-hours summaries, updated push defaults, and safer orphan sweeps are active.
 - **Upgrading from v0.8.8 / v0.8.9 to v0.9.0:** Run **`supabase/migrations/0036_phase9_qa_fixes.sql`** in **SQL Editor → New query** (choose **Run with RLS**). It is idempotent and safe on live data. No Edge Function redeploys are required for `0.9.0`.
+- **Upgrading from v0.9.0 to v0.9.1:** Run **`supabase/migrations/0037_v091_cozy_extras.sql`** in **SQL Editor → New query** (choose **Run with RLS**). Optionally redeploy **`notify-due`** (**Verify JWT OFF**) if you want Web Push alerts for the optional evening "thinking of you" nudge (default OFF).
 
 ---
 
@@ -249,7 +252,7 @@ Open **Settings → Backup & Export** for two separate ZIP options:
    - `photos/` and `voice-notes/` — attached photos and voice recordings linked straight from the keepsake files.
 2. **Download full backup (.zip)** — downloads `our-little-home-backup-YYYY-MM-DD.zip` (a gentle reminder appears every 30 days):
    - `manifest.json` — version, export date, record counts, and any skipped expired files (such as 24-hour selfies).
-   - `data/*.json` — readable JSON exports of your **33 active tables** (**strictly excluding** ephemeral per-user read markers `module_seen`, internal server tables `goal_water_requests` & `quiet_push_queue`, secret `push_subscriptions`, and dropped Co-op Puzzles).
+   - `data/*.json` — readable JSON exports of your **34 active tables** (**strictly excluding** ephemeral per-user read markers `module_seen`, internal server tables `goal_water_requests` & `quiet_push_queue`, secret `push_subscriptions`, and dropped Co-op Puzzles).
    - `media/selfies/`, `media/memories/`, and `media/voice/` — downloaded photos and voice clips matching their original Supabase Storage paths.
 3. **Privacy note:** Because both exports run with your own signed-in permissions (RLS), sealed future letters/capsules, private drafts, and hidden partner wishlist items stay protected and are excluded until they unlock or reveal.
 4. **To restore:** Unzip your full backup archive (`our-little-home-backup-YYYY-MM-DD.zip`), import any needed `data/*.json` rows via Supabase Table Editor or SQL, and upload the files from `media/` back into their matching private Storage buckets (`selfies`, `memories`, `voice`).
@@ -263,7 +266,7 @@ Open **Settings → Backup & Export** for two separate ZIP options:
   1. Either make a tiny commit or click **Actions → Keep Supabase awake → Run workflow** once every ~60 days, **or**
   2. Set up a free external cron monitor (such as Cron-job.org or UptimeRobot) sending `POST $SUPABASE_URL/rest/v1/rpc/ping` with your `apikey: $SUPABASE_ANON_KEY` header every few days.
 - **Can't sign in or forgot password:** Use the built-in **Settings → Security → Password help** flow from the other person's account, or reset the password in **Supabase Dashboard → Authentication → Users**.
-- **Photos not uploading (especially iPhone HEIC):** Photos are converted to JPEG/WebP in your browser automatically. If a photo fails, check your internet connection, confirm it's under 25 MB, and ensure Storage policies from migrations `0001`–`0036` are applied.
+- **Photos not uploading (especially iPhone HEIC):** Photos are converted to JPEG/WebP in your browser automatically. If a photo fails, check your internet connection, confirm it's under 25 MB, and ensure Storage policies from migrations `0001`–`0037` are applied.
 
 ---
 

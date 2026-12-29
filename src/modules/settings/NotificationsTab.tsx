@@ -85,6 +85,7 @@ export function NotificationsTab() {
   const [prefs, setPrefs] = useState<NotificationPrefs>(() => parseNotificationPrefs(profile?.notification_prefs))
   const [quietStart, setQuietStart] = useState(() => parseNotificationPrefs(profile?.notification_prefs).quietHours.start)
   const [quietEnd, setQuietEnd] = useState(() => parseNotificationPrefs(profile?.notification_prefs).quietHours.end)
+  const [eveningTime, setEveningTime] = useState(() => parseNotificationPrefs(profile?.notification_prefs).eveningNudge.time)
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({})
   const [statusMsg, setStatusMsg] = useState('')
   const [pushMsg, setPushMsg] = useState('')
@@ -120,6 +121,7 @@ export function NotificationsTab() {
     setPrefs(parsed)
     setQuietStart(parsed.quietHours.start)
     setQuietEnd(parsed.quietHours.end)
+    setEveningTime(parsed.eveningNudge.time)
   }, [rawNotifPrefs])
 
   useEffect(() => {
@@ -563,6 +565,65 @@ export function NotificationsTab() {
         <p role="status" aria-live="polite" className="min-h-[1.25rem] text-sm text-ink-soft">
           {statusMsg}
         </p>
+      </section>
+
+      <section className="card flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-semibold">Gentle evening nudge <span aria-hidden="true">🌙</span></h2>
+            <p className="text-sm text-ink-soft">
+              Optional daily &ldquo;thinking of you&rdquo; reminder (off by default; skips quiet hours)
+            </p>
+          </div>
+          <CuteSwitch
+            checked={prefs.eveningNudge.enabled}
+            disabled={busy}
+            label="Gentle evening nudge"
+            onChange={(next) =>
+              void savePrefs({
+                ...prefs,
+                eveningNudge: { ...prefs.eveningNudge, enabled: next, time: eveningTime },
+              })
+            }
+          />
+        </div>
+        {prefs.eveningNudge.enabled && (
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1 text-sm font-semibold">
+              Remind me around
+              <input
+                type="time"
+                className="field min-h-[44px]"
+                disabled={busy}
+                value={eveningTime}
+                onChange={(e) => setEveningTime(e.target.value)}
+                onBlur={() => {
+                  if (eveningTime !== prefs.eveningNudge.time) {
+                    void savePrefs({
+                      ...prefs,
+                      eveningNudge: { ...prefs.eveningNudge, time: eveningTime },
+                    })
+                  }
+                }}
+              />
+            </label>
+            {eveningTime !== prefs.eveningNudge.time && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void savePrefs({
+                    ...prefs,
+                    eveningNudge: { ...prefs.eveningNudge, time: eveningTime },
+                  })
+                }
+                className="btn-soft !min-h-[44px] text-sm"
+              >
+                Save time
+              </button>
+            )}
+          </div>
+        )}
       </section>
 
       <section className="card flex items-center justify-between gap-3">

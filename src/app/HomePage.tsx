@@ -9,9 +9,11 @@ import { PATHS } from '../lib/paths'
 import { isGoodnightHours } from '../lib/romantic'
 import { supabase } from '../lib/supabase'
 import { DayMilestoneBanner } from '../components/DayMilestoneBanner'
+import { EveningNudgeCard } from '../components/EveningNudgeCard'
 import { FirstMonthRecapCard } from '../components/FirstMonthRecapCard'
 import { GoodnightCard } from '../components/GoodnightCard'
 import { HoldHandsPill } from '../components/HoldHandsPill'
+import { PetOnboardingCard } from '../components/PetOnboardingCard'
 import { RightNow } from '../components/RightNow'
 import { TodayRibbon } from '../components/TodayRibbon'
 import { WhileYouWereAwayCard } from '../components/WhileYouWereAwayCard'
@@ -66,8 +68,10 @@ export function HomePage() {
       <TownHero />
       <HoldHandsPill />
       <div className="home-moment">
+        <PetOnboardingCard />
         <DayMilestoneBanner />
         <GoodnightCard />
+        <EveningNudgeCard />
         <FirstMonthRecapCard dismissible />
       </div>
       <TodayRibbon />

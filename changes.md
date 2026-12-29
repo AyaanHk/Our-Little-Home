@@ -1,5 +1,25 @@
 > **Release note (`v0.8.4` → `v0.8.8`):** Versions `0.8.5`, `0.8.6`, `0.8.7`, and `0.8.8` were built and verified locally as four separate staged passes (Full Audit Stages 1–4) and are published together in a single commit at `v0.8.8` rather than pushed one by one. `0.9.0` remains reserved for Phase 9.
 
+# Changes — Version 0.9.1 (Cozy Extras: Pet Tour, Evening Nudge, Shared Playlist & Year in Review)
+
+- **One-Time Pet Onboarding Tour (`src/components/PetOnboardingCard.tsx`, `src/app/HomePage.tsx`, `src/modules/settings/SettingsTabs.tsx`):**
+  - Gentle inline welcome card inside Home's `.home-moment` slot (never auto-opens a modal on load!) with **"Show me around 🐾"** and **"Skip"**, plus a 4-stop pet-voiced `<PetTourSheet>` walking through Today's ribbon, Quick Actions & Reach Out, Memories & Backup, and Unlockables.
+  - Persists completion per user (`olc-pet-tour-done|<userId>`) and can be replayed anytime via **"Take {pet}'s tour again 🐾"** in **Settings → About**.
+- **Optional Gentle Evening "Thinking of You" Nudge (`src/components/EveningNudgeCard.tsx`, `src/modules/settings/NotificationsTab.tsx`, `src/lib/notifications.ts`, `src/lib/romantic.ts`, `supabase/functions/notify-due/index.ts`):**
+  - Strictly **OFF by default**; opt in via **Settings → Notifications → Gentle evening nudge 🌙** with a custom local time (default `20:30`).
+  - Shows a warm dismissible card on Home after your chosen time (hides automatically once Goodnight mode begins).
+  - Optional Web Push support in `notify-due` (respects quiet hours, stamps service-role-only `profiles.evening_nudge_notified_day` so it fires at most once per local day).
+- **Shared Playlist Shelf (`src/modules/our-little-world/OurPlaylistTab.tsx`, `src/lib/playlist.ts`, `supabase/migrations/0037_v091_cozy_extras.sql`):**
+  - New **Our Playlist** tab inside **Our Little World** for sharing songs that remind you of each other — **strict `https://` links only** (blocks `http://`, `javascript:`, `data:`, embedded credentials, and zero iframes/embeds/trackers).
+  - Vibe filter chips (`Romantic`, `Cozy`, `Late night`, `Road trip`, `Happy`, `Nostalgic`, `Other`), service badges (`Spotify`, `Apple Music`, `YouTube Music`, `SoundCloud`, etc.), creator-only edit, either-member remove with inline confirm, live Realtime sync (`REALTIME_TABLES`: `31 → 32`), and included in both Backup (`34` tables) & Memories Keepsakes (`memories/our-playlist.md`).
+- **Our Year in Review (`src/modules/memories/YearInReviewTab.tsx`, `supabase/migrations/0037_v091_cozy_extras.sql`):**
+  - New **Year in Review** tab inside **Time Capsule & Memories** powered by server-side `public.year_in_review(p_year)` — aggregates strictly published, unlocked, non-deleted items (warmth sent, sweet notes, selfie days, best streak, stars, wishes, gratitude, opened letters/capsules, voice notes, timeline/corkboard, playlist songs, places, adventures, goals, badges, top mood/feeling, and favorite sweet note).
+  - Year selector (`start_year`..`current_year`) + advisory-locked single-entry **`save_year_in_review_to_timeline(p_year)`** button.
+- **Database & RLS (`supabase/migrations/0037_v091_cozy_extras.sql`, `reset_before_launch.sql`, `rls_test.sql` Section 49):**
+  - Single atomic, idempotent, Mode A & B safe migration (`playlist_items` + `playlist_items_guard()`, `year_in_review()`, `save_year_in_review_to_timeline()`, and service-role-only `profiles.evening_nudge_notified_day`).
+  - Synced `supabase/reset_before_launch.sql` (`0001`–`0037`) and added **Section 49** to `supabase/tests/rls_test.sql`.
+- **Version sync:** Bumped to **`0.9.1`** across `src/lib/version.ts`, `package.json`, `package-lock.json` (both fields), `public/sw.js` (`sw-version` & `SHELL_CACHE`), and `README.md`.
+
 # Changes — Version 0.9.0 (Phase 9 Pre-Launch Release Candidate)
 
 - **Database & RLS Hardening (`0036_phase9_qa_fixes.sql`, `reset_before_launch.sql`, `rls_test.sql` Section 48, `.github/workflows/sql-rls.yml`):**

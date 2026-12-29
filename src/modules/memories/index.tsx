@@ -5,6 +5,7 @@ const CapsuleVaultTab = lazy(() => import('./CapsuleVaultTab').then((m) => ({ de
 const TimelinePathTab = lazy(() => import('./TimelinePathTab').then((m) => ({ default: m.TimelinePathTab })))
 const CorkboardTab = lazy(() => import('./CorkboardTab').then((m) => ({ default: m.CorkboardTab })))
 const OnThisDayTab = lazy(() => import('./OnThisDayTab').then((m) => ({ default: m.OnThisDayTab })))
+const YearInReviewTab = lazy(() => import('./YearInReviewTab').then((m) => ({ default: m.YearInReviewTab })))
 
 export const moduleDef: ModuleDef = {
   id: 'memories',
@@ -18,5 +19,6 @@ export const moduleDef: ModuleDef = {
     { id: 'timeline-path', label: 'Timeline Path', component: TimelinePathTab },
     { id: 'photo-corkboard', label: 'Photo Corkboard', component: CorkboardTab },
     { id: 'on-this-day', label: 'On This Day', component: OnThisDayTab },
+    { id: 'year-in-review', label: 'Year in Review', component: YearInReviewTab },
   ],
 }
