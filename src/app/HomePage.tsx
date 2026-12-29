@@ -6,6 +6,7 @@ import { MODULES } from './modules'
 import { buildBadges } from '../lib/badges'
 import { parseNotificationPrefs } from '../lib/notifications'
 import { PATHS } from '../lib/paths'
+import { isGoodnightHours } from '../lib/romantic'
 import { supabase } from '../lib/supabase'
 import { DayMilestoneBanner } from '../components/DayMilestoneBanner'
 import { FirstMonthRecapCard } from '../components/FirstMonthRecapCard'
@@ -16,7 +17,6 @@ import { TodayRibbon } from '../components/TodayRibbon'
 import { WhileYouWereAwayCard } from '../components/WhileYouWereAwayCard'
 import { SkyHeader } from '../components/town/SkyHeader'
 import { TownHero } from '../components/town/TownHero'
-import { isGoodnightHours } from '../lib/romantic'
 
 const BADGE = ['bg-blush', 'bg-lavender', 'bg-butter', 'bg-peach', 'bg-mint', 'bg-sky']
 
@@ -59,75 +59,48 @@ export function HomePage() {
   }, [hasOnThisDay, otdDay, otdTz])
 
   return (
-    <div className={`flex flex-col gap-4 pb-28 sm:gap-5 sm:pb-12 lg:pb-0 ${goodnightActive ? 'goodnight-dim' : ''}`}>
+    <div className={`flex flex-col gap-4 sm:gap-5 ${goodnightActive ? 'goodnight-dim' : ''}`}>
       {holdingTogether && <div className="hold-hands-aura" aria-hidden="true" />}
       <h1 className="sr-only">Home</h1>
       <SkyHeader />
       <TownHero />
       <HoldHandsPill />
-      <DayMilestoneBanner />
-      <GoodnightCard />
-      <WhileYouWereAwayCard />
-      <FirstMonthRecapCard dismissible />
+      <div className="home-moment">
+        <DayMilestoneBanner />
+        <GoodnightCard />
+        <FirstMonthRecapCard dismissible />
+      </div>
       <TodayRibbon />
-
-      {/* Phones: bubble cards. Bigger screens open places by tapping the buildings above. */}
-      <section aria-label="Places in our corner" className="home-places-grid grid grid-cols-2 gap-3 sm:gap-4 md:hidden">
-        {places.map((m, i) => {
-          const isOrphan = i === places.length - 1 && places.length % 2 === 1
-          return (
-            <Link
-              key={m.id}
-              to={m.path}
-              className={`card relative flex !p-4 transition-transform active:scale-95 sm:!p-5 ${
-                isOrphan
-                  ? 'col-span-2 min-h-[76px] flex-row items-center gap-3.5 sm:col-span-1 sm:min-h-[120px] sm:flex-col sm:items-start sm:gap-2'
-                  : 'min-h-[112px] flex-col gap-2 sm:min-h-[120px]'
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl sm:h-12 sm:w-12 sm:text-2xl ${BADGE[i % BADGE.length]}`}
-              >
-                {m.emoji}
-              </span>
-              <span className="min-w-0 flex flex-col gap-0.5 sm:gap-1">
-                <span className="font-heading text-base font-semibold leading-snug sm:text-lg sm:leading-tight">
-                  {m.name}
-                </span>
-                <span className="text-xs leading-snug text-ink-soft sm:text-sm sm:leading-normal">{m.blurb}</span>
-              </span>
-              {badges[m.id] ? (
-                <span className="absolute right-3 top-3 flex h-6 min-w-[24px] items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-on-primary" aria-label={`${badges[m.id]} new`}>
-                  {badges[m.id]}
-                </span>
-              ) : null}
-            </Link>
-          )
-        })}
-      </section>
+      <WhileYouWereAwayCard />
 
       <div className={hasOnThisDay ? 'grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-stretch' : 'flex flex-col gap-4'}>
         {hasOnThisDay && (
           <Link
             to={PATHS.onThisDay}
             data-testid="on-this-day-home-card"
-            className="on-this-day-card card flex min-h-[68px] flex-col justify-between gap-3 !p-4 transition-transform active:scale-[0.99] sm:!p-6"
+            className="on-this-day-card card flex min-h-[68px] flex-col justify-between gap-3 transition-transform active:scale-[0.99]"
           >
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3">
+            {otdPreview && (
+              <div className="rounded-2xl bg-bg px-3.5 py-2.5">
+                <p className="line-clamp-2 font-hand text-2xl leading-snug text-ink">
+                  “{otdPreview}”
+                </p>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
                 <span
                   aria-hidden="true"
-                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-peach text-2xl"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-peach text-xl"
                 >
                   🌅
                 </span>
                 <div className="min-w-0">
-                  <p className="font-heading text-lg font-semibold leading-tight text-ink">On This Day</p>
+                  <p className="font-heading text-base font-semibold leading-tight text-ink">On This Day</p>
                   <p className="text-sm text-ink-soft">
                     {(data?.onThisDayCount ?? 0) === 1
-                      ? '1 memory from an earlier month or year'
-                      : `${data?.onThisDayCount} memories from earlier months or years`}
+                      ? '1 memory from earlier'
+                      : `${data?.onThisDayCount} memories from earlier`}
                   </p>
                 </div>
               </div>
@@ -135,14 +108,46 @@ export function HomePage() {
                 Look back →
               </span>
             </div>
-            {otdPreview && (
-              <p className="line-clamp-2 rounded-2xl bg-bg px-3.5 py-2.5 font-hand text-2xl leading-snug text-ink">
-                “{otdPreview}”
-              </p>
-            )}
           </Link>
         )}
-        <RightNow />
+
+        {/* Phones & touch tablets (<1024px): labelled 3x3 grid. Desktop uses the illustrated town buildings above. */}
+        <section aria-label="Places in our corner" className="mt-2 flex flex-col gap-2.5 lg:hidden">
+          <h2 className="font-heading text-lg font-semibold text-ink">our places</h2>
+          <div className="home-places-grid grid grid-cols-3 gap-2.5">
+            {places.map((m, i) => {
+              const count = badges[m.id] ?? 0
+              return (
+                <Link
+                  key={m.id}
+                  to={m.path}
+                  aria-label={`${m.name}: ${m.blurb}${count ? ` (${count} new)` : ''}`}
+                  className="today-chip-open relative flex min-h-[100px] flex-col items-center justify-center gap-2 rounded-2xl bg-card p-3 text-center transition-transform active:scale-95"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl ${BADGE[i % BADGE.length]}`}
+                  >
+                    {m.emoji}
+                  </span>
+                  <span className="font-heading text-sm font-semibold leading-tight text-ink">
+                    {m.shortName ?? m.name}
+                  </span>
+                  {count > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute right-1.5 top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-on-primary"
+                    >
+                      {count}
+                    </span>
+                  )}
+                </Link>
+              )
+            })}
+          </div>
+        </section>
+
+        <RightNow limit={3} />
       </div>
     </div>
   )

@@ -185,7 +185,7 @@ export function UnlockablesTab() {
                     aria-hidden="true"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="font-heading text-[13px] font-semibold leading-tight text-ink [overflow-wrap:break-word] sm:text-sm">
+                    <p className="font-heading text-sm font-semibold leading-tight text-ink [overflow-wrap:break-word] sm:text-sm">
                       {displayLabel}
                     </p>
                     <p className="mt-0.5 text-xs text-ink-soft">
@@ -245,7 +245,7 @@ export function UnlockablesTab() {
               >
                 <span aria-hidden="true" className={`text-2xl ${unlocked ? '' : 'opacity-70'}`}>{unlocked ? item.emoji : '🔒'}</span>
                 <p className="font-heading text-xs font-semibold text-ink">{item.label}</p>
-                <p className="text-[11px] text-ink-soft">
+                <p className="text-xs text-ink-soft">
                   {unlocked ? (item.kind === 'accessory' ? 'Puppy accessory' : 'In the room') : item.milestoneText}
                 </p>
               </li>

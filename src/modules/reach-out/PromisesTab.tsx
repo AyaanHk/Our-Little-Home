@@ -252,7 +252,7 @@ export function PromisesTab() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Starter promise ideas">
+        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Starter promise ideas">
           {PROMISE_PRESETS.map((preset) => (
             <button
               key={preset.title}
@@ -263,9 +263,10 @@ export function PromisesTab() {
                 setDescription(preset.description)
                 setFormError('')
               }}
-              className="btn-soft !min-h-[44px] !px-4 text-sm"
+              className="btn-soft h-full !min-h-[44px] justify-start !rounded-2xl !px-3 !py-2.5 text-left text-sm leading-snug"
             >
-              🎟️ {preset.title}
+              <span aria-hidden="true" className="shrink-0">🎟️</span>
+              <span>{preset.title}</span>
             </button>
           ))}
         </div>
@@ -325,7 +326,7 @@ export function PromisesTab() {
         {loaded.loading && !loaded.data ? (
           <div className="h-24 animate-pulse rounded-2xl bg-card2" aria-hidden="true" />
         ) : forMe.length === 0 ? (
-          <EmptyState title="No coupons waiting yet">
+          <EmptyState bare title="No coupons waiting yet">
             {biscuitEmptyCopy('promises', Number((corner?.day ?? '0').slice(-2)) || 0, petName)}
           </EmptyState>
         ) : (

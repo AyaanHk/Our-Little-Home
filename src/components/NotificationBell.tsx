@@ -210,7 +210,7 @@ export function NotificationBell() {
           setLastOpenedAt(nowIso)
           void refresh()
         }}
-        className="btn-soft relative !px-3"
+        className="btn top-icon-btn relative !min-w-[44px] !px-3"
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
       >
         <span aria-hidden="true">🔔</span>
@@ -235,7 +235,7 @@ export function NotificationBell() {
                 type="button"
                 disabled={busy}
                 onClick={() => void markFeelingsSeen()}
-                className="btn-soft !min-h-[44px] !px-4 text-sm"
+                className="btn-quiet !min-h-[44px] !px-4 text-sm"
               >
                 Mark feelings seen
               </button>
@@ -250,7 +250,7 @@ export function NotificationBell() {
               <button
                 type="button"
                 onClick={clearRemovedKept}
-                className="btn-soft !min-h-[44px] !px-3 text-xs"
+                className="btn-quiet !min-h-[44px] !px-3 text-xs"
               >
                 Clear removed
               </button>

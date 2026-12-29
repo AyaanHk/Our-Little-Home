@@ -40,7 +40,7 @@ export function HoldHandsPill() {
       ? `${otherName} is reaching for your hand 💗`
       : selfHoldingHands
         ? `Reaching for ${otherName}… 🤍`
-        : `Hold ${otherName}'s hand 🤍`
+        : `Press & hold ${otherName}'s hand 🤍`
 
   return (
     <div className="flex justify-center">
@@ -60,12 +60,12 @@ export function HoldHandsPill() {
             setHoldingHands(!selfHoldingHands)
           }
         }}
-        className={`hold-hands-pill inline-flex min-h-[44px] select-none items-center gap-2 rounded-full px-5 py-2 text-sm font-semibold shadow-soft transition-transform active:scale-95 ${
+        className={`hold-hands-pill inline-flex min-h-[44px] select-none items-center gap-2 rounded-full px-5 py-2 text-sm font-semibold transition-transform active:scale-95 ${
           bothHolding
             ? 'hold-hands-active bg-primary text-on-primary'
             : partnerHoldingHands
               ? 'bg-blush text-ink ring-2 ring-primary'
-              : 'bg-card text-ink'
+              : 'hold-hands-idle bg-blush text-ink'
         }`}
       >
         <span>{label}</span>

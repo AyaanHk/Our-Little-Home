@@ -35,7 +35,27 @@
   }
   .btn-primary { @apply btn bg-primary text-on-primary shadow-soft; }
   .btn-soft { @apply btn bg-card2 text-ink; }
-  .card { @apply rounded-card bg-card p-5 shadow-soft; }
+  .btn-quiet {
+    @apply btn text-ink;
+    background: var(--bg);
+    border: 1.5px solid color-mix(in srgb, var(--primary) 45%, var(--bg));
+  }
+  .filter-chip {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 font-heading text-sm font-medium text-ink transition-colors active:scale-95;
+    background: var(--bg);
+    border: 1.5px solid color-mix(in srgb, var(--line) 65%, transparent);
+  }
+  .filter-chip-active {
+    background: var(--card2);
+    border-color: var(--primary);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .card {
+    @apply rounded-card bg-card p-4 sm:p-6;
+    border: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--plum) 7%, transparent);
+  }
   .field {
     @apply min-h-[48px] w-full rounded-2xl border-2 border-line bg-bg px-4 py-2 text-ink;
   }
@@ -84,6 +104,14 @@
   }
 }
 
+.app-main {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 6rem);
+}
+@media (min-width: 1024px) {
+  .app-main {
+    padding-bottom: 2.5rem;
+  }
+}
 .app-bottom-nav {
   bottom: 0;
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
@@ -91,21 +119,6 @@
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
-}
-.app-fab {
-  bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 4.75rem);
-  right: max(1rem, env(safe-area-inset-right));
-}
-.app-fab-glow {
-  box-shadow:
-    0 8px 22px -6px color-mix(in srgb, var(--primary) 48%, transparent),
-    0 2px 6px color-mix(in srgb, var(--plum) 14%, transparent);
-}
-@media (min-width: 640px) {
-  .app-fab {
-    bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 5rem);
-    right: max(1rem, env(safe-area-inset-right));
-  }
 }
 .app-toast-stack {
   bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 5.5rem);
@@ -145,8 +158,8 @@
 .bob { animation: bob 5s ease-in-out infinite; }
 @keyframes sway { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } }
 .vane { animation: sway 6s ease-in-out infinite; }
-@keyframes pulse { 0%, 100% { opacity: .18; } 50% { opacity: .4; } }
-.pulse { animation: pulse 3s ease-in-out infinite; }
+@keyframes lamp-pulse { 0%, 100% { opacity: .18; } 50% { opacity: .4; } }
+.pulse { animation: lamp-pulse 3s ease-in-out infinite; }
 
 /* falling and floating bits */
 .particle { position: absolute; top: -6%; animation: fall linear infinite, sway-x ease-in-out infinite alternate; }
@@ -215,20 +228,17 @@
 .pill-tabs-scroll::-webkit-scrollbar {
   display: none;
 }
-.pill-tabs-fade {
-  position: absolute;
-  top: 0;
-  bottom: 0.25rem;
-  width: 2rem;
-  pointer-events: none;
+.pill-tabs-scroll[data-fade-left='true'][data-fade-right='true'] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
 }
-.pill-tabs-fade-left {
-  left: 0;
-  background: linear-gradient(to right, var(--bg) 15%, transparent 100%);
+.pill-tabs-scroll[data-fade-left='true'][data-fade-right='false'] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 100%);
 }
-.pill-tabs-fade-right {
-  right: 0;
-  background: linear-gradient(to left, var(--bg) 15%, transparent 100%);
+.pill-tabs-scroll[data-fade-left='false'][data-fade-right='true'] {
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%);
 }
 
 @keyframes reveal-in {
@@ -256,7 +266,7 @@
   .stack-table tr {
     margin-bottom: 0.75rem;
     padding: 0.85rem 1rem;
-    border-radius: 20px;
+    border-radius: 16px;
     background: var(--bg);
     border: 1px solid var(--line);
     max-width: 100%;
@@ -852,11 +862,11 @@ textarea {
 
 /* Expandable module cards & tinted narrower submodule drawers */
 .notif-card {
-  border-radius: 20px;
+  border-radius: 16px;
   background: var(--bg);
   border: 1.5px solid color-mix(in srgb, var(--line) 48%, transparent);
   overflow: hidden;
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--plum) 8%, transparent);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--plum) 7%, transparent);
 }
 .notif-drawer-tint {
   background: color-mix(in srgb, var(--lavender) 42%, var(--card));
@@ -996,6 +1006,7 @@ textarea {
   top: -8px;
   font-size: 0.9rem;
   animation: garnish-drift 6.5s linear infinite;
+  animation-fill-mode: backwards;
 }
 .garnish-firefly {
   display: none;
@@ -1514,13 +1525,6 @@ textarea {
     padding-left: 0.5rem;
     padding-right: 0.5rem;
   }
-  .app-fab {
-    bottom: calc(max(0.35rem, env(safe-area-inset-bottom)) + 3.45rem);
-    right: max(0.75rem, env(safe-area-inset-right));
-    width: 3rem !important;
-    height: 3rem !important;
-    font-size: 1.25rem;
-  }
   .app-toast-stack {
     bottom: calc(max(0.35rem, env(safe-area-inset-bottom)) + 3.6rem);
   }
@@ -1529,14 +1533,13 @@ textarea {
       bottom: max(0.75rem, env(safe-area-inset-bottom));
     }
   }
-  /* Keep desktop town hero proportional without filling the whole height */
+  /* 3.6: Short landscape phones show SkyHeader + labelled places grid, never unlabelled town drawings */
   .town-hero {
-    max-width: calc(64dvh * 1600 / 600);
-    margin-left: auto;
-    margin-right: auto;
+    display: none !important;
   }
   .sky-header {
-    height: 150px;
+    display: block !important;
+    height: 160px;
   }
   .sky-header-inner {
     padding: 0.9rem 1.15rem;
@@ -1997,18 +2000,19 @@ textarea {
 .pup-thought-bubble {
   display: inline-block;
   width: fit-content;
-  border-radius: 999px;
-  padding: 0.25rem 0.65rem;
-  font-size: 0.72rem;
+  border-radius: 16px;
+  padding: 0.28rem 0.65rem;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.3;
+  text-wrap: balance;
   color: var(--ink);
-  background: color-mix(in srgb, var(--card) 88%, transparent);
+  background: color-mix(in srgb, var(--card) 90%, transparent);
   border: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 8%, transparent);
 }
 :root[data-theme='night'] .pup-thought-bubble {
-  background: color-mix(in srgb, var(--card2) 90%, transparent);
+  background: color-mix(in srgb, var(--card2) 92%, transparent);
   border-color: color-mix(in srgb, var(--line) 40%, transparent);
 }
 @keyframes thought-anchor {
@@ -2017,12 +2021,12 @@ textarea {
 }
 .pup-thought-above {
   position: absolute;
-  bottom: calc(100% + 18px);
+  bottom: calc(100% + 26px);
   left: 50%;
   transform: translateX(-50%);
   pointer-events: none;
   z-index: 3;
-  max-width: 240px;
+  max-width: 190px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2030,14 +2034,33 @@ textarea {
 .pup-roam .pup-thought-above {
   animation: thought-anchor 90s ease-in-out infinite;
 }
-.app-fab-scrolling {
-  opacity: 0.45;
-  transform: scale(0.84);
+.sky-header-particles {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, transparent 56%, #000 72%, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0%, transparent 56%, #000 72%, #000 100%);
 }
-@media (prefers-reduced-motion: reduce) {
-  .app-fab-scrolling {
-    transform: none;
-    opacity: 0.55;
+.home-moment:empty { display: none; }
+@media (max-width: 1023px) {
+  .home-moment > :not(:first-child) { display: none; }
+}
+@media (min-width: 1024px) {
+  .home-moment { display: flex; flex-direction: column; gap: 1.25rem; }
+}
+.today-chip-open {
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+.hold-hands-pill {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.hold-hands-idle {
+  border: 1.5px solid color-mix(in srgb, var(--primary) 55%, transparent);
+}
+.top-icon-btn {
+  background: transparent;
+}
+@media (min-width: 1024px) {
+  .top-icon-btn {
+    background: var(--card2);
   }
 }
 .field-cap {
@@ -2150,9 +2173,9 @@ textarea {
 }
 
 .skeleton-pulse {
-  animation: pulse 1.6s ease-in-out infinite;
+  animation: skeleton-pulse 1.6s ease-in-out infinite;
 }
-@keyframes pulse {
+@keyframes skeleton-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.55; }
 }
@@ -2228,12 +2251,6 @@ textarea {
   .goal-pot-card {
     padding: 0.9rem;
   }
-  .sky-header {
-    height: 170px;
-  }
-  .app-fab {
-    bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 4.25rem);
-  }
 }
 
 /* ---------------------------------------------------------- Phase 8: Surprises & Rewards, Offline & Polish */
@@ -2261,7 +2278,7 @@ textarea {
   justify-content: center;
   min-height: 220px;
   padding: 1.5rem 1rem;
-  border-radius: 26px;
+  border-radius: 24px;
   background: linear-gradient(
     160deg,
     color-mix(in srgb, var(--butter) 48%, var(--card)) 0%,
@@ -2299,7 +2316,7 @@ textarea {
 
 .love-note-envelope {
   position: relative;
-  border-radius: 22px;
+  border-radius: 24px;
   padding: 1.1rem;
   background: linear-gradient(
     155deg,
@@ -2423,7 +2440,7 @@ textarea {
   align-items: center;
   text-align: center;
   gap: 0.45rem;
-  border-radius: 22px;
+  border-radius: 24px;
   padding: 1rem 0.75rem;
   min-height: 132px;
   border: 1.5px solid color-mix(in srgb, var(--line) 55%, transparent);
@@ -2461,7 +2478,7 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  border-radius: 18px;
+  border-radius: 16px;
   padding: 0.65rem 0.9rem;
   background: color-mix(in srgb, var(--butter) 62%, var(--card));
   border: 1.5px solid color-mix(in srgb, var(--primary) 32%, var(--line));
@@ -2530,7 +2547,7 @@ textarea {
 .avatar-crop-stage {
   position: relative;
   overflow: hidden;
-  border-radius: 20px;
+  border-radius: 16px;
   background: var(--card2);
   border: 1.5px solid var(--line);
   touch-action: none;

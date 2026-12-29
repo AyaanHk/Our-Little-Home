@@ -75,6 +75,6 @@ describe('PillTabs (S5)', () => {
 
     expect(scrollIntoViewSpy).not.toHaveBeenCalled()
     expect(nav.scrollLeft).toBeGreaterThan(0)
-    expect(container.querySelector('.pill-tabs-fade-left')).not.toBeNull()
+    expect(nav.getAttribute('data-fade-left')).toBe('true')
   })
 })

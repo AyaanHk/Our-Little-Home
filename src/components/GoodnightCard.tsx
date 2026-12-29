@@ -81,7 +81,7 @@ export function GoodnightCard() {
       <section
         aria-label="Goodnight mode"
         data-testid="goodnight-card"
-        className="goodnight-card card flex flex-col gap-3.5 !p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:!p-6"
+        className="goodnight-card card flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
       >
         <div className="w-full sm:min-w-0 sm:flex-1">
           <p className="font-hand text-2xl leading-snug text-ink">
@@ -113,7 +113,7 @@ export function GoodnightCard() {
           <button
             type="button"
             onClick={dismiss}
-            className="btn-soft !min-h-[44px] !px-4 text-xs"
+            className="btn-quiet !min-h-[44px] !px-4 text-sm"
             aria-label="Dismiss goodnight card"
           >
             Hide
@@ -144,15 +144,15 @@ export function GoodnightCard() {
       <section
         aria-label="Morning tuck-in note"
         data-testid="morning-tuck-card"
-        className="card flex flex-col gap-3 !p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:!p-6 bg-card2"
+        className="card flex flex-row flex-wrap items-center justify-between gap-2 bg-card2 !py-3.5"
       >
-        <p className="font-hand text-2xl leading-snug text-ink">
+        <p className="min-w-0 flex-1 font-hand text-[22px] leading-snug text-ink">
           🌙 {otherName} tucked you in{timeLabel ? ` at ${timeLabel}` : ' last night'}
         </p>
         <button
           type="button"
           onClick={dismiss}
-          className="btn-soft self-start !min-h-[44px] !px-4 text-xs sm:self-auto"
+          className="btn-quiet shrink-0 !min-h-[44px] !px-4 text-sm"
           aria-label="Dismiss morning tuck-in note"
         >
           Sweet 💗

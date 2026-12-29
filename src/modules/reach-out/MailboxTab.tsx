@@ -373,7 +373,7 @@ export function MailboxTab() {
         {loaded.loading && !loaded.data ? (
           <div className="h-28 animate-pulse rounded-2xl bg-card2" aria-hidden="true" />
         ) : inbox.length === 0 ? (
-          <EmptyState title="Mailbox is quiet right now">
+          <EmptyState bare title="Mailbox is quiet right now">
             {biscuitEmptyCopy('mailbox', Number((corner?.day ?? '0').slice(-2)) || 0, petName)}
           </EmptyState>
         ) : (
@@ -444,7 +444,7 @@ export function MailboxTab() {
                       </div>
                       <span className="letter-postmark" aria-label={`${postmarkAgoLabel(l.created_at, timeZone)}, from the corner`}>
                         <span>{postmarkAgoLabel(l.created_at, timeZone)}</span>
-                        <span className="text-[10px]">🐾 from the corner</span>
+                        <span className="text-xs">🐾 from the corner</span>
                       </span>
                     </div>
                     <p className="font-hand whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-2xl leading-relaxed text-ink">

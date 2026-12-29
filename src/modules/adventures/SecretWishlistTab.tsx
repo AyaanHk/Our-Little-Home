@@ -446,7 +446,7 @@ export function SecretWishlistTab() {
                 </span>
               )}
               {pendingApproval && (
-                <span className="rounded-full bg-card2 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                <span className="rounded-full bg-card2 px-2.5 py-0.5 text-xs font-semibold text-primary">
                   {isMine ? 'Approval needed ⏳' : 'Awaiting confirmation ⏳'}
                 </span>
               )}
@@ -763,7 +763,7 @@ export function SecretWishlistTab() {
                   <span className="truncate font-heading text-xs font-semibold text-ink sm:text-sm">
                     {group.occasion ? `🎀 ${group.label}` : '✨ Anytime'}
                   </span>
-                  <span className="shrink-0 rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-ink-soft">
+                  <span className="shrink-0 rounded-full bg-card2 px-1.5 py-0.5 text-xs font-semibold text-ink-soft">
                     {group.items.length}
                   </span>
                 </div>
@@ -781,21 +781,21 @@ export function SecretWishlistTab() {
                     className="adventure-deck-front wishlist-deck-card card flex w-full flex-col justify-between gap-2 !p-3 text-left"
                   >
                     <div className="flex flex-wrap items-center gap-1">
-                      <span className="rounded-full bg-card2 px-2 py-0.5 text-[10px] font-semibold text-ink-soft">
+                      <span className="rounded-full bg-card2 px-2 py-0.5 text-xs font-semibold text-ink-soft">
                         {group.items.length} {group.items.length === 1 ? 'wish' : 'wishes'}
                       </span>
                       {view === 'mine' && hiddenCount > 0 && (
-                        <span className="rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-ink-soft" title="Private">
+                        <span className="rounded-full bg-card2 px-1.5 py-0.5 text-xs font-semibold text-ink-soft" title="Private">
                           🤫 {hiddenCount}
                         </span>
                       )}
                       {pendingCount > 0 && (
-                        <span className="rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-primary" title="Awaiting approval">
+                        <span className="rounded-full bg-card2 px-1.5 py-0.5 text-xs font-semibold text-primary" title="Awaiting approval">
                           ⏳ {pendingCount}
                         </span>
                       )}
                       {fulfilledCount > 0 && (
-                        <span className="rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-ink-soft" title="Fulfilled">
+                        <span className="rounded-full bg-card2 px-1.5 py-0.5 text-xs font-semibold text-ink-soft" title="Fulfilled">
                           ✓ {fulfilledCount}
                         </span>
                       )}
@@ -808,7 +808,7 @@ export function SecretWishlistTab() {
                     <p className="line-clamp-2 break-words text-xs font-semibold leading-snug text-ink sm:text-sm">
                       {group.items[0].title}
                     </p>
-                    <span className="text-[11px] font-semibold text-primary">
+                    <span className="text-xs font-semibold text-primary">
                       Tap to open ▸
                     </span>
                   </button>

@@ -12,6 +12,7 @@ export interface ModuleDef {
   id: string
   path: string
   name: string
+  shortName?: string
   emoji: string
   blurb: string
   tabs: TabDef[]

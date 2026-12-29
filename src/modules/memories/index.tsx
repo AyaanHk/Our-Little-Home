@@ -10,6 +10,7 @@ export const moduleDef: ModuleDef = {
   id: 'memories',
   path: '/memories',
   name: 'Time Capsule & Memories',
+  shortName: 'Memories',
   emoji: '🔮',
   blurb: 'Lock things away and find them later.',
   tabs: [

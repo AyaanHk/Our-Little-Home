@@ -151,7 +151,7 @@ export function BadgesTab() {
                 >
                   <span aria-hidden="true" className="text-3xl">{isEarned ? badge.emoji : '🔒'}</span>
                   <span className="font-heading text-sm font-semibold leading-tight text-ink">{badge.title}</span>
-                  <span className="text-[11px] font-semibold text-ink-soft">
+                  <span className="text-xs font-semibold text-ink-soft">
                     {isEarned && badge.earnedAt ? `Earned ${formatShortDate(badge.earnedAt, tz)}` : 'Still ours to find ✨'}
                   </span>
                 </button>

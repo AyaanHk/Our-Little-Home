@@ -10,6 +10,7 @@ export const moduleDef: ModuleDef = {
   id: 'adventures',
   path: '/adventures',
   name: 'Adventures & Dreams',
+  shortName: 'Adventures',
   emoji: '🗺️',
   blurb: 'Places to go and things to grow.',
   tabs: [

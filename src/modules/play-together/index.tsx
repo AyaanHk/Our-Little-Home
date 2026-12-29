@@ -9,6 +9,7 @@ export const moduleDef: ModuleDef = {
   id: 'play-together',
   path: '/play-together',
   name: 'Play Together',
+  shortName: 'Play',
   emoji: '🎮',
   blurb: 'Quizzes and tiny games for two.',
   tabs: [

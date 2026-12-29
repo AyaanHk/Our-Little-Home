@@ -1,5 +1,5 @@
 /* global self, URL, setTimeout, caches, fetch, Response */
-// sw-version: 0.8.8
+// sw-version: 0.8.9
 // Our Little Home — Web Push + safe offline app-shell service worker (Phase 8)
 // - Precaches build-generated app shell (JS/CSS/fonts/icons; excludes heic2any).
 // - Keeps the old cache until the new one is completely stored.
@@ -8,7 +8,7 @@
 // - Stale-while-revalidate for same-origin static assets.
 // - NEVER caches Supabase API, Storage, Auth, Functions, or signed URLs.
 
-const SHELL_CACHE = 'olc-shell-v0.8.8'
+const SHELL_CACHE = 'olc-shell-v0.8.9'
 const SHELL_URLS = ['./', './index.html', './manifest.webmanifest']
 const PRECACHE_MANIFEST_URL = './precache-manifest.json'
 const OFFLINE_HTML =

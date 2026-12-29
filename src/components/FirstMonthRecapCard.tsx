@@ -8,7 +8,7 @@ import { PATHS } from '../lib/paths'
 import { isFirstMonthUnlocked } from '../lib/romantic'
 import { playSoftSound } from '../lib/sound'
 import { supabase } from '../lib/supabase'
-import { todayIn } from '../lib/time'
+import { formatShortDate, todayIn } from '../lib/time'
 import { softHaptic } from '../lib/world'
 
 interface FirstMonthRecap {
@@ -109,20 +109,20 @@ export function FirstMonthRecapCard({ dismissible = true }: { dismissible?: bool
     <section
       aria-label="Our first month recap"
       data-testid="first-month-recap-card"
-      className="card milestone-sparkles flex flex-col gap-3 !p-4 sm:!p-6 bg-card2"
+      className="card milestone-sparkles flex flex-col gap-3 bg-card2"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="font-hand text-2xl leading-tight text-ink">Our first month together 💗</p>
           <p className="text-xs text-ink-soft">
-            {recap.start_date} to {recap.recap_date}
+            {formatShortDate(recap.start_date, tz)} to {formatShortDate(recap.recap_date, tz)}
           </p>
         </div>
         {dismissible && (
           <button
             type="button"
             onClick={handleDismiss}
-            className="btn-soft !min-h-[44px] !px-3 text-xs"
+            className="btn-quiet !min-h-[44px] !px-4 text-sm"
             aria-label="Dismiss our first month recap"
           >
             Hide
@@ -132,15 +132,15 @@ export function FirstMonthRecapCard({ dismissible = true }: { dismissible?: bool
 
       <dl className="grid grid-cols-3 gap-2 text-center">
         <div className="rounded-2xl bg-bg p-2.5">
-          <dt className="text-[11px] font-semibold text-ink-soft">Warmth sent</dt>
+          <dt className="text-xs font-semibold text-ink-soft">Warmth sent</dt>
           <dd className="font-heading text-xl font-semibold text-ink">{recap.hugs_count}</dd>
         </div>
         <div className="rounded-2xl bg-bg p-2.5">
-          <dt className="text-[11px] font-semibold text-ink-soft">Best streak</dt>
+          <dt className="text-xs font-semibold text-ink-soft">Best streak</dt>
           <dd className="font-heading text-xl font-semibold text-ink">{recap.best_streak}d</dd>
         </div>
         <div className="rounded-2xl bg-bg p-2.5">
-          <dt className="text-[11px] font-semibold text-ink-soft">Top mood</dt>
+          <dt className="text-xs font-semibold text-ink-soft">Top mood</dt>
           <dd className="font-heading text-base font-semibold capitalize text-ink">
             {recap.top_mood || '—'}
           </dd>
@@ -148,14 +148,14 @@ export function FirstMonthRecapCard({ dismissible = true }: { dismissible?: bool
       </dl>
 
       {noteFirstLine && (
-        <p className="rounded-2xl bg-bg px-3.5 py-2.5 font-hand text-xl leading-snug text-ink">
+        <p className="rounded-2xl bg-bg px-3.5 py-2.5 font-hand text-[22px] leading-snug text-ink">
           “{noteFirstLine}”
         </p>
       )}
 
       <div className="flex flex-wrap items-center gap-2">
         {recap.saved_timeline_id ? (
-          <Link to={PATHS.timeline} className="btn-soft !min-h-[44px] !px-4 text-sm">
+          <Link to={PATHS.timeline} className="btn-quiet !min-h-[44px] !px-4 text-sm">
             Saved to our Timeline ✓
           </Link>
         ) : (

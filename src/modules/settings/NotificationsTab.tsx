@@ -379,7 +379,7 @@ export function NotificationsTab() {
                   return (
                     <li key={mod.id} className="flex flex-col">
                       <div className="notif-card">
-                        <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                        <div className="flex items-center justify-between gap-2.5 px-4 py-3 sm:gap-3">
                           <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
                             <span aria-hidden="true" className="shrink-0 text-2xl leading-none">
                               {mod.emoji}
@@ -387,21 +387,7 @@ export function NotificationsTab() {
                             <p className="min-w-0 flex-1 font-heading text-base font-semibold leading-snug text-ink">{mod.label}</p>
                           </div>
 
-                          <div className="flex shrink-0 items-center justify-end gap-2">
-                            {prefs.pushEnabled && moduleOn && (
-                              <button
-                                type="button"
-                                role="switch"
-                                aria-checked={modulePushOn}
-                                aria-label={`Push notification for ${mod.label}`}
-                                disabled={busy}
-                                onClick={() => toggleModulePush(mod, !modulePushOn)}
-                                className="cute-push-pill"
-                              >
-                                <span className="cute-push-dot" aria-hidden="true" />
-                                <span>Push {modulePushOn ? 'on' : 'off'}</span>
-                              </button>
-                            )}
+                          <div className="flex shrink-0 items-center gap-2">
                             <CuteSwitch
                               checked={moduleOn}
                               disabled={busy}
@@ -413,7 +399,7 @@ export function NotificationsTab() {
                               aria-expanded={isOpen}
                               aria-label={isOpen ? `Collapse ${mod.label} options` : `Expand ${mod.label} options`}
                               onClick={() => toggleModuleExpanded(mod.id)}
-                              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-bg text-ink-soft transition-colors hover:bg-card2"
+                              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-card2 text-ink-soft transition-colors hover:bg-bg"
                             >
                               <ChevronIcon up={isOpen} />
                             </button>
@@ -428,6 +414,23 @@ export function NotificationsTab() {
                           }}
                           className="notif-sub-drawer notif-drawer-tint scroll-panel"
                         >
+                          {prefs.pushEnabled && moduleOn && (
+                            <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
+                              <span className="text-sm font-semibold text-ink">All {mod.label} push alerts</span>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={modulePushOn}
+                                aria-label={`Push notification for ${mod.label}`}
+                                disabled={busy}
+                                onClick={() => toggleModulePush(mod, !modulePushOn)}
+                                className="cute-push-pill"
+                              >
+                                <span className="cute-push-dot" aria-hidden="true" />
+                                <span>Push {modulePushOn ? 'on' : 'off'}</span>
+                              </button>
+                            </div>
+                          )}
                           <ul className="flex flex-col px-3 py-1">
                             {mod.submodules.map((sub) => {
                               const subOn = prefs.items[sub.key]

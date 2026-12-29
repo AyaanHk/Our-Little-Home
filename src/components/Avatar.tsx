@@ -66,7 +66,13 @@ export function Avatar({ name, role, avatar = null, size = 28, done = false, unk
         name.trim().charAt(0).toUpperCase() || '?'
       )}
       {done && (
-        <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] leading-none text-on-primary">✓</span>
+        <span
+          className={`absolute -bottom-1 -right-1 flex items-center justify-center rounded-full bg-primary leading-none text-on-primary ${
+            size < 28 ? 'h-3 w-3 text-[8px]' : 'h-4 w-4 text-[10px]'
+          }`}
+        >
+          ✓
+        </span>
       )}
     </span>
   )

@@ -434,9 +434,7 @@ export function AdventureWheelTab() {
           type="button"
           aria-pressed={category === 'all'}
           onClick={() => setCategory('all')}
-          className={`shrink-0 !min-h-[44px] !px-3 text-xs md:!px-3 md:text-[13px] ${
-            category === 'all' ? 'pill-tab bg-primary text-on-primary shadow-soft' : 'pill-tab bg-card2'
-          }`}
+          className={`filter-chip shrink-0 !min-w-[44px] ${category === 'all' ? 'filter-chip-active' : ''}`}
         >
           All
         </button>
@@ -446,9 +444,7 @@ export function AdventureWheelTab() {
             type="button"
             aria-pressed={category === cat.id}
             onClick={() => setCategory(cat.id)}
-            className={`shrink-0 !min-h-[44px] !px-3 text-xs md:!px-3 md:text-[13px] ${
-              category === cat.id ? 'pill-tab bg-primary text-on-primary shadow-soft' : 'pill-tab bg-card2'
-            }`}
+            className={`filter-chip shrink-0 ${category === cat.id ? 'filter-chip-active' : ''}`}
           >
             {cat.emoji} {cat.label}
           </button>
@@ -457,9 +453,7 @@ export function AdventureWheelTab() {
           type="button"
           aria-pressed={longDistanceOnly}
           onClick={() => setLongDistanceOnly((v) => !v)}
-          className={`shrink-0 !min-h-[44px] !px-3 text-xs md:!px-3 md:text-[13px] ${
-            longDistanceOnly ? 'pill-tab bg-primary text-on-primary shadow-soft' : 'pill-tab bg-card2'
-          }`}
+          className={`filter-chip shrink-0 ${longDistanceOnly ? 'filter-chip-active' : ''}`}
         >
           💌 Long-distance friendly
         </button>
@@ -566,7 +560,7 @@ export function AdventureWheelTab() {
                 {(category !== 'all' || longDistanceOnly) && (
                   <button
                     type="button"
-                    className="btn-soft !min-h-[44px] !px-2.5 text-[11px]"
+                    className="btn-soft !min-h-[44px] !px-2.5 text-xs"
                     onClick={() => {
                       setCategory('all')
                       setLongDistanceOnly(false)
@@ -588,7 +582,7 @@ export function AdventureWheelTab() {
                   <span className="truncate text-xs font-semibold text-ink-soft">
                     🎡 {wheelIdeas.length}/{activeIdeas.length} in wheel
                   </span>
-                  <span aria-hidden="true" className="shrink-0 text-[11px] font-semibold text-primary">
+                  <span aria-hidden="true" className="shrink-0 text-xs font-semibold text-primary">
                     ▸
                   </span>
                 </button>
@@ -625,18 +619,18 @@ export function AdventureWheelTab() {
                   aria-live="polite"
                 >
                   <div className="flex flex-wrap items-center justify-center gap-1.5">
-                    <span className="text-[11px] font-bold uppercase tracking-wide text-ink-soft">
+                    <span className="text-xs font-bold uppercase tracking-wide text-ink-soft">
                       Picked for us
                     </span>
                     {winnerCat && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-card2 px-2 py-0.5 text-[11px] font-semibold text-ink">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-card2 px-2 py-0.5 text-xs font-semibold text-ink">
                         <span aria-hidden="true">{winnerCat.emoji}</span>
                         {winnerCat.label}
                       </span>
                     )}
                     {winner.long_distance_ok && (
                       <span
-                        className="inline-flex items-center rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-primary"
+                        className="inline-flex items-center rounded-full bg-card2 px-1.5 py-0.5 text-xs font-semibold text-primary"
                         title="Long-distance friendly"
                         aria-label="Long-distance friendly"
                       >
@@ -682,7 +676,7 @@ export function AdventureWheelTab() {
                         <span aria-hidden="true" className="mr-1">{cat.emoji}</span>
                         {cat.label}
                       </span>
-                      <span className="shrink-0 rounded-full bg-card2 px-2 py-0.5 text-right text-[10px] font-semibold text-ink-soft">
+                      <span className="shrink-0 rounded-full bg-card2 px-2 py-0.5 text-right text-xs font-semibold text-ink-soft">
                         {selectedInGroup}/{items.length}
                       </span>
                     </div>
@@ -700,15 +694,15 @@ export function AdventureWheelTab() {
                         className="adventure-deck-front adventure-idea-card card flex h-full w-full flex-col justify-between gap-2 !p-3 text-left"
                       >
                         <div className="flex flex-wrap items-center gap-1">
-                          <span className="rounded-full bg-card2 px-2 py-0.5 text-[10px] font-semibold text-ink-soft">
+                          <span className="rounded-full bg-card2 px-2 py-0.5 text-xs font-semibold text-ink-soft">
                             {items.length} {items.length === 1 ? 'idea' : 'ideas'}
                           </span>
-                          <span className="rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-ink-soft">
+                          <span className="rounded-full bg-card2 px-1.5 py-0.5 text-xs font-semibold text-ink-soft">
                             🎡 {selectedInGroup}
                           </span>
                           {hasLd && (
                             <span
-                              className="inline-flex items-center rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-primary"
+                              className="inline-flex items-center rounded-full bg-card2 px-1.5 py-0.5 text-xs font-semibold text-primary"
                               title="Includes long-distance friendly ideas"
                               aria-label="Long-distance friendly"
                             >
@@ -719,7 +713,7 @@ export function AdventureWheelTab() {
                         <p className="line-clamp-2 break-words text-xs font-semibold leading-snug text-ink sm:text-sm">
                           {items[0].title}
                         </p>
-                        <span className="text-[11px] font-semibold text-primary">
+                        <span className="text-xs font-semibold text-primary">
                           Tap to open ▸
                         </span>
                       </button>
@@ -743,14 +737,14 @@ export function AdventureWheelTab() {
                     <div className="flex items-start justify-between gap-1">
                       <div className="flex min-w-0 flex-wrap items-center gap-1">
                         {cat && (
-                          <span className="inline-flex max-w-full items-center gap-0.5 truncate rounded-full bg-card2 px-2 py-0.5 text-[10px] font-semibold text-ink-soft sm:text-xs">
+                          <span className="inline-flex max-w-full items-center gap-0.5 truncate rounded-full bg-card2 px-2 py-0.5 text-xs font-semibold text-ink-soft sm:text-xs">
                             <span aria-hidden="true">{cat.emoji}</span>
                             <span className="truncate">{cat.label}</span>
                           </span>
                         )}
                         {idea.long_distance_ok && (
                           <span
-                            className="inline-flex items-center rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-primary"
+                            className="inline-flex items-center rounded-full bg-card2 px-1.5 py-0.5 text-xs font-semibold text-primary"
                             title="Long-distance friendly"
                             aria-label="Long-distance friendly"
                           >
@@ -774,7 +768,7 @@ export function AdventureWheelTab() {
                     <div className="flex flex-col gap-1 pt-0.5 sm:flex-row sm:flex-wrap">
                       <button
                         type="button"
-                        className="btn-primary !min-h-[44px] w-full !px-2 text-[11px] sm:w-auto sm:flex-1 sm:text-xs"
+                        className="btn-primary !min-h-[44px] w-full !px-2 text-xs sm:w-auto sm:flex-1 sm:text-xs"
                         onClick={() => openDoneSheet(idea)}
                       >
                         We did this!
@@ -799,7 +793,7 @@ export function AdventureWheelTab() {
                       ) : (
                         <button
                           type="button"
-                          className="btn-soft !min-h-[44px] w-full !px-2 text-[11px] sm:w-auto sm:text-xs"
+                          className="btn-soft !min-h-[44px] w-full !px-2 text-xs sm:w-auto sm:text-xs"
                           aria-label={`Delete ${idea.title}`}
                           onClick={() => setConfirmDeleteId(idea.id)}
                         >
@@ -873,13 +867,13 @@ export function AdventureWheelTab() {
                         </p>
                         <div className="flex flex-wrap items-center gap-1.5">
                           {cat && (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-card2 px-2 py-0.5 text-[10px] font-semibold text-ink-soft">
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-card2 px-2 py-0.5 text-xs font-semibold text-ink-soft">
                               <span aria-hidden="true">{cat.emoji}</span>
                               {cat.label}
                             </span>
                           )}
                           {idea.long_distance_ok && (
-                            <span className="inline-flex items-center rounded-full bg-card2 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                            <span className="inline-flex items-center rounded-full bg-card2 px-2 py-0.5 text-xs font-semibold text-primary">
                               💌 Long-distance
                             </span>
                           )}
@@ -985,11 +979,11 @@ export function AdventureWheelTab() {
                             {idea.title}
                           </p>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[11px] font-medium text-ink-soft">
+                            <span className="text-xs font-medium text-ink-soft">
                               {checked ? 'On the wheel' : 'Paused from wheel'}
                             </span>
                             {idea.long_distance_ok && (
-                              <span className="inline-flex items-center rounded-full bg-card2 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                              <span className="inline-flex items-center rounded-full bg-card2 px-2 py-0.5 text-xs font-semibold text-primary">
                                 💌 Long-distance
                               </span>
                             )}

@@ -7,10 +7,10 @@ const PM = 'xMidYMax slice'
 
 /* ------------------------------------------------------------------ sky */
 
-function Cloud({ y, scale, dur, delay }: { y: number; scale: number; dur: number; delay: number }) {
+function Cloud({ y, scale, dur, delay, opacity = 0.92 }: { y: number; scale: number; dur: number; delay: number; opacity?: number }) {
   return (
     <g className="cloud" style={{ animationDuration: `${dur}s`, animationDelay: `${delay}s` }}>
-      <g transform={`translate(0 ${y}) scale(${scale})`} fill="var(--cloud)" opacity=".92">
+      <g transform={`translate(0 ${y}) scale(${scale})`} fill="var(--cloud)" opacity={String(opacity)}>
         <rect x="0" y="34" width="150" height="40" rx="20" />
         <circle cx="46" cy="36" r="28" />
         <circle cx="92" cy="26" r="36" />
@@ -52,11 +52,11 @@ export function SkyArt({ slice = false }: { slice?: boolean }) {
         <circle cx="14" cy="14" r="6" fill="#000" opacity=".08" />
         <circle cx="12" cy="-18" r="4" fill="#000" opacity=".08" />
       </g>
-      <Cloud y={70} scale={1} dur={95} delay={-10} />
-      <Cloud y={150} scale={0.7} dur={120} delay={-62} />
-      <Cloud y={36} scale={0.6} dur={150} delay={-100} />
-      <Cloud y={210} scale={0.9} dur={110} delay={-34} />
-      <Cloud y={110} scale={0.5} dur={170} delay={-140} />
+      <Cloud y={70} scale={1} dur={95} delay={-10} opacity={slice ? 0.45 : 0.92} />
+      <Cloud y={150} scale={0.7} dur={120} delay={-62} opacity={slice ? 0.45 : 0.92} />
+      <Cloud y={36} scale={0.6} dur={150} delay={-100} opacity={slice ? 0.45 : 0.92} />
+      <Cloud y={210} scale={0.9} dur={110} delay={-34} opacity={slice ? 0.45 : 0.92} />
+      <Cloud y={110} scale={0.5} dur={170} delay={-140} opacity={slice ? 0.45 : 0.92} />
     </svg>
   )
 }

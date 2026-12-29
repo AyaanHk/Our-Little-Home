@@ -363,7 +363,7 @@ export function ArchiveCapsulesSection({
               <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {dayNum !== null && (
-                    <span className="day-of-us-stamp rounded-full px-2 py-0.5 text-[11px] font-semibold text-ink-soft">
+                    <span className="day-of-us-stamp rounded-full px-2 py-0.5 text-xs font-semibold text-ink-soft">
                       Day {dayNum}
                     </span>
                   )}

@@ -103,12 +103,12 @@ export function DayMilestoneBanner() {
   return (
     <section
       aria-label={`Milestone celebration: ${copy.title}`}
-      className="card pop-in presence-glow milestone-sparkles flex flex-col gap-3 !p-4 sm:!p-6 bg-card2"
+      className="card pop-in presence-glow milestone-sparkles flex flex-col gap-3 bg-card2"
     >
-      <span aria-hidden="true" className="milestone-sparkle-dot right-3 top-2">💗</span>
-      <span aria-hidden="true" className="milestone-sparkle-dot bottom-2 right-24" style={{ animationDelay: '0.8s' }}>✨</span>
+      <span aria-hidden="true" className="milestone-sparkle-dot right-2 top-1.5">💗</span>
+      <span aria-hidden="true" className="milestone-sparkle-dot bottom-1.5 left-2" style={{ animationDelay: '0.8s' }}>✨</span>
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 pr-4">
           <p className="font-hand text-2xl text-ink">{copy.title}</p>
           <p className="text-sm text-ink-soft">{copy.subtitle}</p>
         </div>
@@ -117,12 +117,12 @@ export function DayMilestoneBanner() {
             <button
               type="button"
               onClick={() => void openKeepsake()}
-              className="btn-primary relative z-10 shrink-0 !min-h-[44px] !px-4 text-xs"
+              className="btn-primary relative z-10 shrink-0 !min-h-[44px] !px-4 text-sm"
             >
               Open keepsake 💌
             </button>
           )}
-          <button type="button" onClick={handleDismiss} className="btn-soft relative z-10 shrink-0 !min-h-[44px] text-xs">
+          <button type="button" onClick={handleDismiss} className="btn-quiet relative z-10 shrink-0 !min-h-[44px] !px-4 text-sm">
             Keep glowing ✨
           </button>
         </div>

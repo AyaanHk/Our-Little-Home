@@ -10,6 +10,7 @@ export const moduleDef: ModuleDef = {
   id: 'mood-weather',
   path: '/mood-weather',
   name: 'Mood & Weather',
+  shortName: 'Mood',
   emoji: '🌤️',
   blurb: 'How are you, really?',
   tabs: [

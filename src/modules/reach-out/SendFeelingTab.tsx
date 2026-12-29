@@ -215,7 +215,7 @@ export function SendFeelingTab() {
 
   return (
     <div className="flex flex-col gap-5">
-      <ReachOutHeader />
+      <ReachOutHeader showJar />
 
       <section className="card flex flex-col gap-4">
         <div>
@@ -226,19 +226,6 @@ export function SendFeelingTab() {
               : 'Once both of you have signed in, you can send feelings here.'}
           </p>
         </div>
-
-        <label className="field-cap flex flex-col gap-1 text-xs font-semibold text-ink-soft">
-          <span>because… (optional)</span>
-          <input
-            type="text"
-            className="field min-h-[44px] text-sm font-normal text-ink"
-            maxLength={280}
-            disabled={!other}
-            placeholder="because you made me smile today"
-            value={becauseNote}
-            onChange={(e) => setBecauseNote(e.target.value)}
-          />
-        </label>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
           {FEELING_BUTTONS.map((item) => {
@@ -264,7 +251,7 @@ export function SendFeelingTab() {
                   }
                   void sendFeeling(item)
                 }}
-                className={`relative flex min-h-[88px] flex-col items-center justify-start gap-1 rounded-2xl bg-card2 px-3 pb-3 pt-3.5 text-center font-heading text-sm font-semibold text-ink shadow-soft transition-transform active:scale-95 disabled:opacity-60 ${
+                className={`relative flex min-h-[88px] flex-col items-center justify-start gap-1 rounded-2xl bg-card2 px-3 pb-3 pt-3.5 text-center font-heading text-sm font-semibold text-ink transition-transform active:scale-95 disabled:opacity-60 ${
                   isHug && holdingHug ? 'big-hug-ring' : ''
                 }`}
               >
@@ -272,13 +259,26 @@ export function SendFeelingTab() {
                   {isHug && holdingHug ? '💞🫶' : item.emoji}
                 </span>
                 <span>{isHug && holdingHug ? 'Holding…' : item.label}</span>
-                <span className="min-h-[0.875rem] text-[10px] font-normal text-ink-soft">
+                <span className="min-h-[1rem] text-xs font-normal text-ink-soft">
                   {isHug && !holdingHug ? 'hold for big hug' : isFlower ? 'pick a bloom' : ''}
                 </span>
               </button>
             )
           })}
         </div>
+
+        <label className="field-cap flex flex-col gap-1 text-sm font-semibold text-ink-soft">
+          <span>because… (optional)</span>
+          <input
+            type="text"
+            className="field min-h-[44px] text-sm font-normal text-ink"
+            maxLength={280}
+            disabled={!other}
+            placeholder="because you made me smile today"
+            value={becauseNote}
+            onChange={(e) => setBecauseNote(e.target.value)}
+          />
+        </label>
       </section>
 
       <section className="card flex flex-col gap-3">
@@ -286,7 +286,7 @@ export function SendFeelingTab() {
         {loaded.loading && !loaded.data ? (
           <div className="h-24 animate-pulse rounded-2xl bg-card2" aria-hidden="true" />
         ) : history.length === 0 ? (
-          <EmptyState title="No feelings sent yet">
+          <EmptyState bare title="No feelings sent yet">
             {biscuitEmptyCopy('feelings', Number((corner?.day ?? '0').slice(-2)) || 0, petName)}
           </EmptyState>
         ) : (

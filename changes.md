@@ -1,5 +1,37 @@
 > **Release note (`v0.8.4` → `v0.8.8`):** Versions `0.8.5`, `0.8.6`, `0.8.7`, and `0.8.8` were built and verified locally as four separate staged passes (Full Audit Stages 1–4) and are published together in a single commit at `v0.8.8` rather than pushed one by one. `0.9.0` remains reserved for Phase 9.
 
+# Changes — Version 0.8.9 (Design & Mobile Polish + Configurable Goodnight Mode)
+
+- **Foundations (Part 1):**
+  - Separated surfaces with a soft `--line` border and subtle `--plum`-tinted shadows on `.card`, replacing hard-coded pink `shadow-soft`/`shadow-lift` in `tailwind.config.ts` so all 8 themes (including Mint, Cotton Candy, and Night) glow naturally.
+  - Added `.btn-quiet` (`--bg` fill + `--primary`-tinted border) for secondary buttons sitting on `bg-card2` surfaces (`GoodnightCard`, `WhileYouWereAwayCard`, `DayMilestoneBanner`, `FirstMonthRecapCard`, `ModuleRoute`, `NotificationBell`).
+  - Unified type scale (12px minimum across the app except the tiny `Avatar` done tick; Fredoka for section headings, Caveat ≥ 22px for emotional notes/quotes/celebrations), normalized stray `18–26px` radii to `16px`/`24px`, and switched `.card` to `p-4 sm:p-6`.
+  - Fixed duplicate `@keyframes pulse` (`lamp-pulse` vs `skeleton-pulse`), deduplicated landscape `.sky-header` rules, and added `animation-fill-mode: backwards` to `.garnish-item` so delayed snowflakes never freeze cut off at the top.
+- **Mobile Home Redesign (Part 2):**
+  - Reordered Home cleanly in one shared DOM order: `SkyHeader`/`TownHero` → `HoldHandsPill` → single `.home-moment` card → `TodayRibbon` → `WhileYouWereAwayCard` → `On This Day` + `our places` (3×3) + `RightNow` (latest 3 + `"See all of today →"`).
+  - `SkyHeader`: left-masked particles (`sky-header-particles`), 45% cloud opacity in `slice` mode, `text-wrap: balance` 12px thought bubble, `28px` Caveat `"day N of us"`, `<p>` greeting (single `<h1>` on page), and tighter `192px` height.
+  - `HoldHandsPill`: `"Press & hold {name}'s hand 🤍"` idle label, `bg-blush` + `--primary` border, `touch-action: none` and `-webkit-touch-callout: none`.
+  - `.home-moment`: shows at most one moment card at a time below `1024px` (dismissing reveals the next); compact single-row morning tuck card; non-overlapping milestone sparkles; `formatShortDate` on First Month Recap.
+  - `TodayRibbon` & `Avatar`: progress count (`"2 of 5 done"` / `"all done 💗"`), Fredoka heading, bordered unfinished chips, `12px` tick placed outside bottom-right for `size < 28` avatars with `8px` gap, 1-column fallback below `360px`, and fixed `layout="cards"` class string.
+  - `WhileYouWereAwayCard`: prioritized order (letters → capsules → feelings → notes → wishes → mood), flat divided list, 2-line wrapping text, max 3 rows initially with `"Show N more"`.
+  - `On This Day`: handwritten quote leads above a clean footer row; wrapped `line-clamp-2` so no third line bleeds below the ellipsis.
+  - Places grid: sleek **3×3** tiles (`lg:hidden`) using `ModuleDef.shortName` with 44px emoji circles, accessible blurbs/counts, top-right corner badges, and `"our places"` heading.
+- **Header, Navigation & Page Frame (Part 3):**
+  - Removed the floating heart FAB (`src/components/Fab.tsx` + `.app-fab*` CSS) and moved its 3 Quick Actions (`Send a feeling`, `Add a note`, `Post today's selfie`) to the top of the **More** sheet.
+  - Bottom nav: added Reach Out & Memories badges, highlighted **More** on secondary routes, `12px` labels, softened active state (`bg-card2 text-primary font-bold`), flush bottom safe-area backdrop, and removed excess Home bottom padding.
+  - `ModuleRoute`: flat single-row phone header with `shortName`, hidden emoji/subtitle below `640px`.
+  - `PillTabs`: `w-max` on `<ul>` (restores 16px right gap on last tab) + CSS `mask-image` scroll fades over gradient backgrounds; lighter `.filter-chip` style for filters.
+  - Top bar: wrapped `<OrbPair />` in a `<Link>` to Mood & Weather; dropped filled circles behind phone bell & theme icons.
+  - Short landscape (`max-height: 540px`): shows `SkyHeader` + labelled 3×3 places grid instead of unlabelled town drawings; raised/capped desktop puppy thought bubble.
+- **Other Pages Polish (Part 4):**
+  - Compact `56px` puppy in `EmptyState` when `bare`; applied `bare` inside existing cards (`Mailbox`, `Promises`, `SendFeeling`, `VoiceDrawer`, `FacesOverTime`).
+  - `Settings → Theme`: locked themes keep full text contrast with dashed borders, `🔒`, and dimmed swatches only; added **Goodnight mode 🌙** start/end time picker (default `23:00–06:00`).
+  - `Settings → Notifications`: module name + in-app switch + chevron on one row; module push switch inside expanded drawer.
+  - `Reach Out`: `Warmth jar` banner only on Send a Feeling (presence pill on all tabs when online), `"because…"` moved below feeling tiles, 2-column Promises preset grid.
+  - `Daily Notes`: Cards/Table switch and Filters button on one row.
+  - `Faces Over Time` month buttons ≥ `44×44px`; `Adventure Wheel` `"All"` chip ≥ `44×44px`.
+- **Version sync:** Bumped to **`0.8.9`** across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
 # Changes — Version 0.8.8 (Full Audit Stage 4 — Romantic Upgrades)
 
 - **Database & RLS (`0035_romantic_upgrades.sql`, `reset_before_launch.sql`, `rls_test.sql` Section 47):**

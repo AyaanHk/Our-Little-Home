@@ -48,9 +48,11 @@ export function PillTabs({ module, active }: { module: ModuleDef; active: string
       <nav
         ref={navRef}
         aria-label={`${module.name} sections`}
+        data-fade-left={fadeLeft ? 'true' : 'false'}
+        data-fade-right={fadeRight ? 'true' : 'false'}
         className="pill-tabs-scroll overflow-x-auto px-4"
       >
-        <ul className="flex gap-2 pb-1">
+        <ul className="flex w-max gap-2 pb-1">
           {module.tabs.map((tab) => (
             <li key={tab.id} className="shrink-0">
               <NavLink
@@ -64,8 +66,6 @@ export function PillTabs({ module, active }: { module: ModuleDef; active: string
           ))}
         </ul>
       </nav>
-      {fadeLeft && <span aria-hidden="true" className="pill-tabs-fade pill-tabs-fade-left" />}
-      {fadeRight && <span aria-hidden="true" className="pill-tabs-fade pill-tabs-fade-right" />}
     </div>
   )
 }

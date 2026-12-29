@@ -21,8 +21,8 @@ export default {
       },
       borderRadius: { card: '24px', bubble: '28px' },
       boxShadow: {
-        soft: '0 8px 24px rgba(232,121,154,.18)',
-        lift: '0 12px 32px rgba(232,121,154,.28)',
+        soft: '0 4px 14px color-mix(in srgb, var(--plum) 10%, transparent)',
+        lift: '0 10px 28px color-mix(in srgb, var(--plum) 18%, transparent)',
       },
     },
   },

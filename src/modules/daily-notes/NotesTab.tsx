@@ -49,6 +49,7 @@ export function NotesTab() {
   const { show } = useToast()
 
   const [composing, setComposing] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const composerWrapRef = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<'cards' | 'table'>('cards')
   const [filters, setFilters] = useState<NoteFilters>(NO_FILTERS)
@@ -282,30 +283,40 @@ export function NotesTab() {
           {composing ? 'Close composer' : '+ Add note or wish ✍️'}
         </button>
 
-        <div
-          className="notes-view-toggle grid w-full grid-cols-2 items-center gap-1 rounded-full p-1 sm:inline-flex sm:w-auto"
-          role="group"
-          aria-label="View mode"
-        >
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div
+            className="notes-view-toggle grid flex-1 grid-cols-2 items-center gap-1 rounded-full p-1 sm:inline-flex sm:flex-none"
+            role="group"
+            aria-label="View mode"
+          >
+            <button
+              type="button"
+              aria-pressed={view === 'cards'}
+              onClick={() => setView('cards')}
+              className={`notes-view-btn min-h-[44px] rounded-full px-3.5 py-1.5 text-sm font-semibold transition-all sm:min-w-[84px] ${
+                view === 'cards' ? 'notes-view-btn-active' : ''
+              }`}
+            >
+              Cards
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === 'table'}
+              onClick={() => setView('table')}
+              className={`notes-view-btn min-h-[44px] rounded-full px-3.5 py-1.5 text-sm font-semibold transition-all sm:min-w-[84px] ${
+                view === 'table' ? 'notes-view-btn-active' : ''
+              }`}
+            >
+              Table
+            </button>
+          </div>
           <button
             type="button"
-            aria-pressed={view === 'cards'}
-            onClick={() => setView('cards')}
-            className={`notes-view-btn min-h-[44px] rounded-full px-4 py-1.5 text-sm font-semibold transition-all sm:min-w-[84px] ${
-              view === 'cards' ? 'notes-view-btn-active' : ''
-            }`}
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((v) => !v)}
+            className={`filter-chip shrink-0 ${filtersOpen || filterCount > 0 ? 'filter-chip-active' : ''}`}
           >
-            Cards
-          </button>
-          <button
-            type="button"
-            aria-pressed={view === 'table'}
-            onClick={() => setView('table')}
-            className={`notes-view-btn min-h-[44px] rounded-full px-4 py-1.5 text-sm font-semibold transition-all sm:min-w-[84px] ${
-              view === 'table' ? 'notes-view-btn-active' : ''
-            }`}
-          >
-            Table
+            Filters{filterCount > 0 ? ` (${filterCount})` : ''}
           </button>
         </div>
       </div>
@@ -322,17 +333,9 @@ export function NotesTab() {
         </div>
       )}
 
-      <details
-        className="card scroll-panel"
-        onToggle={(e) => {
-          if (e.currentTarget.open) scrollPanelIntoView(e.currentTarget)
-        }}
-      >
-        <summary className="flex min-h-[44px] cursor-pointer items-center justify-between font-heading text-base font-semibold">
-          <span>Filters {filterCount > 0 ? `(${filterCount})` : ''}</span>
-          <span className="text-xs text-ink-soft">Tap to filter</span>
-        </summary>
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {filtersOpen && (
+      <div className="card scroll-panel">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <label className="flex flex-col gap-1 text-sm font-semibold">
             Who
             <select
@@ -413,7 +416,8 @@ export function NotesTab() {
             Clear filters
           </button>
         )}
-      </details>
+      </div>
+      )}
 
       {loaded.failed && !loaded.data ? (
         <LoadError onRetry={() => void loaded.reload()} />

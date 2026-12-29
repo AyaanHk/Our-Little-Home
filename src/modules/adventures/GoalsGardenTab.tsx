@@ -389,7 +389,7 @@ export function GoalsGardenTab() {
                     </span>
                   )}
                   <PlantIllustration type={goal.plant_type} stage={4} />
-                  <span className="rounded-full bg-card2 px-2.5 py-0.5 text-[11px] font-semibold text-ink-soft">
+                  <span className="rounded-full bg-card2 px-2.5 py-0.5 text-xs font-semibold text-ink-soft">
                     {plantMeta?.emoji ?? '🌱'} {plantMeta?.label ?? 'Sprout'}
                   </span>
                   <p className="font-semibold text-ink">{goal.title}</p>

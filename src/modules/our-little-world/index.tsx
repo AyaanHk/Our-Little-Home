@@ -9,6 +9,7 @@ export const moduleDef: ModuleDef = {
   id: 'our-little-world',
   path: '/our-little-world',
   name: 'Our Little World',
+  shortName: 'Our World',
   emoji: '🏡',
   blurb: 'Our puppy, and a cozy room that grows.',
   tabs: [

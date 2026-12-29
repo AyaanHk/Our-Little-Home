@@ -177,7 +177,7 @@ export function FacesOverTimeTab() {
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
-              className="btn-soft !px-4"
+              className="btn-soft !min-h-[44px] !min-w-[44px] !px-3"
               aria-label="Previous month"
               onClick={() => stepMonth(-1)}
             >
@@ -186,7 +186,7 @@ export function FacesOverTimeTab() {
             <h2 className="text-lg font-semibold">{monthLabel(viewYear, viewMonth0)}</h2>
             <button
               type="button"
-              className="btn-soft !px-4"
+              className="btn-soft !min-h-[44px] !min-w-[44px] !px-3"
               aria-label="Next month"
               disabled={atCurrentMonth}
               onClick={() => stepMonth(1)}
@@ -273,7 +273,7 @@ export function FacesOverTimeTab() {
           </div>
 
           {monthRows.length === 0 && (
-            <EmptyState title="No selfies collected this month">
+            <EmptyState bare title="No selfies collected this month">
               Post today&apos;s hello in Today&apos;s Booth to start filling your calendar together 📸
             </EmptyState>
           )}

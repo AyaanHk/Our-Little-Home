@@ -15,13 +15,15 @@ const SEASON_GLYPH: Record<ReturnType<typeof seasonFor>, string> = {
  * - #5 "You're both here ☁️" Realtime Presence glow
  * - #13 Seasonal drifting garnish (petals/leaves in day, fireflies in night; respects reduced motion)
  */
-export function ReachOutHeader() {
+export function ReachOutHeader({ showJar = false }: { showJar?: boolean }) {
   const { profile } = useAuth()
   const { data, otherOnline } = useCornerData()
   const tz = profile?.timezone ?? 'UTC'
   const season = seasonFor(new Date(), tz)
   const glyph = SEASON_GLYPH[season]
   const totalHearts = data?.totalFeelingsCount ?? 0
+
+  if (!showJar && !otherOnline) return null
 
   return (
     <div
@@ -39,18 +41,22 @@ export function ReachOutHeader() {
       </div>
 
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-          <span aria-hidden="true" className="text-lg">🫙</span>
-          <span>
-            Warmth jar: <strong>{totalHearts}</strong> {totalHearts === 1 ? 'little heart' : 'little hearts'}
-          </span>
-        </div>
+        {showJar ? (
+          <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <span aria-hidden="true" className="text-lg">🫙</span>
+            <span>
+              Warmth jar: <strong>{totalHearts}</strong> {totalHearts === 1 ? 'little heart' : 'little hearts'}
+            </span>
+          </div>
+        ) : (
+          <span className="text-sm font-semibold text-ink">Connected right now</span>
+        )}
 
         {otherOnline ? (
           <span
             role="status"
             data-presence="both-here"
-            className="inline-flex items-center gap-1.5 rounded-full bg-done px-3 py-1 text-xs font-semibold text-ink shadow-soft"
+            className="inline-flex items-center gap-1.5 rounded-full bg-done px-3 py-1 text-xs font-semibold text-ink"
           >
             <span className="h-2 w-2 rounded-full bg-primary" aria-hidden="true" />
             you&apos;re both here ☁️

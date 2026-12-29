@@ -99,7 +99,7 @@ export function WaxSealHold({
       </span>
       <span className="flex flex-col text-left leading-tight">
         <span>{holding ? 'Sealing…' : label}</span>
-        {hint && !holding && <span className="text-[10px] font-normal opacity-90">{hint}</span>}
+        {hint && !holding && <span className="text-xs font-normal opacity-90">{hint}</span>}
       </span>
     </button>
   )

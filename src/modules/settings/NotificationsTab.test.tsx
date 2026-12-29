@@ -112,6 +112,12 @@ describe('NotificationsTab', () => {
     expect(surpriseBoxPush.getAttribute('aria-checked')).toBe('false')
     expect(container.querySelector('button[role="switch"][aria-label="Push notification for Unlockables"]')).toBeNull()
     expect(container.querySelector('button[role="switch"][aria-label="Push notification for Badges"]')).toBeNull()
+    // Module-level push toggle lives inside the expanded drawer now (v0.8.9)
+    expect(container.querySelector('button[role="switch"][aria-label="Push notification for Our Little World"]')).toBeNull()
+    const worldExpand = container.querySelector('button[aria-label="Expand Our Little World options"]') as HTMLButtonElement
+    await act(async () => {
+      worldExpand.click()
+    })
     const worldPush = container.querySelector('button[role="switch"][aria-label="Push notification for Our Little World"]') as HTMLButtonElement
     expect(worldPush.getAttribute('aria-checked')).toBe('false')
 

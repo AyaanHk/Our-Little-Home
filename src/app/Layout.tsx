@@ -12,20 +12,26 @@ import { NamePrompt } from '../components/NamePrompt'
 import { OrbPair } from '../components/OrbPair'
 import { NotificationBell } from '../components/NotificationBell'
 import { FeelingOverlay } from '../components/FeelingOverlay'
-import { Fab } from '../components/Fab'
 import { CornerDataProvider, useCornerData } from './CornerData'
 import { ToastProvider } from './Toast'
 import { buildBadges } from '../lib/badges'
 import { resolveSiteName } from '../lib/brand'
+import { PATHS } from '../lib/paths'
 import { daysOfUs, greetingEmojiFor, greetingFor } from '../lib/time'
 import { preferredName } from '../lib/names'
 import { isAccentThemeUnlocked, type AccentThemeId } from '../lib/surprises'
 
 const NAV = [
-  { to: '/', label: 'Home', emoji: '☁️', end: true },
-  { to: '/today', label: 'Today', emoji: '🌷', end: false },
-  { to: '/reach-out', label: 'Reach Out', emoji: '💌', end: false },
-  { to: '/memories', label: 'Memories', emoji: '🔮', end: false },
+  { to: '/', label: 'Home', emoji: '☁️', end: true, badgeId: null as string | null },
+  { to: '/today', label: 'Today', emoji: '🌷', end: false, badgeId: null as string | null },
+  { to: '/reach-out', label: 'Reach Out', emoji: '💌', end: false, badgeId: 'reach-out' as string | null },
+  { to: '/memories', label: 'Memories', emoji: '🔮', end: false, badgeId: 'memories' as string | null },
+]
+
+const QUICK_ACTIONS = [
+  { to: PATHS.sendFeeling, emoji: '🤗', label: 'Send a feeling' },
+  { to: PATHS.addNote, emoji: '📝', label: 'Add a note' },
+  { to: PATHS.selfie, emoji: '📸', label: "Post today's selfie" },
 ]
 
 const DESKTOP_PRIMARY_IDS = new Set(['daily-notes', 'show-up', 'reach-out', 'memories'])
@@ -103,13 +109,22 @@ function Shell() {
     (sum, m) => sum + (MOBILE_PRIMARY_IDS.has(m.id) ? 0 : (badges[m.id] ?? 0)),
     0,
   )
+  const onPrimaryMobileRoute =
+    location.pathname === '/' ||
+    location.pathname === '/today' ||
+    location.pathname.startsWith('/today/') ||
+    location.pathname === '/reach-out' ||
+    location.pathname.startsWith('/reach-out/') ||
+    location.pathname === '/memories' ||
+    location.pathname.startsWith('/memories/')
+  const mobileMoreActive = !onPrimaryMobileRoute
 
   const days = settings?.start_date && profile ? daysOfUs(settings.start_date, profile.timezone) : null
 
   return (
     <div className="min-h-dvh">
       <header className="app-header safe-top safe-x sticky top-0 z-30 bar-bg backdrop-blur">
-        <div className="app-header-row mx-auto flex max-w-5xl items-center gap-1.5 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
+        <div className="app-header-row mx-auto flex max-w-5xl items-center gap-1.5 px-4 py-2 sm:gap-3 sm:py-3">
           <Link to="/" className="inline-flex min-h-[44px] min-w-0 shrink items-center truncate py-1 font-heading text-lg font-semibold sm:text-xl">
             {resolveSiteName(settings?.site_name)}
           </Link>
@@ -118,10 +133,14 @@ function Shell() {
               {greetingFor(profile.timezone)}, {preferredName(profile, '')} {greetingEmojiFor(profile.timezone)}
             </span>
           )}
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
-            <div className="hidden min-[360px]:flex">
+          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-3">
+            <Link
+              to={PATHS.mood}
+              aria-label="Open Mood & Weather check-in"
+              className="hidden min-h-[44px] items-center rounded-full px-1 transition-transform active:scale-95 min-[360px]:inline-flex"
+            >
               <OrbPair />
-            </div>
+            </Link>
             <NotificationBell />
             {days !== null && days > 0 && <span className="hidden rounded-full bg-card2 px-3 py-2 text-sm font-semibold sm:inline">day {days} of us</span>}
             <button type="button" className="btn-soft hidden !px-3 lg:inline-flex" onClick={() => setJumpOpen(true)} aria-label="Jump to a place (Ctrl or Command K)">
@@ -142,7 +161,7 @@ function Shell() {
                   {DESKTOP_LABEL_OVERRIDE[m.id] ?? m.name}
                   {badges[m.id] ? (
                     <span
-                      className={`ml-1.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-bold ${
+                      className={`ml-1.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-xs font-bold ${
                         isActive ? 'nav-badge-active' : 'bg-primary text-on-primary'
                       }`}
                     >
@@ -164,7 +183,7 @@ function Shell() {
               <span>More places</span>
               {secondaryBadgeTotal > 0 && (
                 <span
-                  className={`ml-1.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-bold ${
+                  className={`ml-1.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-xs font-bold ${
                     secondaryActive ? 'nav-badge-active' : 'bg-primary text-on-primary'
                   }`}
                 >
@@ -194,7 +213,7 @@ function Shell() {
                         </span>
                         {badges[m.id] ? (
                           <span
-                            className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-bold ${
+                            className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-xs font-bold ${
                               isActive ? 'nav-badge-active' : 'bg-primary text-on-primary'
                             }`}
                           >
@@ -212,7 +231,7 @@ function Shell() {
       </header>
 
       <PetThemeBackdrop />
-      <main className="app-main safe-x relative z-10 mx-auto max-w-5xl px-4 pb-32 pt-4 lg:pb-10">
+      <main className="app-main safe-x relative z-10 mx-auto max-w-5xl px-4 pt-4">
         <OfflineBanner />
         <Outlet />
       </main>
@@ -221,31 +240,47 @@ function Shell() {
         aria-label="Main"
         className="app-bottom-nav fixed bottom-0 inset-x-0 z-40 flex items-center justify-around gap-0.5 rounded-t-3xl px-2 pt-1.5 shadow-lift lg:hidden"
       >
-        {NAV.map((n) => (
-          <NavLink
-            key={n.to}
-            to={n.to}
-            end={n.end}
-            className={({ isActive }) =>
-              `app-bottom-nav-item flex min-h-[50px] min-w-0 flex-1 flex-col items-center justify-center rounded-full px-1 text-[11px] font-semibold leading-tight sm:min-h-[52px] sm:text-xs ${isActive ? 'bg-primary text-on-primary' : ''}`
-            }
-          >
-            <span aria-hidden="true" className="text-base leading-none sm:text-lg">{n.emoji}</span>
-            <span className="truncate">{n.label}</span>
-          </NavLink>
-        ))}
+        {NAV.map((n) => {
+          const count = n.badgeId ? (badges[n.badgeId] ?? 0) : 0
+          return (
+            <NavLink
+              key={n.to}
+              to={n.to}
+              end={n.end}
+              className={({ isActive }) =>
+                `app-bottom-nav-item relative flex min-h-[50px] min-w-0 flex-1 flex-col items-center justify-center rounded-full px-1 text-xs leading-tight sm:min-h-[52px] ${
+                  isActive ? 'bg-card2 font-bold text-primary' : 'font-semibold text-ink'
+                }`
+              }
+            >
+              <span aria-hidden="true" className="text-base leading-none sm:text-lg">{n.emoji}</span>
+              <span className="truncate">{n.label}</span>
+              {count > 0 && (
+                <span
+                  aria-label={`${count} new`}
+                  className="absolute right-1.5 top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-primary px-1 text-xs font-bold leading-none text-on-primary"
+                >
+                  {count > 9 ? '9+' : count}
+                </span>
+              )}
+            </NavLink>
+          )
+        })}
         <button
           type="button"
           onClick={() => setMoreOpen(true)}
+          aria-current={mobileMoreActive ? 'page' : undefined}
           aria-label={mobileMoreBadgeTotal > 0 ? `More (${mobileMoreBadgeTotal} waiting)` : 'More'}
-          className="app-bottom-nav-item relative flex min-h-[50px] min-w-0 flex-1 flex-col items-center justify-center rounded-full px-1 text-[11px] font-semibold leading-tight sm:min-h-[52px] sm:text-xs"
+          className={`app-bottom-nav-item relative flex min-h-[50px] min-w-0 flex-1 flex-col items-center justify-center rounded-full px-1 text-xs leading-tight sm:min-h-[52px] ${
+            mobileMoreActive ? 'bg-card2 font-bold text-primary' : 'font-semibold text-ink'
+          }`}
         >
           <span aria-hidden="true" className="text-base leading-none sm:text-lg">✨</span>
           <span className="truncate">More</span>
           {mobileMoreBadgeTotal > 0 && (
             <span
               aria-hidden="true"
-              className="absolute right-1.5 top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-on-primary"
+              className="absolute right-1.5 top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-primary px-1 text-xs font-bold leading-none text-on-primary"
             >
               {mobileMoreBadgeTotal > 9 ? '9+' : mobileMoreBadgeTotal}
             </span>
@@ -253,24 +288,45 @@ function Shell() {
         </button>
       </nav>
 
-      <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="All our little places">
-        <ul className="grid grid-cols-2 gap-2">
-          {MODULES.map((m) => (
-            <li key={m.id}>
-              <Link to={m.path} className="card2 relative flex min-h-[64px] items-center gap-2 rounded-2xl bg-card2 px-3 py-2 text-sm font-semibold">
-                <span aria-hidden="true" className="text-xl">{m.emoji}</span>
-                <span className="min-w-0 flex-1 leading-tight">{m.name}</span>
-                {badges[m.id] ? (
-                  <span className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-on-primary">
-                    {badges[m.id]}
-                  </span>
-                ) : null}
-              </Link>
-            </li>
-          ))}
-        </ul>
+      <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="More">
+        <div className="flex flex-col gap-4">
+          <section className="flex flex-col gap-2">
+            <h3 className="font-heading text-sm font-semibold text-ink-soft">quick actions</h3>
+            <div className="grid grid-cols-3 gap-2">
+              {QUICK_ACTIONS.map((a) => (
+                <Link
+                  key={a.to}
+                  to={a.to}
+                  onClick={() => setMoreOpen(false)}
+                  className="today-chip-open flex min-h-[84px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-card2 px-2 py-2.5 text-center font-heading text-xs font-semibold leading-tight text-ink transition-transform active:scale-95"
+                >
+                  <span aria-hidden="true" className="text-2xl leading-none">{a.emoji}</span>
+                  <span>{a.label}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+
+          <section className="flex flex-col gap-2">
+            <h3 className="font-heading text-sm font-semibold text-ink-soft">our places</h3>
+            <ul className="grid grid-cols-2 gap-2">
+              {MODULES.map((m) => (
+                <li key={m.id}>
+                  <Link to={m.path} className="relative flex min-h-[60px] items-center gap-2 rounded-2xl bg-card2 px-3 py-2 text-sm font-semibold text-ink">
+                    <span aria-hidden="true" className="text-xl">{m.emoji}</span>
+                    <span className="min-w-0 flex-1 leading-tight">{m.shortName ?? m.name}</span>
+                    {badges[m.id] ? (
+                      <span className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-on-primary">
+                        {badges[m.id]}
+                      </span>
+                    ) : null}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
       </Sheet>
-      <Fab />
       <JumpMenu open={jumpOpen} onClose={() => setJumpOpen(false)} />
       <NamePrompt />
       <FeelingOverlay />

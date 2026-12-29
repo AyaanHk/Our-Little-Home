@@ -391,7 +391,7 @@ export function VoiceDrawerTab() {
         {loaded.loading && !loaded.data ? (
           <div className="h-24 animate-pulse rounded-2xl bg-card2" aria-hidden="true" />
         ) : visibleNotes.length === 0 ? (
-          <EmptyState title={showFavoritesOnly ? 'No favourite voice notes yet' : 'The voice drawer is empty'}>
+          <EmptyState bare title={showFavoritesOnly ? 'No favourite voice notes yet' : 'The voice drawer is empty'}>
             {showFavoritesOnly
               ? 'Tap the heart on any voice note to keep it in favourites.'
               : biscuitEmptyCopy('voice', Number((corner?.day ?? '0').slice(-2)) || 0, petName)}

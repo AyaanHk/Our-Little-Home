@@ -306,7 +306,7 @@ export function DailySurpriseBoxTab() {
                     <LinkedText text={row.content?.body || ''} />
                   </p>
                   {rowBothDone && (
-                    <span className="surprise-together-pill self-start rounded-full px-3 py-1 text-[11px] font-semibold text-ink">
+                    <span className="surprise-together-pill self-start rounded-full px-3 py-1 text-xs font-semibold text-ink">
                       We did this 💗
                     </span>
                   )}

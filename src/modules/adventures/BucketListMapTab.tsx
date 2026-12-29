@@ -664,7 +664,7 @@ export function BucketListMapTab() {
                 <span className="truncate font-heading text-xs font-semibold text-ink sm:text-sm">
                   {group.emoji} {group.label}
                 </span>
-                <span className="shrink-0 rounded-full bg-card2 px-1.5 py-0.5 text-[10px] font-semibold text-ink-soft">
+                <span className="shrink-0 rounded-full bg-card2 px-1.5 py-0.5 text-xs font-semibold text-ink-soft">
                   {group.items.length}
                 </span>
               </div>
@@ -681,13 +681,13 @@ export function BucketListMapTab() {
                   aria-label={`Open ${group.label} places (${group.items.length})`}
                   className="adventure-deck-front wishlist-deck-card card flex w-full flex-col justify-between gap-2 !p-3 text-left"
                 >
-                  <span className="w-fit rounded-full bg-card2 px-2 py-0.5 text-[10px] font-semibold text-ink-soft">
+                  <span className="w-fit rounded-full bg-card2 px-2 py-0.5 text-xs font-semibold text-ink-soft">
                     {group.items.length} {group.items.length === 1 ? 'place' : 'places'}
                   </span>
                   <p className="line-clamp-2 break-words text-xs font-semibold leading-snug text-ink sm:text-sm">
                     {group.items[0].title}
                   </p>
-                  <span className="text-[11px] font-semibold text-primary">
+                  <span className="text-xs font-semibold text-primary">
                     Tap to open ▸
                   </span>
                 </button>

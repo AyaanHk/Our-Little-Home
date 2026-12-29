@@ -10,6 +10,7 @@ export const moduleDef: ModuleDef = {
   id: 'surprises',
   path: '/surprises',
   name: 'Surprises & Rewards',
+  shortName: 'Surprises',
   emoji: '🎁',
   blurb: 'Stars, badges and a box of surprises.',
   tabs: [

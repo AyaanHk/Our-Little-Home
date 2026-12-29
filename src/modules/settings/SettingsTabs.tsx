@@ -541,22 +541,22 @@ export function ThemeTab() {
                     ? 'bg-card2 ring-2 ring-primary'
                     : unlocked
                       ? 'bg-bg'
-                      : 'cursor-not-allowed bg-card2 opacity-60'
+                      : 'cursor-not-allowed border-2 border-dashed border-line bg-card2'
                 }`}
               >
                 <span
-                  className="accent-swatch-dot shrink-0"
+                  className={`accent-swatch-dot shrink-0 ${unlocked ? '' : 'opacity-50'}`}
                   style={{
                     background: `linear-gradient(135deg, ${t.swatch} 55%, ${bgPreview} 55%)`,
                   }}
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] leading-tight text-ink [overflow-wrap:break-word] sm:text-sm">
+                  <span className="block text-sm leading-tight text-ink [overflow-wrap:break-word]">
                     {displayLabel}
                   </span>
-                  <span className="mt-0.5 block text-[11px] font-normal text-ink-soft">
-                    {active ? 'Active' : unlocked ? (t.unlockKey === null ? 'Default' : 'Unlocked') : 'Still ours to find'}
+                  <span className="mt-0.5 block text-xs font-normal text-ink-soft">
+                    {active ? 'Active' : unlocked ? (t.unlockKey === null ? 'Default' : 'Unlocked') : '🔒 Still ours to find'}
                   </span>
                 </span>
               </button>

@@ -450,7 +450,7 @@ export function TimelinePathTab() {
                       )}
                     </div>
                     <div className="flex w-full items-center justify-end">
-                      <span className="text-[11px] font-medium text-ink-soft">
+                      <span className="text-xs font-medium text-ink-soft">
                         {isExpanded ? 'Tap to collapse ▴' : 'Tap to expand ▾'}
                       </span>
                     </div>
