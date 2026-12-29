@@ -77,7 +77,7 @@ export function WhileYouWereAwayCard() {
           type="button"
           onClick={dismiss}
           className="btn-quiet !min-h-[44px] !px-4 text-sm"
-          aria-label="Dismiss while you were away summary"
+          aria-label="Got it — dismiss while you were away summary"
         >
           Got it
         </button>

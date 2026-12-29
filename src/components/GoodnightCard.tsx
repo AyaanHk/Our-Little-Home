@@ -114,7 +114,7 @@ export function GoodnightCard() {
             type="button"
             onClick={dismiss}
             className="btn-quiet !min-h-[44px] !px-4 text-sm"
-            aria-label="Dismiss goodnight card"
+            aria-label="Hide goodnight card"
           >
             Hide
           </button>
@@ -153,9 +153,9 @@ export function GoodnightCard() {
           type="button"
           onClick={dismiss}
           className="btn-quiet shrink-0 !min-h-[44px] !px-4 text-sm"
-          aria-label="Dismiss morning tuck-in note"
+          aria-label="Sweet — dismiss morning tuck-in note"
         >
-          Sweet 💗
+          Sweet <span aria-hidden="true">💗</span>
         </button>
       </section>
     )

@@ -360,6 +360,73 @@ describe('loadCornerData single-RPC snapshot fast path', () => {
     expect(fromMock).toHaveBeenCalled()
   })
 
+  it('keeps loadCornerDataLegacy in lockstep with get_corner_snapshot filters, fields, and Sunday feelingsCount', async () => {
+    const queryCalls: Array<{ table: string; method: string; args: unknown[] }> = []
+    const trackingQuery = (table: string, result: { data: unknown; error: unknown }) => {
+      const q: Record<string, unknown> = {
+        select: (...args: unknown[]) => { queryCalls.push({ table, method: 'select', args }); return q },
+        eq: (...args: unknown[]) => { queryCalls.push({ table, method: 'eq', args }); return q },
+        neq: (...args: unknown[]) => { queryCalls.push({ table, method: 'neq', args }); return q },
+        is: (...args: unknown[]) => { queryCalls.push({ table, method: 'is', args }); return q },
+        lte: (...args: unknown[]) => { queryCalls.push({ table, method: 'lte', args }); return q },
+        gte: (...args: unknown[]) => { queryCalls.push({ table, method: 'gte', args }); return q },
+        order: (...args: unknown[]) => { queryCalls.push({ table, method: 'order', args }); return q },
+        limit: (...args: unknown[]) => { queryCalls.push({ table, method: 'limit', args }); return q },
+        then: (onFulfilled: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) =>
+          Promise.resolve(result).then(onFulfilled, onRejected),
+      }
+      return q
+    }
+
+    rpcMock.mockImplementation((name: string) => {
+      if (name === 'get_corner_snapshot') {
+        return Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'missing rpc' } })
+      }
+      if (name === 'star_total') return Promise.resolve({ data: 20, error: null })
+      return Promise.resolve({ data: [], error: null })
+    })
+    fromMock.mockImplementation((table: string) => {
+      if (table === 'letters') {
+        return trackingQuery(table, {
+          data: [{ id: 'l-leg', from_id: 'other', deliver_at: '2026-12-13T07:00:00Z', open_together: true }],
+          error: null,
+        })
+      }
+      if (table === 'voice_notes') {
+        return trackingQuery(table, {
+          data: [{ id: 'v-leg', from_id: 'other', duration_s: 9, caption: 'hi', created_at: '2026-12-13T08:00:00Z', listened_at: '2026-12-13T09:00:00Z', play_count: 2 }],
+          error: null,
+        })
+      }
+      if (table === 'capsules') {
+        return trackingQuery(table, {
+          data: [
+            { id: 'c-opened-a', author_id: 'other', title: 'Already opened by A', to: 'both', unlock_at: '2026-12-12T00:00:00Z', opened_at: null, opened_a_at: '2026-12-12T01:00:00Z', opened_b_at: null },
+            { id: 'c-waiting-a', author_id: 'other', title: 'Still waiting for A', to: 'both', unlock_at: '2026-12-12T00:00:00Z', opened_at: null, opened_a_at: null, opened_b_at: '2026-12-12T01:00:00Z' },
+          ],
+          error: null,
+        })
+      }
+      if (table === 'feelings') {
+        return trackingQuery(table, {
+          data: [{ id: 'f-1' }, { id: 'f-2' }],
+          error: null,
+        })
+      }
+      return trackingQuery(table, { data: [], error: null })
+    })
+
+    // Sunday 2026-12-13 with role 'a'
+    const res = await loadCornerData('me', 'UTC', new Date('2026-12-13T10:00:00Z'), null, 'a')
+    expect(res.usedLegacyFallback).toBe(true)
+    expect(queryCalls).toContainEqual({ table: 'events_feed', method: 'neq', args: ['type', 'capsule_sealed'] })
+    expect(res.deliveredLettersWaiting?.[0]?.open_together).toBe(true)
+    expect(res.recentVoiceNotes?.[0]).toMatchObject({ listened_at: '2026-12-13T09:00:00Z', play_count: 2 })
+    expect(res.unlockedCapsulesWaiting?.map((c) => c.id)).toEqual(['c-waiting-a'])
+    expect(res.weeklyRecap?.feelingsCount).toBe(2)
+    expect(queryCalls).toContainEqual({ table: 'feelings', method: 'neq', args: ['type', 'care-package'] })
+  })
+
   it('throws on transient network errors instead of firing 18 fallback queries', async () => {
     rpcMock.mockResolvedValueOnce({ data: null, error: { message: 'TypeError: Failed to fetch' } })
 

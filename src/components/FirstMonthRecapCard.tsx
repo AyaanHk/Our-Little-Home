@@ -123,7 +123,7 @@ export function FirstMonthRecapCard({ dismissible = true }: { dismissible?: bool
             type="button"
             onClick={handleDismiss}
             className="btn-quiet !min-h-[44px] !px-4 text-sm"
-            aria-label="Dismiss our first month recap"
+            aria-label="Hide our first month recap"
           >
             Hide
           </button>

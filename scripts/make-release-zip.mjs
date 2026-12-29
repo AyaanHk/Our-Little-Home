@@ -1,6 +1,6 @@
 /* global process, Buffer, console */
 // Zero-dependency release ZIP builder for Our Little Home (M2).
-// Excludes private/local files (.env*, *.personal.*, _test_tools/, dist/, node_modules/, .git/, *.zip)
+// Excludes private/local files (.env*, *.personal.*, _test_tools/, docs/, Notes and markdowns/, dist/, node_modules/, .git/, *.zip)
 // WITHOUT deleting or modifying any local files.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -13,7 +13,7 @@ const version = String(pkg.version || '0.0.0')
 const outArg = process.argv[2]
 const outPath = path.resolve(ROOT, outArg || `our-little-home-v${version}.zip`)
 
-const EXCLUDED_DIRS = new Set(['.git', 'node_modules', 'dist', '_test_tools', '.vite', '.cache'])
+const EXCLUDED_DIRS = new Set(['.git', 'node_modules', 'dist', '_test_tools', '.vite', '.cache', 'docs', 'Notes and markdowns'])
 
 function isExcludedRel(relPosix) {
   const parts = relPosix.split('/')

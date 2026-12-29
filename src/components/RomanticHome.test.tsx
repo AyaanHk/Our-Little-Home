@@ -48,6 +48,7 @@ import { FirstMonthRecapCard } from './FirstMonthRecapCard'
 import { GoodnightCard } from './GoodnightCard'
 import { HoldHandsPill } from './HoldHandsPill'
 import { Pup } from './Pup'
+import { TownHero } from './town/TownHero'
 import { WhileYouWereAwayCard } from './WhileYouWereAwayCard'
 
 function baseCorner(overrides: Record<string, unknown> = {}) {
@@ -244,5 +245,74 @@ describe('Stage 4 romantic components (R1, R2, R3, R6, R8)', () => {
     })
     expect(rpcMock).toHaveBeenCalledWith('save_first_month_to_timeline')
     expect(container.textContent).toContain('Saved to our Timeline ✓')
+  })
+
+  it('WCAG 2.5.3: visible button/link labels are contained inside their aria-label', async () => {
+    const assertLabelInName = (el: Element) => {
+      const label = (el.getAttribute('aria-label') ?? '').toLowerCase()
+      const clone = el.cloneNode(true) as Element
+      clone.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove())
+      const visible = (clone.textContent ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
+      if (visible) {
+        expect(label, `Expected aria-label "${label}" to contain visible text "${visible}"`).toContain(visible)
+      }
+    }
+
+    // GoodnightCard (night)
+    vi.setSystemTime(new Date('2027-01-22T23:15:00Z'))
+    cornerState.data = baseCorner({ day: '2027-01-22', goodnightTucks: [] })
+    await act(async () => {
+      root.render(<MemoryRouter><GoodnightCard /></MemoryRouter>)
+    })
+    container.querySelectorAll('button[aria-label]').forEach(assertLabelInName)
+
+    // GoodnightCard (morning)
+    vi.setSystemTime(new Date('2027-01-23T08:00:00Z'))
+    cornerState.data = baseCorner({
+      day: '2027-01-23',
+      goodnightTucks: [{ id: 't2', night_day: '2027-01-22', from_id: 'b', to_id: 'a', created_at: '2027-01-22T23:42:00Z' }],
+    })
+    await act(async () => {
+      root.render(<MemoryRouter><GoodnightCard /></MemoryRouter>)
+    })
+    container.querySelectorAll('button[aria-label]').forEach(assertLabelInName)
+
+    // WhileYouWereAwayCard
+    cornerState.data = baseCorner({ feelingsUnseen: 1 })
+    await act(async () => {
+      root.render(<MemoryRouter><WhileYouWereAwayCard /></MemoryRouter>)
+    })
+    container.querySelectorAll('button[aria-label]').forEach(assertLabelInName)
+
+    // FirstMonthRecapCard
+    vi.setSystemTime(new Date('2027-01-22T12:00:00Z'))
+    rpcMock.mockResolvedValue({
+      data: {
+        start_date: '2026-12-22',
+        recap_date: '2027-01-22',
+        hugs_count: 5,
+        top_mood: 'rose',
+        favorite_note: null,
+        best_streak: 3,
+        saved_timeline_id: null,
+      },
+      error: null,
+    })
+    await act(async () => {
+      root.render(<MemoryRouter><FirstMonthRecapCard /></MemoryRouter>)
+    })
+    container.querySelectorAll('button[aria-label]').forEach(assertLabelInName)
+
+    // TownHero building links: emoji is aria-hidden and name matches aria-label
+    await act(async () => {
+      root.render(<MemoryRouter><TownHero /></MemoryRouter>)
+    })
+    const bldgs = Array.from(container.querySelectorAll('a.bldg'))
+    expect(bldgs.length).toBeGreaterThan(0)
+    for (const a of bldgs) {
+      const tipEmoji = a.querySelector('.tip > span[aria-hidden="true"]')
+      expect(tipEmoji).not.toBeNull()
+      assertLabelInName(a)
+    }
   })
 })

@@ -3255,5 +3255,53 @@ begin
       'sealed letter must keep seal_initial';
   end;
 
+  -- =========================================================================
+  -- Section 48: Phase 9 QA function privilege lockdown (0036_phase9_qa_fixes.sql)
+  -- =========================================================================
+  declare
+    v_anon_leaks text;
+    v_trg_leaks text;
+  begin
+    -- anon cannot call the 7 locked-down SECURITY DEFINER functions; ping() stays ok
+    perform t.logout();
+    perform set_config('role', 'anon', true);
+    assert t.fails('select public.can_view_selfie(''a/x.jpg'')'), 'anon called can_view_selfie';
+    assert t.fails(format('select public.i_answered_question(%L)', gen_random_uuid())), 'anon called i_answered_question';
+    assert t.fails(format('select public.i_submitted_review(%L::date)', d0)), 'anon called i_submitted_review';
+    assert t.fails(format('select public.i_answered_quiz(%L)', gen_random_uuid())), 'anon called i_answered_quiz';
+    assert t.fails(format('select public.i_posted_selfie(%L::date)', d0)), 'anon called i_posted_selfie';
+    assert t.fails('select * from public.upcoming_capsules()'), 'anon called upcoming_capsules';
+    assert t.fails('select * from public.upcoming_letters()'), 'anon called upcoming_letters';
+    assert public.ping() = 'ok', 'anon must still be able to call ping()';
+    perform t.logout();
+
+    -- authenticated member A cannot call trigger limit_profiles(), can still call ping & countdown RPCs
+    perform t.login('A');
+    assert t.fails('select public.limit_profiles()'), 'authenticated called trigger limit_profiles()';
+    assert public.ping() = 'ok', 'authenticated must still be able to call ping()';
+    perform * from public.upcoming_capsules();
+    perform * from public.upcoming_letters();
+    perform t.logout();
+
+    -- Catalog-wide guard: ONLY ping() executable by anon; ZERO triggers executable by authenticated
+    select string_agg(p.proname, ', ' order by p.proname)
+      into v_anon_leaks
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.proname <> 'ping'
+       and has_function_privilege('anon', p.oid, 'execute');
+    assert v_anon_leaks is null, 'functions still executable by anon: ' || coalesce(v_anon_leaks, '');
+
+    select string_agg(p.proname, ', ' order by p.proname)
+      into v_trg_leaks
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.prorettype = 'trigger'::regtype
+       and has_function_privilege('authenticated', p.oid, 'execute');
+    assert v_trg_leaks is null, 'trigger functions still executable by authenticated: ' || coalesce(v_trg_leaks, '');
+  end;
+
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';
 end $$;

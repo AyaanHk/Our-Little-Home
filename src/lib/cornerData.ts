@@ -185,7 +185,7 @@ async function loadSundayRecap(day: string): Promise<WeeklyRecap | null> {
   const weekStart = weekStartFor(day)
   // Pad by 1 day for timezone offset when querying timestamptz star_ledger rows.
   const starSince = new Date(Date.parse(`${weekStart}T00:00:00Z`) - 86_400_000).toISOString()
-  const [weekSelfies, weekStars] = await Promise.all([
+  const [weekSelfies, weekStars, weekFeelings] = await Promise.all([
     rows<Pick<SelfieRow, 'author_id' | 'day' | 'status' | 'reaction'>>(
       supabase
         .from('selfies')
@@ -194,8 +194,11 @@ async function loadSundayRecap(day: string): Promise<WeeklyRecap | null> {
         .lte('day', day),
     ),
     rows<{ amount: number }>(supabase.from('star_ledger').select('amount').gte('created_at', starSince)),
+    rows<{ id: string }>(
+      supabase.from('feelings').select('id').neq('type', 'care-package').gte('created_at', starSince),
+    ),
   ])
-  return buildWeeklyRecap(weekSelfies, weekStars)
+  return buildWeeklyRecap(weekSelfies, weekStars, weekFeelings.length)
 }
 
 async function resolveTodayQuestionId(day: string, cached?: CachedQuestion | null): Promise<string | null> {
@@ -476,10 +479,10 @@ async function loadCornerDataLegacy(
         .order('created_at', { ascending: false })
         .limit(10),
     ),
-    rows<{ id: string; from_id: string; deliver_at: string }>(
+    rows<{ id: string; from_id: string; deliver_at: string; open_together?: boolean }>(
       supabase
         .from('letters')
-        .select('id, from_id, deliver_at')
+        .select('id, from_id, deliver_at, open_together')
         .eq('to_id', meId)
         .is('opened_at', null)
         .lte('deliver_at', nowIso)
@@ -494,20 +497,40 @@ async function loadCornerDataLegacy(
         .order('created_at', { ascending: false })
         .limit(20),
     ),
-    rows<{ id: string; from_id: string; duration_s: number; caption: string | null; created_at: string }>(
+    rows<{
+      id: string
+      from_id: string
+      duration_s: number
+      caption: string | null
+      created_at: string
+      listened_at?: string | null
+      play_count?: number
+    }>(
       supabase
         .from('voice_notes')
-        .select('id, from_id, duration_s, caption, created_at')
+        .select('id, from_id, duration_s, caption, created_at, listened_at, play_count')
         .eq('to_id', meId)
         .gte('created_at', since)
         .order('created_at', { ascending: false })
         .limit(5),
     ),
-    rows<{ id: string; author_id: string; title?: string | null; to?: string | null; unlock_at: string; opened_at: string | null }>(
-      supabase.from('capsules').select('id, author_id, title, to, unlock_at, opened_at').lte('unlock_at', nowIso),
+    rows<{
+      id: string
+      author_id: string
+      title?: string | null
+      to?: string | null
+      unlock_at: string
+      opened_at: string | null
+      opened_a_at?: string | null
+      opened_b_at?: string | null
+    }>(
+      supabase
+        .from('capsules')
+        .select('id, author_id, title, to, unlock_at, opened_at, opened_a_at, opened_b_at')
+        .lte('unlock_at', nowIso),
     ),
     rows<{ id: string; created_at?: string }>(supabase.from('notes').select('id, created_at').neq('author_id', meId).eq('is_draft', false).is('deleted_at', null).gte('created_at', since)),
-    rows<FeedEvent>(supabase.from('events_feed').select('id, type, actor_id, payload, created_at').order('created_at', { ascending: false }).limit(8)),
+    rows<FeedEvent>(supabase.from('events_feed').select('id, type, actor_id, payload, created_at').neq('type', 'capsule_sealed').order('created_at', { ascending: false }).limit(8)),
     rows<CornerData['upcomingLetters'][number]>(supabase.rpc('upcoming_letters')),
     rows<CornerData['upcomingCapsules'][number]>(supabase.rpc('upcoming_capsules')),
     loadOnThisDayCountLegacy(day, timeZone),

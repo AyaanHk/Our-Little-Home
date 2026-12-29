@@ -127,7 +127,7 @@ export function TownHero() {
               aria-label={`${m.name}: ${m.blurb}${count ? ` (${count} new)` : ''}`}
             >
               <span className="tip rounded-full bg-card px-3 py-1 font-heading text-sm font-medium text-ink shadow-soft">
-                {m.emoji} {m.name}
+                <span aria-hidden="true">{m.emoji}</span> {m.name}
               </span>
               {count > 0 && (
                 <span aria-hidden="true" className="absolute -right-1 top-0 flex h-6 min-w-[24px] items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-on-primary shadow-soft">

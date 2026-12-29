@@ -1,5 +1,29 @@
 > **Release note (`v0.8.4` → `v0.8.8`):** Versions `0.8.5`, `0.8.6`, `0.8.7`, and `0.8.8` were built and verified locally as four separate staged passes (Full Audit Stages 1–4) and are published together in a single commit at `v0.8.8` rather than pushed one by one. `0.9.0` remains reserved for Phase 9.
 
+# Changes — Version 0.9.0 (Phase 9 Pre-Launch Release Candidate)
+
+- **Database & RLS Hardening (`0036_phase9_qa_fixes.sql`, `reset_before_launch.sql`, `rls_test.sql` Section 48, `.github/workflows/sql-rls.yml`):**
+  - Locked down **7 `SECURITY DEFINER` helper/countdown functions** left executable by `PUBLIC`/`anon` from `0001_init.sql` (`can_view_selfie`, `i_answered_question`, `i_submitted_review`, `i_answered_quiz`, `i_posted_selfie`, `upcoming_capsules`, `upcoming_letters`), re-granting them explicitly to `authenticated` and `service_role`.
+  - Revoked direct `EXECUTE` on trigger function `limit_profiles()` from `public`, `anon`, and `authenticated` (Mode B auto-grant hardening), keeping harmless keep-alive `ping()` as the **only** `anon`-callable public function across all 155 functions.
+  - Synced `supabase/reset_before_launch.sql` to `0001`–`0036`, added **Section 48** (including catalog-wide `anon` & trigger privilege assertions) to `supabase/tests/rls_test.sql`, and aligned `storage.foldername(text)` in `.github/workflows/sql-rls.yml` with `_test_tools/stub_base.sql`.
+- **Snapshot vs Legacy Fallback Lockstep (`src/lib/cornerData.ts`, `src/lib/coreInfra.test.tsx`):**
+  - Aligned `loadCornerDataLegacy` and `loadSundayRecap` with `get_corner_snapshot`: added `.neq('type', 'capsule_sealed')` on `events_feed`, selected `open_together` on `letters`, `listened_at`/`play_count` on `voice_notes`, and `opened_a_at`/`opened_b_at` on `capsules`, and fetched non-care-package `weekFeelingsCount` for Sunday recaps (with regression test).
+- **WCAG 2.5.3 Label-in-Name Accessibility Fixes:**
+  - Updated `GoodnightCard.tsx` (`Hide goodnight card`, `Sweet — dismiss morning tuck-in note`, emoji `aria-hidden="true"`), `FirstMonthRecapCard.tsx` (`Hide our first month recap`), `WhileYouWereAwayCard.tsx` (`Got it — dismiss while you were away summary`), `TownHero.tsx` (building tooltip emoji `aria-hidden="true"`), and `HomePage.tsx` (mobile grid tile `aria-label` uses `m.shortName ?? m.name` to match visible short labels like `"Our World"`), with regression test in `src/components/RomanticHome.test.tsx`.
+- **Fresh-Install Docs & Launch Readiness:**
+  - Audited and updated `README.md` for `v0.9.0`: replaced removed floating heart mention with **More** sheet quick actions, aligned `10` automatic room & puppy treasures, updated Secret Wishlist approval wording, updated Stars milestone ladder (`200` → `10,000`) & generic pet wording, listed all 8 themes in exact order with Cozy Paws at Pet Level 15, added migration `0036_phase9_qa_fixes.sql` and `v0.8.8`/`v0.8.9` → `v0.9.0` upgrade note, clarified the 33-table Backup ZIP exclusions, added `npm run zip:release`, and added a beginner-friendly **"First 15 Minutes After Deploying"** guide.
+  - Updated `PHASE9_REAL_DEVICE_LAUNCH_CHECKLIST.md` to reference all 36 migrations (`0001`–`0036`).
+- **Verification Summary (Sections 4.0–4.7):**
+  - `npx tsc --noEmit`, `npm run typecheck:functions`, `npm run lint` — all passed (0 errors, 0 warnings).
+  - `npx vitest run` — **70/70 test files, 366/366 tests passed** (including 5-file `0.9.0` version sync test).
+  - `npm run build` (mock env) — succeeded with `0` `.map` files and `0` `heic2any` in `dist/precache-manifest.json`.
+  - PGlite 7-check DB & RLS suite — **7/7 passed (36 migrations)**; 37 tables (0 without RLS), 31 realtime tables, 0 `anon`/`PUBLIC` table grants, only `ping()` callable by `anon`.
+  - Headless Chrome QA — **410/410** layout combos (0 issues/errors), **256/256** WCAG AA ≥ 4.5:1 contrast checks (`missing: 0`), keyboard/focus-trap/reduced-motion/Night checks passed.
+  - Lighthouse (gzip): Login `/` Mobile `94/100/100` & Desktop `100/100/100`; Signed-in Home `/` Desktop `100/100/96` (only mock `wss://mock.supabase.co` console error).
+  - Secrets/tracker scan: **0** secrets, **0** trackers; `npm audit --omit=dev`: **0 vulnerabilities**; clean release ZIP built via `npm run zip:release` with zero leaked local/secret files.
+- **Version sync:** Bumped to **`0.9.0`** across `src/lib/version.ts`, `package.json`, `package-lock.json` (both fields), `public/sw.js` (`sw-version` & `SHELL_CACHE`), and `README.md`.
+- **Deferred post-launch `v1.1` ideas (Section 18, not built in `v0.9.0`):** One-time friendly pet onboarding tour, optional evening "thinking of you" nudge, shared playlist shelf (`https://` links only), and "Our Year in Review" annual recap page.
+
 # Changes — Version 0.8.9 (Design & Mobile Polish + Configurable Goodnight Mode)
 
 - **Foundations (Part 1):**

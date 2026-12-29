@@ -121,7 +121,7 @@ export function HomePage() {
                 <Link
                   key={m.id}
                   to={m.path}
-                  aria-label={`${m.name}: ${m.blurb}${count ? ` (${count} new)` : ''}`}
+                  aria-label={`${m.shortName ?? m.name}: ${m.blurb}${count ? ` (${count} new)` : ''}`}
                   className="today-chip-open relative flex min-h-[100px] flex-col items-center justify-center gap-2 rounded-2xl bg-card p-3 text-center transition-transform active:scale-95"
                 >
                   <span
