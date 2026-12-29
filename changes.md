@@ -1,3 +1,96 @@
+> **Release note (`v0.8.4` → `v0.8.8`):** Versions `0.8.5`, `0.8.6`, `0.8.7`, and `0.8.8` were built and verified locally as four separate staged passes (Full Audit Stages 1–4) and are published together in a single commit at `v0.8.8` rather than pushed one by one. `0.9.0` remains reserved for Phase 9.
+
+# Changes — Version 0.8.8 (Full Audit Stage 4 — Romantic Upgrades)
+
+- **Database & RLS (`0035_romantic_upgrades.sql`, `reset_before_launch.sql`, `rls_test.sql` Section 47):**
+  - **(R1)** Added `public.anniversary_first_notes()` RPC returning each member's earliest surviving non-draft `'sweet'` note (blocks drafts, deleted notes, strangers, and `anon`).
+  - **(R2)** Added `public.goodnight_tucks` table (RLS member-only SELECT, revoked direct writes, Realtime publication) + quiet `public.tuck_partner_in(p_night_day date)` RPC (1 per person per night, zero push spam) + `public.snapshot_goodnight(p_day)` merged into `get_corner_snapshot()` (`REALTIME_TABLES` `30 → 31`).
+  - **(R5)** Added `public.complete_daily_surprise_dare(p_surprise_id uuid)` RPC idempotently appending `auth.uid()` to `content->'completed_by'` on `'challenge'` surprises.
+  - **(R8)** Added DB-side `public.first_month_recap()` RPC (aggregates month-1 hugs/warmth, top mood color, favorite sweet note, and best consecutive streak without >1,000-row client caps) and advisory-locked `public.save_first_month_to_timeline()` RPC so strictly one Timeline row is ever created even if both tap simultaneously.
+  - **(R10)** Added nullable `public.letters.seal_initial` (`1–2` chars, whitespace normalized to `null`) and preserved it inside `letters_guard()` so older letters stay untouched.
+- **Romantic UI Upgrades (`R1–R10`, all soft, optional, dismissible, reduced-motion safe, WCAG ≥ 4.5:1):**
+  - **(R1)** Real calendar anniversary brings drifting hearts in the town/sky header, a tiny party hat on the puppy, and a sealed same-day keepsake envelope quoting each person's first sweet note (`DayMilestoneBanner`, `Pup`, `Particles`).
+  - **(R2)** Gentle goodnight dim (11 PM–6 AM local; after midnight maps to yesterday's night) with `"Tuck {name} in 🌙"`, morning `"{name} tucked you in at {time}"` banner, and two cozy blankets on the sleeping puppy when both tuck each other in (`GoodnightCard`, `Pup`).
+  - **(R3)** Once-per-local-day `"While you were away"` summary card on Home listing only unlocked/visible happenings — hidden when quiet and never reveals sealed/hidden items (`WhileYouWereAwayCard`, `src/lib/romantic.ts`).
+  - **(R4)** Matching dawn / day / sunset / night sky gradients (`data-sky`) across `TownHero` and `SkyHeader`, keeping `SkyHeader` text ≥ 4.5:1 across all 8 themes in Day & Night.
+  - **(R5)** `"I did it 💗"` button on Tiny Dare surprises and `"We did this 💗"` stamp on both today's card and completed Past Surprises (`DailySurpriseBoxTab`).
+  - **(R6)** Ephemeral `"Hold {name}'s hand"` live heart pill when both are online (Supabase Realtime broadcast — zero DB storage), pointer press-and-hold + keyboard toggle, gentle edge glow pulse, and guarded vibration (`HoldHandsPill`, `CornerData`).
+  - **(R7)** Optional `"because…"` line (`maxLength={280}`) on `SendFeelingTab`, saved to `feelings.note` (including offline queue) and shown warmly in Recent feelings & `FeelingOverlay`.
+  - **(R8)** `"Our first month"` recap card unlocked 1 calendar month after `start_date` (`2027-01-22`), dismissible on Home and always available in `Memories → On This Day`, with single-entry `"Save to our Timeline"` button (`FirstMonthRecapCard`).
+  - **(R9)** Softer waiting wording across quiz, This or That, daily question, weekly review, mailbox, capsules, wishlist, wishes, badges, unlockables, and theme cards (`"Saving your spot until {name} gets here ☁️"`, `"Still ours to find ✨"`).
+  - **(R10)** Reusable `<WaxSealHold />` press-and-hold (plus tap & keyboard) wax-heart seal stamped with sender's initial when sealing/opening letters in `MailboxTab`; older letters without `seal_initial` still open cleanly.
+- **Extra P5 Tap-Target Polish:** Raised remaining `40 px` controls (`NotesTab` Cards/Table, `SecretWishlistTab` filter pills, `CozyDateTimePicker` arrows, and `ThemeTab` `"See unlock milestones →"`) to ≥ `44 px`.
+- **Backup & Version Sync:** Added `goodnight_tucks` to `EXPORT_TABLES` and synced version **`0.8.8`** across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`. (`0.9.0` stays reserved for Phase 9.)
+
+# Changes — Version 0.8.7 (Full Audit Stage 3 — Room to Breathe)
+
+- **Both Phone & Desktop:**
+  - **(B1)** Added `<ModuleHeaderAction>` portal in `ModuleRoute.tsx` and removed redundant repeated page-title banner cards across 11 tabs (`CapsuleVaultTab`, `TimelinePathTab`, `CorkboardTab`, `OnThisDayTab`, `BucketListMapTab`, `AdventureWheelTab`, `GoalsGardenTab`, `SecretWishlistTab`, `KnowMeQuizTab`, `ThisOrThatTab`, `UsTriviaTab`), saving ~100 px vertically on phones while keeping primary action buttons right in the header.
+  - **(B2)** Renamed the second `"today"` heading on Home (`RightNow.tsx`) to `"right now"`.
+  - **(B3)** Replaced `<fieldset><legend>` on `ThemeTab` (`"How should it look?"`) with `<section aria-labelledby>` + `<h2>` so the heading sits cleanly inside the card.
+  - **(B4)** Styled `"Initial only"` on Profile as a soft button (`btn-soft`) with an active ring so it doesn't compete with `"Upload photo"`.
+- **Phone Improvements:**
+  - **(P1)** Hidden the floating heart FAB on `/settings` routes and added passive scroll shrink/fade (respects `prefers-reduced-motion`).
+  - **(P2)** Moved the Notifications module expand/collapse chevron into the main header row (removed the tall bottom arrow strip).
+  - **(P3)** `KnowMeQuizTab` shows unanswered questions first and collapses previously-answered questions behind `"Past answered questions (N)"` (keeping questions answered in the current session visible).
+  - **(P4)** Hid `<OrbPair />` visually below `360 px` so the app title displays without clipping at `320 px`, and arranged Home's Today chips into a tidy 2-column grid on phones.
+  - **(P5)** Enlarged small tap targets (`quiz-reaction-btn`, `"Read full note"`, wheel filters/actions, `"Clear removed"`, `"Show all"`) to ≥ 44 px.
+  - **(P6)** `WeatherTab` collapses to 2 weeks by default until older history exists, with a `"Show all 8 weeks"` toggle.
+- **Desktop & Laptop Improvements:**
+  - **(D1)** `HomePage` shows the first line of the top `On This Day` memory in Caveat handwriting inside the Home card.
+  - **(D2)** Added `.field-cap` (`max-width: 560px`) to standalone long text inputs (`QuestionTab`, `ReviewTab`).
+  - **(D3)** Paired `SecurityTab`, `AboutTab`, `JarTab`, and `OrbTab` into balanced two-column desktop layouts (`lg:grid-cols-2`).
+  - **(D4)** Moved the puppy's thought bubble above his head inside `<Wanderer />` so it travels with him and never covers his paws.
+  - **(D5)** Stacked `"Recent star moments"` under `"Where our stars came from"` in the right column of `StarsTab`.
+  - **(D6)** Aligned every feeling button's emoji on the same horizontal baseline in `SendFeelingTab`.
+
+# Changes — Version 0.8.6 (Full Audit Stage 2 — Fix Real Bugs & Edge Cases)
+
+- **Database & RLS (`0034_audit_hardening.sql`, `reset_before_launch.sql`, `rls_test.sql` Sections 46d–46h):**
+  - **(S2)** `pick_daily_surprise_memory()` now includes `source_table` and `source_id`, backfills existing memory surprises, and adds delete/update/restore triggers across `notes`, `gratitude_items`, `timeline_events`, `wishlist_items`, and `bucket_places` so deleted memories are gently scrubbed (`"This memory was tucked away ☁️"`) and restored if undone.
+  - **(S11)** Added internal `public.quiet_push_queue` table (counts/types only — zero private text) for single morning quiet-hours summary delivery.
+  - **(S18 / S10)** Added `wishlist_items.revealed_at` (+ trigger), owner-only Realtime `public.module_seen` table, updated `snapshot_play_adventures()`, `snapshot_reach_out()`, and `get_corner_snapshot()` to count only unread notes, promises, and revealed wishes, and added `latestPartnerNoteAt`.
+  - **(M3)** Added `profiles_timezone_guard()` validating `profiles.timezone` against `pg_timezone_names` (and safely resetting any invalid row to `'UTC'`).
+  - **(M8)** Rewrote the all-time best-streak loop in `show_up_streak_summary()` to an O(n) single-pass sliding window matching the exact weekly-grace semantics (including Sunday→Monday ISO week boundaries).
+- **Edge Functions & Notifications:**
+  - **(S11)** Aligned all 3 parity files (`src/lib/notifications.ts`, `_shared/webpush.ts`, `send-push/index.ts`) so `unlockables`, `surpriseBox`, and `badges` keep in-app alerts ON and phone push **OFF** by default. Hidden no-op push switches for `streaks`, `room`, `trivia`, `unlockables`, and `badges` in `NotificationsTab.tsx`. `send-push` now queues quiet-hours types into `quiet_push_queue`, and `notify-due` atomically claims and sends one gentle morning summary (`"Good morning ☀️"`).
+  - **(S15)** `cleanup-selfies` now orders paginated reference queries by `id` ascending and aborts the entire orphan sweep if any table lookup fails.
+- **App Bug Fixes, Contrast & Cleanup:**
+  - **(S1)** Real calendar anniversary matching (`anniversaryBannerForDay` using `addMonthsClamped`) in `DayMilestoneBanner.tsx` (handles leap years and Feb 29 start dates).
+  - **(S3)** Timezone-aware dates & filenames in `exportZip.ts` (`runFullExport`, `runMemoriesExport`, and Markdown keepsakes) and `GoalsGardenTab.tsx`.
+  - **(S4)** Separate offset paging ordered by `created_at desc, id desc` in `JarTab.tsx` (never skips duplicate timestamps past 100 items); `NotesTab.tsx` auto-loads remaining pages whenever a filter/search is active.
+  - **(S8)** `NoteCard.tsx` now passes custom profile photo avatars to `<Avatar>`.
+  - **(S9)** Parameterized `biscuitEmptyCopy()` with the live pet name across `NotificationBell`, `MailboxTab`, `PromisesTab`, `SendFeelingTab`, `VoiceDrawerTab`, and `ModuleRoute`.
+  - **(S10)** `NotificationBell.tsx` checks `latestPartnerNoteAt` timestamps instead of comparing UTC date strings against local `day`.
+  - **(S12)** `CornerData.tsx` calls `sync_rewards()` once per user per local day on app open and toasts newly earned badges.
+  - **(S13)** Fixed all 5 low-contrast areas (calendar numbers in night mode, Today chip avatar initials, `"Locked"` badges, locked treasure hints, and Score/Matches chips in night mode) so text stays full opacity and meets WCAG AA ≥ 4.5:1 across all 8 themes in Day & Night.
+  - **(S14)** `AuthProvider.tsx` unsubscribes this device's push subscription, removes its `push_subscriptions` row, clears per-user local drafts, and calls `supabase.auth.signOut({ scope: 'local' })`.
+  - **(S16)** Added inline confirmations before `Redeem 🎟️` (`PromisesTab`) and `"Back to dreaming"` (`BucketListMapTab`), per-user note draft persistence (`NoteComposer`, `"I kept your words safe 💗"`), and quiet-hours save on blur / button (`NotificationsTab`).
+  - **(S17)** `pickVoiceMimeType()` now prefers `audio/mp4` (`.m4a`) before `audio/webm` for older iPhone compatibility while keeping existing `.webm` clips playable.
+  - **(S18)** Visiting Daily Notes, Little Promises, or Secret Wishlist marks `module_seen` so badges clear cleanly and count unread items only (`REALTIME_TABLES` `29 → 30`).
+  - **(M1–M10)** Added `cron.job` check guide to `README.md`, zero-dependency `scripts/make-release-zip.mjs` (`npm run zip:release`), removed unused `isRoomItemKey`, `unlockedAccentThemes`, and `mood_note` queue kind, corrected Lavender Dream on `STAR_LADDER` (`7,500` stars), added keyboard arrow-key panning + `+`/`-` zoom + `Home` center on `AvatarCropSheet.tsx` (keeping the 4 visual arrow buttons removed per user preference), and fixed `_test_tools/harness.mjs` to use `'olc-theme'`.
+
+# Changes — Version 0.8.5 (Full Audit Stage 1 — Protect Our Words)
+
+- **Database & RLS (`0034_audit_hardening.sql`, `reset_before_launch.sql`, `rls_test.sql` Section 46):**
+  - **(C3)** Added internal `public.goal_water_requests` table and replaced `water_goal(uuid)` with idempotent `water_goal(p_goal_id uuid, p_request_id uuid default null)` so retries never double-water while keeping 1-arg compatibility and no ambiguous overload.
+  - **(C3 / M3 preview)** Updated `notes_guard()` to reject future `created_at > now() + 5m`, clamp slight clock skew to `now()`, preserve past timestamps on queued offline inserts, and block modifying `created_at` on `UPDATE` (draft publishing still resets `created_at` to `now()`).
+  - **(C5)** Added server-side delete guards: bloomed goals stay forever (`goals_delete_guard`), and `security definer` triggers (`quiz_questions_delete_guard`, `this_or_that_pairs_delete_guard`) block deleting questions or pairs once the other person has answered them.
+- **Data Safety & Offline Reliability:**
+  - **(C1)** `AuthProvider.tsx` now keeps the current screen and typed edits alive during temporary refresh failures (showing the compact offline/degraded banner instead of replacing the app), skips redundant `SIGNED_IN` reloads for the same ready user, and caches sanitized profile/settings per user for offline cold starts (cleared on sign-out and lost membership).
+  - **(C2)** Honest Full Backup & Memories ZIP exports (`exportZip.ts`, `BackupExportTab.tsx`): total table failure throws and downloads nothing; partial table or unexpected media failure downloads with a clear warning naming missing tables/files and does NOT update the last-backed-up timestamp; expected expired 24-hour selfies are separated from real failures.
+  - **(C3)** Pre-generated client UUIDs before first insert across `NoteComposer`, `JarTab`, `SendFeelingTab`, and `GoalsGardenTab` (`p_request_id`); single-flight `flushOfflineQueue` + `syncPromiseRef`; permanent server rejections drop cleanly with a gentle notice; temporary errors (including expired JWT) stay queued; auto-sync on app open; **Discard** button with confirmation; `OrbTab` forwards real errors to `isLikelyOfflineError()`.
+  - **(C6)** Added build-time `dist/precache-manifest.json` generator in `vite.config.ts` (excluding `heic2any` and source maps) and updated `public/sw.js` to precache the real app shell, keep the old cache until install finishes, and serve the cozy offline page instead of a blank screen if an entry script is missing.
+- **Layout & Small Fixes:**
+  - **(C4)** Switched phone ↔ desktop layout breakpoint to `1,024 px` (`lg:`) across `Layout.tsx`, `Fab.tsx`, and `TodayRibbon.tsx`, shortened `"Time Capsule & Memories"` to `"Memories"` in the desktop nav, and tightened desktop nav gaps so `"More places"` stays inside the page column.
+  - **(C5)** Added inline `"Delete / Keep"` confirmations across `GoalsGardenTab`, `KnowMeQuizTab`, `ThisOrThatTab`, `BucketListMapTab`, `AdventureWheelTab`, and `SecretWishlistTab`; hid Delete on bloomed goals and partner-answered quiz/pair items.
+  - **(S5)** `PillTabs.tsx` scrolls the active tab horizontally without moving the page vertically and renders soft edge fades.
+  - **(S6)** Softened `@keyframes stamp-in` from `scale(2.2)` to `scale(1.3)` and clipped overflow on promise coupons and note cards.
+  - **(S7)** `TheRoomTab.tsx` filters unlock reveals to room items and formats labels via `unlockableMetaFor()` so raw code keys never appear.
+- **Version sync:** Bumped to `0.8.5` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.8.4 (Phase 8 Audit Hardening & Polish)
 
 - **Database & RLS Hardening (`0033_phase8_audit_hardening.sql`, `reset_before_launch.sql`, `rls_test.sql` Section 45):**

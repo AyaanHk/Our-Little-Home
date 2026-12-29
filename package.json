@@ -1,7 +1,7 @@
 {
   "name": "our-little-corner",
   "private": true,
-  "version": "0.8.4",
+  "version": "0.8.8",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck:functions": "tsc -p tsconfig.functions.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "zip:release": "node scripts/make-release-zip.mjs"
   },
   "dependencies": {
     "@fontsource-variable/fredoka": "^5.3.1",

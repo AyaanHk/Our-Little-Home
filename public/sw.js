@@ -1,12 +1,16 @@
 /* global self, URL, setTimeout, caches, fetch, Response */
-// sw-version: 0.8.4
+// sw-version: 0.8.8
 // Our Little Home — Web Push + safe offline app-shell service worker (Phase 8)
-// - Network-first for HTML navigations with warm offline fallback.
+// - Precaches build-generated app shell (JS/CSS/fonts/icons; excludes heic2any).
+// - Keeps the old cache until the new one is completely stored.
+// - Network-first for HTML navigations; falls back to cached index.html ONLY if
+//   its entry scripts are cached, otherwise shows the warm offline page.
 // - Stale-while-revalidate for same-origin static assets.
 // - NEVER caches Supabase API, Storage, Auth, Functions, or signed URLs.
 
-const SHELL_CACHE = 'olc-shell-v0.8.4'
+const SHELL_CACHE = 'olc-shell-v0.8.8'
 const SHELL_URLS = ['./', './index.html', './manifest.webmanifest']
+const PRECACHE_MANIFEST_URL = './precache-manifest.json'
 const OFFLINE_HTML =
   '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
   '<title>Our Little Home — Offline</title>' +
@@ -46,6 +50,29 @@ function isNeverCacheUrl(rawUrl) {
   }
 }
 
+function extractLocalScriptSrcs(html) {
+  const out = []
+  const re = /<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi
+  let m
+  while ((m = re.exec(html)) !== null) {
+    const raw = m[1].trim()
+    if (/^https?:\/\//i.test(raw) || raw.startsWith('//')) continue
+    const idx = raw.indexOf('assets/')
+    const norm = idx >= 0 ? `./${raw.slice(idx)}` : raw.startsWith('./') ? raw : `./${raw.replace(/^\/+/, '')}`
+    if (!out.includes(norm)) out.push(norm)
+  }
+  return out
+}
+
+function offlineFallbackResponse() {
+  return typeof Response !== 'undefined'
+    ? new Response(OFFLINE_HTML, {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      })
+    : undefined
+}
+
 function isStaticAsset(rawUrl) {
   try {
     const p = new URL(rawUrl).pathname
@@ -55,15 +82,55 @@ function isStaticAsset(rawUrl) {
   }
 }
 
+async function precacheShell() {
+  let urls = SHELL_URLS.slice()
+  let manifestBody = null
+  if (typeof fetch !== 'undefined') {
+    try {
+      const manifestRes = await fetch(PRECACHE_MANIFEST_URL, { cache: 'no-store' })
+      if (manifestRes && manifestRes.ok) {
+        const parsed = await manifestRes.json()
+        if (parsed && Array.isArray(parsed.assets)) {
+          const filtered = parsed.assets.filter(
+            (u) => typeof u === 'string' && !/heic2any/i.test(u) && !u.endsWith('.map'),
+          )
+          urls = Array.from(new Set([...SHELL_URLS, ...filtered]))
+          manifestBody = JSON.stringify({
+            version: parsed.version,
+            assets: filtered,
+            entryScripts: Array.isArray(parsed.entryScripts)
+              ? parsed.entryScripts.filter((u) => typeof u === 'string' && !/heic2any/i.test(u))
+              : [],
+          })
+        }
+      }
+    } catch {
+      // Dev mode or manifest missing — fall back to SHELL_URLS.
+    }
+  }
+
+  const cache = await caches.open(SHELL_CACHE)
+  await cache.addAll(urls)
+  if (manifestBody && typeof Response !== 'undefined') {
+    await cache.put(
+      PRECACHE_MANIFEST_URL,
+      new Response(manifestBody, { headers: { 'content-type': 'application/json' } }),
+    )
+  }
+}
+
 self.addEventListener('install', (event) => {
-  self.skipWaiting()
   if (typeof caches !== 'undefined') {
     event.waitUntil(
-      caches
-        .open(SHELL_CACHE)
-        .then((cache) => cache.addAll(SHELL_URLS))
-        .catch(() => undefined),
+      precacheShell()
+        .then(() => self.skipWaiting())
+        .catch(() => {
+          // Leave the previous cache active if precaching fails mid-update.
+          return undefined
+        }),
     )
+  } else {
+    self.skipWaiting()
   }
 })
 
@@ -72,18 +139,61 @@ self.addEventListener('activate', (event) => {
     typeof caches !== 'undefined'
       ? caches
           .keys()
-          .then((keys) =>
-            Promise.all(
+          .then((keys) => {
+            if (!keys.includes(SHELL_CACHE)) return undefined
+            return Promise.all(
               keys
                 .filter((k) => k.startsWith('olc-shell-') && k !== SHELL_CACHE)
                 .map((k) => caches.delete(k)),
-            ),
-          )
+            )
+          })
           .catch(() => undefined)
       : Promise.resolve()
 
   event.waitUntil(cleanup.then(() => self.clients.claim()))
 })
+
+async function matchOfflineNavigation() {
+  const cache = await caches.open(SHELL_CACHE)
+  const cachedHtml = await cache.match('./index.html')
+  if (!cachedHtml) return offlineFallbackResponse()
+
+  let htmlText = ''
+  try {
+    htmlText = await cachedHtml.clone().text()
+  } catch {
+    return offlineFallbackResponse()
+  }
+
+  const requiredScripts = extractLocalScriptSrcs(htmlText)
+  if (requiredScripts.length === 0) {
+    try {
+      const mRes = await cache.match(PRECACHE_MANIFEST_URL)
+      if (mRes) {
+        const parsed = await mRes.json()
+        if (parsed && Array.isArray(parsed.entryScripts)) {
+          for (const s of parsed.entryScripts) {
+            if (typeof s === 'string' && !requiredScripts.includes(s)) requiredScripts.push(s)
+          }
+        }
+      }
+    } catch {
+      return offlineFallbackResponse()
+    }
+  }
+
+  if (requiredScripts.length === 0) {
+    return offlineFallbackResponse()
+  }
+
+  const scopeUrl = self.registration.scope
+  for (const scriptUrl of requiredScripts) {
+    const absUrl = new URL(scriptUrl, scopeUrl).href
+    const hit = (await cache.match(scriptUrl)) || (await cache.match(absUrl))
+    if (!hit) return offlineFallbackResponse()
+  }
+  return cachedHtml
+}
 
 self.addEventListener('fetch', (event) => {
   if (typeof caches === 'undefined' || typeof fetch === 'undefined') return
@@ -104,21 +214,7 @@ self.addEventListener('fetch', (event) => {
           }
           return res
         })
-        .catch(() =>
-          caches
-            .open(SHELL_CACHE)
-            .then((c) => c.match('./index.html'))
-            .then(
-              (cached) =>
-                cached ||
-                (typeof Response !== 'undefined'
-                  ? new Response(OFFLINE_HTML, {
-                      status: 200,
-                      headers: { 'content-type': 'text/html; charset=utf-8' },
-                    })
-                  : undefined),
-            ),
-        ),
+        .catch(() => matchOfflineNavigation()),
     )
     return
   }

@@ -12,8 +12,76 @@ interface AuthValue {
   /** The other person in the corner. */
   other: Profile | null
   settings: AppSettings | null
+  /** True when we kept a loaded/cached profile alive after a temporary refresh failure. */
+  connectionDegraded: boolean
   refresh: () => Promise<void>
   signOut: () => Promise<void>
+}
+
+interface CachedAuthState {
+  profile: Profile
+  other: Profile | null
+  settings: AppSettings | null
+  cachedAt: string
+}
+
+const AUTH_CACHE_PREFIX = 'olc-auth-cache|'
+
+function sanitizeProfile(p: Profile): Profile {
+  const copy = { ...p } as Profile & { push_subscriptions?: unknown }
+  delete copy.push_subscriptions
+  return copy
+}
+
+function writeAuthCache(userId: string, profile: Profile, other: Profile | null, settings: AppSettings | null): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    const payload: CachedAuthState = {
+      profile: sanitizeProfile(profile),
+      other: other ? sanitizeProfile(other) : null,
+      settings,
+      cachedAt: new Date().toISOString(),
+    }
+    localStorage.setItem(`${AUTH_CACHE_PREFIX}${userId}`, JSON.stringify(payload))
+  } catch {
+    // Ignore storage quota or private browsing errors.
+  }
+}
+
+function readAuthCache(userId: string): CachedAuthState | null {
+  if (typeof localStorage === 'undefined') return null
+  try {
+    const raw = localStorage.getItem(`${AUTH_CACHE_PREFIX}${userId}`)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<CachedAuthState> | null
+    if (!parsed?.profile || parsed.profile.id !== userId) return null
+    return {
+      profile: parsed.profile,
+      other: parsed.other ?? null,
+      settings: parsed.settings ?? null,
+      cachedAt: typeof parsed.cachedAt === 'string' ? parsed.cachedAt : '',
+    }
+  } catch {
+    return null
+  }
+}
+
+function clearAuthCache(userId?: string): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    if (userId) {
+      localStorage.removeItem(`${AUTH_CACHE_PREFIX}${userId}`)
+      return
+    }
+    const keys: string[] = []
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i)
+      if (k && k.startsWith(AUTH_CACHE_PREFIX)) keys.push(k)
+    }
+    for (const k of keys) localStorage.removeItem(k)
+  } catch {
+    // Ignore storage errors.
+  }
 }
 
 const AuthContext = createContext<AuthValue | null>(null)
@@ -34,8 +102,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [other, setOther] = useState<Profile | null>(null)
   const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [connectionDegraded, setConnectionDegraded] = useState(false)
   const sessionRef = useRef<Session | null>(null)
   const loadSeqRef = useRef(0)
+  const readyUserIdRef = useRef<string | null>(null)
   const claimedUserIdRef = useRef<string | null>(null)
   const claimInFlightRef = useRef<{
     userId: string
@@ -46,13 +116,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const seq = ++loadSeqRef.current
     sessionRef.current = session
     if (!session) {
+      clearAuthCache()
+      readyUserIdRef.current = null
       claimedUserIdRef.current = null
       claimInFlightRef.current = null
       setProfile(null)
       setOther(null)
       setSettings(null)
+      setConnectionDegraded(false)
       setStatus('signed-out')
       return
+    }
+
+    if (readyUserIdRef.current && readyUserIdRef.current !== session.user.id) {
+      readyUserIdRef.current = null
+    }
+
+    const handleConnectionFailure = () => {
+      if (readyUserIdRef.current === session.user.id) {
+        setConnectionDegraded(true)
+        setStatus('ready')
+        return
+      }
+      const cached = readAuthCache(session.user.id)
+      if (cached) {
+        readyUserIdRef.current = session.user.id
+        setProfile(cached.profile)
+        setOther(cached.other)
+        setSettings(cached.settings)
+        setConnectionDegraded(true)
+        setStatus('ready')
+        return
+      }
+      setProfile(null)
+      setOther(null)
+      setSettings(null)
+      setConnectionDegraded(false)
+      setStatus('connection-error')
     }
 
     try {
@@ -94,24 +194,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         hasProfile: Boolean(me),
       })
 
-      if (outcome !== 'ready' || !me) {
+      if (outcome === 'no-access') {
+        clearAuthCache(session.user.id)
+        readyUserIdRef.current = null
         setProfile(null)
         setOther(null)
         setSettings(null)
-        setStatus(outcome === 'no-access' ? 'no-access' : 'connection-error')
+        setConnectionDegraded(false)
+        setStatus('no-access')
         return
       }
 
+      if (outcome !== 'ready' || !me) {
+        handleConnectionFailure()
+        return
+      }
+
+      const nextOther = people.find((row) => row.id !== me.id) ?? null
+      const nextSettings = (s.data as AppSettings | null) ?? null
+      readyUserIdRef.current = me.id
+      writeAuthCache(me.id, me, nextOther, nextSettings)
       setProfile(me)
-      setOther(people.find((row) => row.id !== me.id) ?? null)
-      setSettings((s.data as AppSettings | null) ?? null)
+      setOther(nextOther)
+      setSettings(nextSettings)
+      setConnectionDegraded(false)
       setStatus('ready')
     } catch {
       if (seq !== loadSeqRef.current) return
-      setProfile(null)
-      setOther(null)
-      setSettings(null)
-      setStatus('connection-error')
+      handleConnectionFailure()
     }
   }, [])
 
@@ -119,6 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!isConfigured) return
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'TOKEN_REFRESHED') return
+      if (event === 'SIGNED_IN' && session?.user?.id && readyUserIdRef.current === session.user.id) return
       // Deferred on purpose: calling Supabase directly inside this callback can deadlock the auth lock.
       setTimeout(() => void load(session), 0)
     })
@@ -132,7 +243,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data } = await supabase.auth.getSession()
         session = data.session
       } catch {
-        setStatus('connection-error')
+        if (readyUserIdRef.current) {
+          setConnectionDegraded(true)
+        } else {
+          setStatus('connection-error')
+        }
         return
       }
     }
@@ -140,10 +255,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [load])
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut()
+    const uid = sessionRef.current?.user?.id ?? readyUserIdRef.current
+    // Best-effort unsubscribe this device's push subscription before signing out locally (S14).
+    if (uid && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      try {
+        const reg = await Promise.race([
+          navigator.serviceWorker.getRegistration?.(`${import.meta.env.BASE_URL}sw.js`) ?? Promise.resolve(undefined),
+          new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 1500)),
+        ])
+        const sub = await reg?.pushManager?.getSubscription?.()
+        if (sub) {
+          const endpoint = sub.endpoint
+          try {
+            await sub.unsubscribe()
+          } catch {
+            // ignore unsubscribe errors
+          }
+          if (endpoint) {
+            try {
+              await supabase.from('push_subscriptions').delete().eq('user_id', uid).eq('endpoint', endpoint)
+            } catch {
+              // ignore offline delete errors
+            }
+          }
+        }
+      } catch {
+        // Never block sign-out on push cleanup errors.
+      }
+    }
+    if (uid) {
+      try {
+        localStorage.removeItem(`olc-note-draft|${uid}`)
+      } catch {
+        // ignore storage errors
+      }
+    }
+    clearAuthCache()
+    readyUserIdRef.current = null
+    await supabase.auth.signOut({ scope: 'local' })
   }, [])
 
-  const value = useMemo(() => ({ status, profile, other, settings, refresh, signOut }), [status, profile, other, settings, refresh, signOut])
+  const value = useMemo(
+    () => ({ status, profile, other, settings, connectionDegraded, refresh, signOut }),
+    [status, profile, other, settings, connectionDegraded, refresh, signOut],
+  )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

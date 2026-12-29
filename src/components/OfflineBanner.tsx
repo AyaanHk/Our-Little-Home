@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '../app/AuthProvider'
 import { useCornerData } from '../app/CornerData'
 import { useToast } from '../app/Toast'
-import { saveMood } from '../lib/moodApi'
+import { saveMoodResult } from '../lib/moodApi'
 import { moodFor } from '../lib/moods'
 import { preferredName } from '../lib/names'
 import { formatPushTitle, sendPushNotice } from '../lib/notifications'
 import {
   OFFLINE_QUEUE_EVENT,
+  classifyOfflineError,
+  clearOfflineQueue,
   countOfflineQueue,
   flushOfflineQueue,
+  type OfflineExecOutcome,
   type OfflineQueueItem,
 } from '../lib/offlineQueue'
 import { PATHS } from '../lib/paths'
@@ -18,21 +21,23 @@ import { supabase } from '../lib/supabase'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-function isDuplicateError(err: { code?: string; message?: string } | null | undefined): boolean {
-  if (!err) return false
-  return err.code === '23505' || /duplicate key/i.test(err.message ?? '')
+function safePastIso(iso: string): string | null {
+  const ms = Date.parse(iso)
+  if (!Number.isFinite(ms)) return null
+  if (ms > Date.now()) return new Date().toISOString()
+  return iso
 }
 
-async function executeOfflineItem(meId: string, senderName: string, item: OfflineQueueItem): Promise<boolean> {
+async function executeOfflineItem(meId: string, senderName: string, item: OfflineQueueItem): Promise<OfflineExecOutcome> {
   const validId = UUID_RE.test(item.clientId) ? item.clientId : null
 
   if (item.kind === 'mood_orb') {
-    const ok = await saveMood(meId, item.day, {
+    const res = await saveMoodResult(meId, item.day, {
       orb_color: item.orb_color,
       orb_shape: item.orb_shape,
       ...(item.note !== undefined ? { note: item.note } : {}),
     })
-    if (ok) {
+    if (res.ok) {
       const def = moodFor(item.orb_color)
       void sendPushNotice({
         type: 'moodOrb',
@@ -40,15 +45,13 @@ async function executeOfflineItem(meId: string, senderName: string, item: Offlin
         body: def ? `Feeling ${def.label.toLowerCase()} today.` : 'Open Mood & Weather to check in.',
         url: PATHS.mood,
       })
+      return 'ok'
     }
-    return ok
-  }
-
-  if (item.kind === 'mood_note') {
-    return saveMood(meId, item.day, { note: item.note })
+    return classifyOfflineError(res.error)
   }
 
   if (item.kind === 'note') {
+    const writtenAt = safePastIso(item.createdAt)
     const { error } = await supabase.from('notes').insert({
       ...(validId ? { id: validId } : {}),
       author_id: meId,
@@ -57,9 +60,11 @@ async function executeOfflineItem(meId: string, senderName: string, item: Offlin
       tag: item.noteKind === 'wish' ? (item.tag ?? 'tiny') : null,
       status: item.noteKind === 'wish' ? 'open' : null,
       is_draft: false,
+      ...(writtenAt ? { created_at: writtenAt } : {}),
     })
-    if (isDuplicateError(error)) return true
-    if (error) return false
+    if (error) {
+      return classifyOfflineError(error)
+    }
     void sendPushNotice({
       type: 'notes',
       tag: validId ? `note-${validId}` : undefined,
@@ -67,7 +72,7 @@ async function executeOfflineItem(meId: string, senderName: string, item: Offlin
       body: item.noteKind === 'wish' ? 'Open Daily Notes to read it together.' : 'Open Daily Notes to read it.',
       url: PATHS.addNote,
     })
-    return true
+    return 'ok'
   }
 
   if (item.kind === 'gratitude') {
@@ -77,15 +82,16 @@ async function executeOfflineItem(meId: string, senderName: string, item: Offlin
       body: item.body,
       ...(item.gratitudeKind ? { kind: item.gratitudeKind } : {}),
     })
-    if (isDuplicateError(error)) return true
-    if (error) return false
+    if (error) {
+      return classifyOfflineError(error)
+    }
     void sendPushNotice({
       type: 'gratitude',
       title: `${senderName} dropped a note into the Gratitude Jar ✨`,
       body: 'Open Daily Notes to shake the jar.',
       url: '/daily-notes/gratitude-jar',
     })
-    return true
+    return 'ok'
   }
 
   if (item.kind === 'feeling') {
@@ -97,8 +103,9 @@ async function executeOfflineItem(meId: string, senderName: string, item: Offlin
       item: item.item ?? null,
       note: item.note ?? null,
     })
-    if (isDuplicateError(error)) return true
-    if (error) return false
+    if (error) {
+      return classifyOfflineError(error)
+    }
     const flower = item.feelingType === 'flower' ? flowerOptionFor(item.item ?? null) : null
     const bigHug = item.item === 'big-hug'
     void sendPushNotice({
@@ -109,19 +116,22 @@ async function executeOfflineItem(meId: string, senderName: string, item: Offlin
       body: 'Open Reach Out to feel the warmth.',
       url: PATHS.sendFeeling,
     })
-    return true
+    return 'ok'
   }
 
   if (item.kind === 'goal_water') {
-    const { error } = await supabase.rpc('water_goal', { p_goal_id: item.goalId })
-    return !error
+    const { error } = await supabase.rpc('water_goal', {
+      p_goal_id: item.goalId,
+      ...(validId ? { p_request_id: validId } : {}),
+    })
+    return error ? classifyOfflineError(error) : 'ok'
   }
 
-  return false
+  return 'permanent'
 }
 
 export function OfflineBanner() {
-  const { profile } = useAuth()
+  const { profile, connectionDegraded, refresh: refreshAuth } = useAuth()
   const { refresh } = useCornerData()
   const toast = useToast()
   const meId = profile?.id ?? ''
@@ -132,31 +142,51 @@ export function OfflineBanner() {
   )
   const [pending, setPending] = useState<number>(() => (meId ? countOfflineQueue(meId) : 0))
   const [syncing, setSyncing] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const syncPromiseRef = useRef<Promise<void> | null>(null)
 
   const syncNow = useCallback(async () => {
-    if (!meId || syncing) return
+    if (!meId) return
+    if (syncPromiseRef.current) return syncPromiseRef.current
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return
     const queued = countOfflineQueue(meId)
     setPending(queued)
     if (queued === 0) return
-    setSyncing(true)
-    try {
-      const res = await flushOfflineQueue(meId, (item) => executeOfflineItem(meId, senderName, item))
-      setPending(res.remaining)
-      if (res.synced > 0) {
-        toast.show({
-          message: `Back online — synced ${res.synced} sweet update${res.synced === 1 ? '' : 's'} 💗`,
-        })
-        await refresh()
-      }
-    } finally {
-      setSyncing(false)
-    }
-  }, [meId, refresh, senderName, syncing, toast])
 
+    setSyncing(true)
+    const task = (async () => {
+      try {
+        const res = await flushOfflineQueue(meId, (item) => executeOfflineItem(meId, senderName, item))
+        setPending(res.remaining)
+        if (res.remaining === 0) setConfirmDiscard(false)
+        if (res.synced > 0) {
+          toast.show({
+            message: `Back online — synced ${res.synced} sweet update${res.synced === 1 ? '' : 's'} 💗`,
+          })
+          await refresh()
+        }
+        if (res.dropped > 0) {
+          toast.show({
+            message: `Cleared ${res.dropped} older update${res.dropped === 1 ? '' : 's'} that could no longer be saved ☁️`,
+          })
+        }
+      } finally {
+        setSyncing(false)
+        syncPromiseRef.current = null
+      }
+    })()
+
+    syncPromiseRef.current = task
+    return task
+  }, [meId, refresh, senderName, toast])
+
+  // Sync automatically when the app opens while online.
   useEffect(() => {
     setPending(meId ? countOfflineQueue(meId) : 0)
-  }, [meId])
+    if (meId && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+      void syncNow()
+    }
+  }, [meId, syncNow])
 
   useEffect(() => {
     const handleOnline = () => {
@@ -168,7 +198,9 @@ export function OfflineBanner() {
       if (meId) setPending(countOfflineQueue(meId))
     }
     const handleQueueChange = () => {
-      if (meId) setPending(countOfflineQueue(meId))
+      const next = meId ? countOfflineQueue(meId) : 0
+      setPending(next)
+      if (next === 0) setConfirmDiscard(false)
     }
     const handleFocus = () => {
       if (meId) setPending(countOfflineQueue(meId))
@@ -188,25 +220,78 @@ export function OfflineBanner() {
     }
   }, [meId, syncNow])
 
-  if (online && pending === 0) return null
+  function handleDiscard() {
+    if (!meId) return
+    clearOfflineQueue(meId)
+    setPending(0)
+    setConfirmDiscard(false)
+    toast.show({ message: 'Cleared waiting updates ☁️' })
+  }
+
+  if (online && pending === 0 && !connectionDegraded) return null
 
   return (
-    <div role="status" aria-live="polite" className="offline-banner-pill mb-3 text-sm">
-      <span className="font-semibold">
+    <div role="status" aria-live="polite" className="offline-banner-pill mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+      <span className="min-w-0 flex-1 font-semibold">
         {!online
           ? `You're offline — sweet updates are saved and will sync when you're back 💗${pending > 0 ? ` (${pending} waiting)` : ''}`
-          : `${pending} sweet update${pending === 1 ? '' : 's'} waiting to sync`}
+          : pending > 0
+            ? `${pending} sweet update${pending === 1 ? '' : 's'} waiting to sync`
+            : "Can't reach our corner right now — your screen and edits are safe 💗"}
       </span>
-      {online && pending > 0 && (
-        <button
-          type="button"
-          disabled={syncing}
-          onClick={() => void syncNow()}
-          className="btn-soft !min-h-[36px] !px-3 text-xs"
-        >
-          {syncing ? 'Syncing…' : 'Sync now'}
-        </button>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {online && pending > 0 && !confirmDiscard && (
+          <button
+            type="button"
+            disabled={syncing}
+            onClick={() => void syncNow()}
+            className="btn-soft !min-h-[44px] !px-3.5 text-xs"
+          >
+            {syncing ? 'Syncing…' : 'Sync now'}
+          </button>
+        )}
+        {online && pending === 0 && connectionDegraded && (
+          <button
+            type="button"
+            onClick={() => {
+              void refreshAuth()
+              void refresh()
+            }}
+            className="btn-soft !min-h-[44px] !px-3.5 text-xs"
+          >
+            Reconnect
+          </button>
+        )}
+        {pending > 0 &&
+          (confirmDiscard ? (
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-semibold">Discard waiting?</span>
+              <button
+                type="button"
+                onClick={handleDiscard}
+                className="btn-primary !min-h-[44px] !px-3 text-xs"
+              >
+                Yes, discard
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDiscard(false)}
+                className="btn-soft !min-h-[44px] !px-3 text-xs"
+              >
+                Keep
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={() => setConfirmDiscard(true)}
+              className="btn-soft !min-h-[44px] !px-3 text-xs"
+            >
+              Discard
+            </button>
+          ))}
+      </div>
     </div>
   )
 }

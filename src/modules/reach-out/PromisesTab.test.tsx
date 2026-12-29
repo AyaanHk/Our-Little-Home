@@ -139,6 +139,14 @@ describe('PromisesTab', () => {
     await act(async () => {
       ;(redeemButtons[0] as HTMLButtonElement).click()
     })
+    // S16: inline confirmation required before redeeming
+    expect(updateMock).not.toHaveBeenCalled()
+    const confirmRedeem = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Redeem now 🎟️'),
+    ) as HTMLButtonElement
+    await act(async () => {
+      confirmRedeem.click()
+    })
     expect(updateMock).toHaveBeenCalledTimes(1)
 
     // Uses cozy calendar picker instead of native date input

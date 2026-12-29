@@ -31,6 +31,7 @@ export function WeatherTab() {
   const { data, refresh } = useCornerData()
   const { show } = useToast()
   const [busy, setBusy] = useState(false)
+  const [showAllWeeks, setShowAllWeeks] = useState(false)
 
   const today = data?.day ?? ''
   const myWeather = data?.moods.find((m) => m.author_id === profile?.id)?.weather ?? null
@@ -62,6 +63,9 @@ export function WeatherTab() {
   const otherDef = weatherFor(otherWeather)
   const otherName = preferredName(other, 'the other person')
   const grid = today && history.data ? buildHistory(history.data, profile.id, today, 8) : []
+  const hasOlderHistory = grid.slice(0, -2).some((week) => week.some((cell) => cell.mine || cell.theirs))
+  const compactMode = !showAllWeeks && !hasOlderHistory && grid.length > 2
+  const visibleGrid = compactMode ? grid.slice(-2) : grid
 
   async function pick(id: string) {
     if (!profile || !data || busy) return
@@ -127,11 +131,24 @@ export function WeatherTab() {
       </section>
 
       <section aria-label="Weather history" className="card flex flex-col gap-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-lg font-semibold">Past 8 weeks</h2>
-          <p className="text-xs text-ink-soft">
-            {other ? `Top is yours, bottom is ${otherName}'s` : 'Your sky over the last 8 weeks'}
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold">{compactMode ? 'Past 2 weeks' : 'Past 8 weeks'}</h2>
+            <p className="text-xs text-ink-soft">
+              {other
+                ? `Top is yours, bottom is ${otherName}'s`
+                : `Your sky over the last ${compactMode ? '2' : '8'} weeks`}
+            </p>
+          </div>
+          {!hasOlderHistory && grid.length > 2 && (
+            <button
+              type="button"
+              className="btn-soft !min-h-[44px] !px-3 text-xs"
+              onClick={() => setShowAllWeeks((v) => !v)}
+            >
+              {showAllWeeks ? 'Show 2 weeks' : 'Show all 8 weeks'}
+            </button>
+          )}
         </div>
 
         {history.failed && !history.data ? (
@@ -154,7 +171,7 @@ export function WeatherTab() {
                   </tr>
                 </thead>
                 <tbody>
-                  {grid.map((week, wi) => (
+                  {visibleGrid.map((week, wi) => (
                     <tr key={week[0]?.day ?? wi}>
                       {week.map((cell) => {
                         const m = weatherFor(cell.mine)

@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useToast } from '../../app/Toast'
 import { ImageError, compressImage, imageExtensionFor } from '../../lib/image'
@@ -19,18 +19,71 @@ interface NoteComposerProps {
 
 const TAGS: WishTag[] = ['tiny', 'medium', 'lets_talk']
 
+interface SavedDraft {
+  kind: NoteKind
+  body: string
+  tag: WishTag
+  isDraft: boolean
+}
+
+function draftKey(userId: string): string {
+  return `olc-note-draft|${userId}`
+}
+
+function readDraft(userId: string): SavedDraft | null {
+  try {
+    const raw = localStorage.getItem(draftKey(userId))
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<SavedDraft>
+    if (!parsed || typeof parsed.body !== 'string' || !parsed.body.trim()) return null
+    return {
+      kind: parsed.kind === 'wish' ? 'wish' : 'sweet',
+      body: parsed.body,
+      tag: parsed.tag === 'medium' || parsed.tag === 'lets_talk' ? parsed.tag : 'tiny',
+      isDraft: Boolean(parsed.isDraft),
+    }
+  } catch {
+    return null
+  }
+}
+
+function clearDraft(userId: string): void {
+  try {
+    localStorage.removeItem(draftKey(userId))
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
   const { profile } = useAuth()
   const { show } = useToast()
 
-  const [kind, setKind] = useState<NoteKind>(editing?.kind ?? 'sweet')
-  const [body, setBody] = useState(editing?.body ?? '')
-  const [tag, setTag] = useState<WishTag>(editing?.tag ?? 'tiny')
-  const [isDraft, setIsDraft] = useState(editing?.is_draft ?? false)
+  const initialDraft = !editing && profile ? readDraft(profile.id) : null
+  const [kind, setKind] = useState<NoteKind>(editing?.kind ?? initialDraft?.kind ?? 'sweet')
+  const [body, setBody] = useState(editing?.body ?? initialDraft?.body ?? '')
+  const [tag, setTag] = useState<WishTag>(editing?.tag ?? initialDraft?.tag ?? 'tiny')
+  const [isDraft, setIsDraft] = useState(editing?.is_draft ?? initialDraft?.isDraft ?? false)
+  const [restoredDraft, setRestoredDraft] = useState(Boolean(initialDraft))
   const [file, setFile] = useState<File | null>(null)
   const [errorMsg, setErrorMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // S16: Keep new-note drafts safely on this device so closing never loses a long note.
+  useEffect(() => {
+    if (editing || !profile) return
+    if (!body.trim()) {
+      clearDraft(profile.id)
+      return
+    }
+    try {
+      const payload: SavedDraft = { kind, body, tag, isDraft }
+      localStorage.setItem(draftKey(profile.id), JSON.stringify(payload))
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [editing, profile, kind, body, tag, isDraft])
 
   if (!profile) return null
 
@@ -80,13 +133,21 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
     }
 
     const canQueueOffline = !file && !(isWish && isDraft)
+    const clientId = makeUuid()
+    const writtenAt = new Date().toISOString()
     const queueNote = () => {
-      enqueueOfflineAction(profile.id, {
-        kind: 'note',
-        noteKind: kind,
-        body: trimmed,
-        tag: isWish ? tag : null,
-      })
+      enqueueOfflineAction(
+        profile.id,
+        {
+          kind: 'note',
+          noteKind: kind,
+          body: trimmed,
+          tag: isWish ? tag : null,
+        },
+        { clientId, createdAt: writtenAt },
+      )
+      clearDraft(profile.id)
+      setRestoredDraft(false)
       setBody('')
       setIsDraft(false)
       setTag('tiny')
@@ -128,6 +189,7 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
     const { data: createdRow, error } = await supabase
       .from('notes')
       .insert({
+        id: clientId,
         kind,
         body: trimmed,
         tag: isWish ? tag : null,
@@ -136,7 +198,7 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
       })
       .select('id')
       .single()
-    const createdId = (createdRow as { id?: string } | null)?.id
+    const createdId = (createdRow as { id?: string } | null)?.id ?? clientId
 
     if (error) {
       if (uploadedPath) {
@@ -152,6 +214,8 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
     }
 
     setBusy(false)
+    clearDraft(profile.id)
+    setRestoredDraft(false)
     setBody('')
     setFile(null)
     setIsDraft(false)
@@ -185,6 +249,28 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
 
   return (
     <form onSubmit={onSubmit} className="card flex flex-col gap-4">
+      {!editing && restoredDraft && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-card2 px-3 py-2 text-xs font-semibold text-ink"
+        >
+          <span>I kept your words safe 💗</span>
+          <button
+            type="button"
+            className="btn-soft !min-h-[36px] !px-3 text-xs"
+            onClick={() => {
+              clearDraft(profile.id)
+              setRestoredDraft(false)
+              setBody('')
+              setKind('sweet')
+              setTag('tiny')
+              setIsDraft(false)
+            }}
+          >
+            Clear draft
+          </button>
+        </div>
+      )}
       {!editing && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Note type">
           <button

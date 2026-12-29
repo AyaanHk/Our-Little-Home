@@ -29,6 +29,9 @@ const NAV = [
 ]
 
 const DESKTOP_PRIMARY_IDS = new Set(['daily-notes', 'show-up', 'reach-out', 'memories'])
+const DESKTOP_LABEL_OVERRIDE: Record<string, string> = {
+  memories: 'Memories',
+}
 const MOBILE_PRIMARY_IDS = new Set(['reach-out', 'memories'])
 
 function Shell() {
@@ -111,30 +114,32 @@ function Shell() {
             {resolveSiteName(settings?.site_name)}
           </Link>
           {profile && (
-            <span className="hidden text-sm text-ink-soft lg:inline">
+            <span className="hidden text-sm text-ink-soft xl:inline">
               {greetingFor(profile.timezone)}, {preferredName(profile, '')} {greetingEmojiFor(profile.timezone)}
             </span>
           )}
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
-            <OrbPair />
+            <div className="hidden min-[360px]:flex">
+              <OrbPair />
+            </div>
             <NotificationBell />
             {days !== null && days > 0 && <span className="hidden rounded-full bg-card2 px-3 py-2 text-sm font-semibold sm:inline">day {days} of us</span>}
-            <button type="button" className="btn-soft hidden !px-3 md:inline-flex" onClick={() => setJumpOpen(true)} aria-label="Jump to a place (Ctrl or Command K)">
+            <button type="button" className="btn-soft hidden !px-3 lg:inline-flex" onClick={() => setJumpOpen(true)} aria-label="Jump to a place (Ctrl or Command K)">
               <span aria-hidden="true">🔎</span>
             </button>
             <ThemeToggle />
-            <Link to="/settings" className="btn-soft hidden !px-3 md:inline-flex" aria-label="Settings">
+            <Link to="/settings" className="btn-soft hidden !px-3 lg:inline-flex" aria-label="Settings">
               <span aria-hidden="true">⚙️</span>
             </Link>
           </div>
         </div>
-        <nav aria-label="All places" className="app-desktop-nav mx-auto hidden max-w-5xl items-center gap-2 px-4 pb-2.5 md:flex">
+        <nav aria-label="All places" className="app-desktop-nav mx-auto hidden max-w-5xl items-center gap-1.5 px-3 pb-2.5 lg:flex xl:gap-2 xl:px-4">
           {desktopPrimary.map((m) => (
-            <NavLink key={m.path} to={m.path} end={m.path === '/'} className="pill-tab shrink-0 whitespace-nowrap bg-card2">
+            <NavLink key={m.path} to={m.path} end={m.path === '/'} className="pill-tab shrink-0 whitespace-nowrap bg-card2 !px-3 xl:!px-3.5">
               {({ isActive }) => (
                 <>
                   <span aria-hidden="true" className="mr-1">{m.emoji}</span>
-                  {m.name}
+                  {DESKTOP_LABEL_OVERRIDE[m.id] ?? m.name}
                   {badges[m.id] ? (
                     <span
                       className={`ml-1.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-bold ${
@@ -148,13 +153,13 @@ function Shell() {
               )}
             </NavLink>
           ))}
-          <div ref={desktopMoreRef} className="relative shrink-0">
+          <div ref={desktopMoreRef} className="relative ml-auto shrink-0 xl:ml-0">
             <button
               type="button"
               aria-expanded={desktopMoreOpen}
               aria-haspopup="menu"
               onClick={() => setDesktopMoreOpen((v) => !v)}
-              className={`pill-tab whitespace-nowrap ${secondaryActive ? 'bg-primary text-on-primary shadow-soft' : 'bg-card2'}`}
+              className={`pill-tab whitespace-nowrap !px-3 xl:!px-3.5 ${secondaryActive ? 'bg-primary text-on-primary shadow-soft' : 'bg-card2'}`}
             >
               <span>More places</span>
               {secondaryBadgeTotal > 0 && (
@@ -207,14 +212,14 @@ function Shell() {
       </header>
 
       <PetThemeBackdrop />
-      <main className="app-main safe-x relative z-10 mx-auto max-w-5xl px-4 pb-40 pt-4 md:pb-10">
+      <main className="app-main safe-x relative z-10 mx-auto max-w-5xl px-4 pb-32 pt-4 lg:pb-10">
         <OfflineBanner />
         <Outlet />
       </main>
 
       <nav
         aria-label="Main"
-        className="app-bottom-nav fixed inset-x-2 z-40 flex items-center justify-around gap-0.5 rounded-full bg-card px-1.5 py-1 shadow-lift sm:inset-x-3 sm:px-2 md:hidden"
+        className="app-bottom-nav fixed bottom-0 inset-x-0 z-40 flex items-center justify-around gap-0.5 rounded-t-3xl px-2 pt-1.5 shadow-lift lg:hidden"
       >
         {NAV.map((n) => (
           <NavLink

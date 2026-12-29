@@ -152,9 +152,9 @@ export const NOTIFICATION_MODULES: readonly NotificationModuleDef[] = [
     emoji: '🎁',
     label: 'Surprises & Rewards',
     submodules: [
-      { key: 'unlockables', label: 'Unlockables', defaultEnabled: true, defaultPush: true },
-      { key: 'surpriseBox', label: 'Daily Surprise Box', defaultEnabled: true, defaultPush: true },
-      { key: 'badges', label: 'Badges', defaultEnabled: true, defaultPush: true },
+      { key: 'unlockables', label: 'Unlockables', defaultEnabled: true, defaultPush: false },
+      { key: 'surpriseBox', label: 'Daily Surprise Box', defaultEnabled: true, defaultPush: false },
+      { key: 'badges', label: 'Badges', defaultEnabled: true, defaultPush: false },
     ],
   },
 ]
@@ -177,6 +177,16 @@ export interface QuietHoursPref {
   end: string // HH:MM
 }
 
+export interface GoodnightHoursPref {
+  start: string // HH:MM
+  end: string // HH:MM
+}
+
+export const DEFAULT_GOODNIGHT_HOURS: GoodnightHoursPref = {
+  start: '23:00',
+  end: '06:00',
+}
+
 export interface NotificationPrefs {
   enabled: boolean
   pushEnabled: boolean
@@ -184,6 +194,7 @@ export interface NotificationPrefs {
   items: Record<NotificationType, boolean>
   push: Record<NotificationType, boolean>
   quietHours: QuietHoursPref
+  goodnightHours: GoodnightHoursPref
 }
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
@@ -197,6 +208,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
     start: '22:30',
     end: '07:30',
   },
+  goodnightHours: { ...DEFAULT_GOODNIGHT_HOURS },
 }
 
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/
@@ -227,6 +239,7 @@ export function parseNotificationPrefs(raw: unknown): NotificationPrefs {
       items: { ...DEFAULT_ITEM_PREFS },
       push: { ...DEFAULT_PUSH_PREFS },
       quietHours: { ...DEFAULT_NOTIFICATION_PREFS.quietHours },
+      goodnightHours: { ...DEFAULT_GOODNIGHT_HOURS },
     }
   }
   const obj = raw as Record<string, unknown>
@@ -238,6 +251,9 @@ export function parseNotificationPrefs(raw: unknown): NotificationPrefs {
     : {}
   const qh = obj.quietHours && typeof obj.quietHours === 'object' && !Array.isArray(obj.quietHours)
     ? (obj.quietHours as Record<string, unknown>)
+    : {}
+  const gn = obj.goodnightHours && typeof obj.goodnightHours === 'object' && !Array.isArray(obj.goodnightHours)
+    ? (obj.goodnightHours as Record<string, unknown>)
     : {}
 
   const items = { ...DEFAULT_ITEM_PREFS }
@@ -273,6 +289,10 @@ export function parseNotificationPrefs(raw: unknown): NotificationPrefs {
       enabled: boolOr(qh.enabled, DEFAULT_NOTIFICATION_PREFS.quietHours.enabled),
       start: validClock(qh.start, DEFAULT_NOTIFICATION_PREFS.quietHours.start),
       end: validClock(qh.end, DEFAULT_NOTIFICATION_PREFS.quietHours.end),
+    },
+    goodnightHours: {
+      start: validClock(gn.start, DEFAULT_GOODNIGHT_HOURS.start),
+      end: validClock(gn.end, DEFAULT_GOODNIGHT_HOURS.end),
     },
   }
 }

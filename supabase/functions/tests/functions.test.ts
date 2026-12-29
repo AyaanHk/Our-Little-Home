@@ -40,6 +40,8 @@ const h = vi.hoisted(() => {
     activeCapsulePhotoPaths: [] as string[],
     activeCapsuleVoicePaths: [] as string[],
     failCapsuleLookup: false,
+    quietQueueRows: [] as Array<{ id: string; recipient_id: string; notif_type: string; flushed_at: string | null }>,
+    orderCalls: [] as Array<{ table: string; col: string; ascending: boolean }>,
     otdNotes: [] as Array<{ created_at: string }>,
     otdTimeline: [] as Array<{ event_date: string }>,
     otdRpcCount: undefined as number | undefined,
@@ -78,6 +80,10 @@ const h = vi.hoisted(() => {
     b.not = chain
     b.lte = chain
     b.limit = chain
+    b.order = (col: string, opts?: { ascending?: boolean }) => {
+      state.orderCalls.push({ table, col, ascending: opts?.ascending !== false })
+      return b
+    }
     b.range = () => {
       isRangeQuery = true
       return b
@@ -85,6 +91,14 @@ const h = vi.hoisted(() => {
     b.insert = (row: Record<string, unknown>) => {
       state.dbTouched++
       if (table === 'events_feed') state.insertedEvents.push(row)
+      if (table === 'quiet_push_queue') {
+        state.quietQueueRows.push({
+          id: `qq-${state.quietQueueRows.length + 1}`,
+          recipient_id: String(row.recipient_id ?? ''),
+          notif_type: String(row.notif_type ?? ''),
+          flushed_at: null,
+        })
+      }
       return Promise.resolve({ error: null })
     }
     b.update = (p: Record<string, unknown>) => {
@@ -98,6 +112,12 @@ const h = vi.hoisted(() => {
     b.in = (_c: string, ids: string[]) => {
       if (isDelete && table === 'push_subscriptions') {
         state.deletedSubIds.push(...ids)
+      } else if (table === 'quiet_push_queue' && patch) {
+        for (const r of state.quietQueueRows) {
+          if (ids.includes(r.id) && r.flushed_at === null) {
+            r.flushed_at = String(patch.flushed_at ?? 'now')
+          }
+        }
       } else if (patch) {
         state.updates.push({ patch, ids })
       }
@@ -156,6 +176,8 @@ const h = vi.hoisted(() => {
         resolve({ data: patch ? null : state.dueLetters, error: null })
       } else if (table === 'capsules') {
         resolve({ data: patch ? null : state.dueCapsules, error: null })
+      } else if (table === 'quiet_push_queue') {
+        resolve({ data: state.quietQueueRows.filter((r) => r.flushed_at === null), error: null })
       } else {
         resolve({ data: state.expiredRows, error: null })
       }
@@ -300,6 +322,8 @@ beforeEach(async () => {
     activeCapsulePhotoPaths: [],
     activeCapsuleVoicePaths: [],
     failCapsuleLookup: false,
+    quietQueueRows: [],
+    orderCalls: [],
     otdNotes: [],
     otdTimeline: [],
     otdRpcCount: undefined,
@@ -472,12 +496,16 @@ describe('cleanup-selfies', () => {
       { bucket: 'memories', paths: ['capsules/A/orphan-cap-photo.webp'] },
     ])
 
-    // If capsules lookup fails, voice & capsule sweeps must be skipped safely
+    // If capsules lookup fails, ALL orphan sweeps must be aborted safely (no partial deletes)
     h.state.removed = []
+    h.state.orderCalls = []
     h.state.failCapsuleLookup = true
     const safeRes = await cleanupHandler(req({ secret: 'open-sesame' }))
     expect(safeRes.status).toBe(200)
+    expect(await safeRes.json()).toMatchObject({ skippedOrphanSweep: true })
     expect(h.state.removed).toEqual([])
+    expect(h.state.orderCalls.some((c) => c.table === 'selfies' && c.col === 'id' && c.ascending)).toBe(true)
+    expect(h.state.orderCalls.some((c) => c.table === 'notes' && c.col === 'id' && c.ascending)).toBe(true)
   })
 
   it('sweeps orphaned selfies, note photos, voice clips, letter, timeline, and corkboard photos >24h while keeping recent and referenced files', async () => {
@@ -616,7 +644,9 @@ describe('send-push', () => {
     ]
     const nowMin = new Date().getUTCHours() * 60 + new Date().getUTCMinutes()
     if (nowMin < 23 * 60 + 59) {
-      expect(await (await send(samplePayload)).json()).toEqual({ ok: true, skipped: 'quiet_hours' })
+      expect(await (await send(samplePayload)).json()).toEqual({ ok: true, skipped: 'quiet_hours', queued: true })
+      expect(h.state.quietQueueRows).toHaveLength(1)
+      expect(h.state.quietQueueRows[0]).toMatchObject({ recipient_id: 'B', notif_type: 'feelings', flushed_at: null })
     }
 
     h.state.profileRows = [
@@ -846,7 +876,7 @@ describe('send-push', () => {
       })
       expect(removedTypeRes.status).toBe(400)
 
-      // Accepts Phase 8 TAG_RE prefixes (surprise-, badge-, unlock-) with default push ON
+      // Accepts Phase 8 TAG_RE prefixes (surprise-, badge-, unlock-) with default push OFF (S11)
       h.state.profileRows = [
         { id: 'A', timezone: 'UTC', notification_prefs: {} },
         { id: 'B', timezone: 'UTC', notification_prefs: {} },
@@ -863,7 +893,7 @@ describe('send-push', () => {
           body: 'Phase 8 update.',
         })
         expect(p8DefaultRes.status).toBe(200)
-        expect(await p8DefaultRes.json()).toMatchObject({ ok: true, sent: 1 })
+        expect(await p8DefaultRes.json()).toEqual({ ok: true, skipped: 'disabled' })
       }
       h.state.profileRows = [
         { id: 'A', timezone: 'UTC', notification_prefs: {} },
@@ -931,6 +961,7 @@ describe('notify-due', () => {
         lettersNotified: 1,
         capsulesNotified: 1,
         onThisDayNotified: 0,
+        quietSummariesSent: 0,
         deferredQuiet: 0,
         pruned: 0,
       })
@@ -962,6 +993,7 @@ describe('notify-due', () => {
           lettersNotified: 0,
           capsulesNotified: 0,
           onThisDayNotified: 0,
+          quietSummariesSent: 0,
           deferredQuiet: 1,
           pruned: 0,
         })
@@ -1011,6 +1043,7 @@ describe('notify-due', () => {
         lettersNotified: 0,
         capsulesNotified: 0,
         onThisDayNotified: 1,
+        quietSummariesSent: 0,
         deferredQuiet: 0,
         pruned: 0,
       })
@@ -1145,6 +1178,9 @@ describe('notify-due', () => {
     expect(sendPushPush).toEqual(sharedPush)
 
     expect(shared).toContain('export function isQuietNow')
+    expect(sharedPush.unlockables).toBe(false)
+    expect(sharedPush.surpriseBox).toBe(false)
+    expect(sharedPush.badges).toBe(false)
     expect(sendPush).toContain('function isQuietNow')
     expect(notifyDue).toContain('function isQuietNow')
     expect(shared).toContain('export function isAllowedPushEndpoint')
@@ -1154,5 +1190,53 @@ describe('notify-due', () => {
     expect(notifyDue).toContain('capsules: true')
     expect(notifyDue).toContain('onThisDay: true')
     expect(notifyDue).toContain('letters: true')
+  })
+
+  it('notify-due flushes quiet_push_queue once into a single gentle morning summary without double-sending', async () => {
+    const { vapidEnv, p256dh, auth_key } = await generateVapidAndUaKeys()
+    h.state.envExtra = vapidEnv
+    h.state.dueLetters = []
+    h.state.dueCapsules = []
+    h.state.profileRows = [
+      { id: 'A', role: 'a', display_name: 'One', nickname: null, timezone: 'UTC', notification_prefs: {} },
+      {
+        id: 'B',
+        role: 'b',
+        display_name: 'Two',
+        nickname: null,
+        timezone: 'UTC',
+        notification_prefs: { quietHours: { enabled: false, start: '22:30', end: '07:30' } },
+      },
+    ]
+    h.state.pushSubs = [
+      {
+        id: 'sub-q',
+        user_id: 'B',
+        endpoint: 'https://fcm.googleapis.com/fcm/send/q1',
+        p256dh,
+        auth_key,
+      },
+    ]
+    h.state.quietQueueRows = [
+      { id: 'q1', recipient_id: 'B', notif_type: 'feelings', flushed_at: null },
+      { id: 'q2', recipient_id: 'B', notif_type: 'feelings', flushed_at: null },
+      { id: 'q3', recipient_id: 'B', notif_type: 'notes', flushed_at: null },
+    ]
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 201 }))
+    try {
+      const res1 = await notifyDueHandler(req({ secret: 'open-sesame' }))
+      expect(res1.status).toBe(200)
+      expect(await res1.json()).toMatchObject({ ok: true, quietSummariesSent: 1 })
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+      expect(h.state.quietQueueRows.every((r) => r.flushed_at !== null)).toBe(true)
+
+      // Second run must NOT double-send
+      const res2 = await notifyDueHandler(req({ secret: 'open-sesame' }))
+      expect(res2.status).toBe(200)
+      expect(await res2.json()).toMatchObject({ ok: true, quietSummariesSent: 0 })
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      fetchSpy.mockRestore()
+    }
   })
 })

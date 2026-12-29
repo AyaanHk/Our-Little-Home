@@ -176,18 +176,47 @@ export function AvatarCropSheet({ file, onClose, onSave }: AvatarCropSheetProps)
     >
       <div className="flex flex-col items-center gap-4">
         <p className="text-center text-xs text-ink-soft">
-          Drag to move and pinch or use the slider to zoom in on the exact circle that shows as your avatar. We compress it tiny so it loads fast and stays crystal clear.
+          Drag or use arrow keys to move, and pinch or use the slider (+ / −) to zoom in on the exact circle that shows as your avatar. We compress it tiny so it loads fast and stays crystal clear.
         </p>
 
         <div
           ref={stageRef}
           className="avatar-crop-stage"
           style={{ width: STAGE_PX, height: STAGE_PX }}
+          tabIndex={0}
+          role="group"
+          onKeyDown={(e) => {
+            const step = 0.15
+            if (e.key === 'ArrowLeft') {
+              e.preventDefault()
+              setPanX((p) => clamp(p + step, -1, 1))
+            } else if (e.key === 'ArrowRight') {
+              e.preventDefault()
+              setPanX((p) => clamp(p - step, -1, 1))
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault()
+              setPanY((p) => clamp(p + step, -1, 1))
+            } else if (e.key === 'ArrowDown') {
+              e.preventDefault()
+              setPanY((p) => clamp(p - step, -1, 1))
+            } else if (e.key === '+' || e.key === '=') {
+              e.preventDefault()
+              setZoom((z) => clamp(z + 0.25, 1, AVATAR_MAX_ZOOM))
+            } else if (e.key === '-') {
+              e.preventDefault()
+              setZoom((z) => clamp(z - 0.25, 1, AVATAR_MAX_ZOOM))
+            } else if (e.key === 'Home') {
+              e.preventDefault()
+              setPanX(0)
+              setPanY(0)
+              setZoom(1)
+            }
+          }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
-          aria-label="Drag to move or pinch to zoom your profile photo"
+          aria-label="Drag or use arrow keys to move, pinch or use plus and minus to zoom your profile photo"
         >
           {previewUrl && (
             <img

@@ -18,19 +18,27 @@ export function SkyHeader() {
   const thought = pupThoughtFor(data, tz)
 
   return (
-    <section aria-label="Welcome" className="sky-header town-sky relative isolate h-[218px] w-full overflow-hidden rounded-bubble shadow-soft md:hidden">
+    <section
+      aria-label="Welcome"
+      data-sky={pup.sky}
+      className="sky-header town-sky relative isolate h-[218px] w-full overflow-hidden rounded-bubble shadow-soft md:hidden"
+    >
       <SkyArt slice />
       <HillsArt slice />
       <GroundArt slice />
-      <Particles season={pup.season} count={12} />
-      <div className="sky-header-inner absolute inset-0 flex flex-col justify-start p-5 pb-6">
-        <h1 className="max-w-[64%] text-2xl font-semibold leading-tight">
-          {greetingFor(tz)}, {preferredName(profile, '')} <span aria-hidden="true">{greetingEmojiFor(tz)}</span>
+      <Particles season={pup.season} count={12} hearts={pup.isAnniversary} />
+      <div className="sky-header-inner absolute inset-0 flex flex-col justify-start p-4 pb-6 sm:p-5">
+        <h1 className="max-w-[62%] text-xl font-semibold leading-snug sm:max-w-[64%] sm:text-2xl sm:leading-tight">
+          {greetingFor(tz)},{' '}
+          <span className="whitespace-nowrap">
+            {preferredName(profile, '')}{' '}
+            <span aria-hidden="true">{greetingEmojiFor(tz)}</span>
+          </span>
         </h1>
-        <p className="max-w-[64%] font-hand text-2xl leading-tight text-ink-soft">
+        <p className="max-w-[62%] font-hand text-2xl leading-tight text-ink-soft sm:max-w-[64%]">
           {days && days > 0 ? `day ${days} of us` : 'our little home together'}
         </p>
-        <p className="pup-thought-bubble mt-2 max-w-[64%]" aria-label={`${pup.name}'s thought`}>
+        <p className="pup-thought-bubble mt-2 max-w-[62%] sm:max-w-[64%]" aria-label={`${pup.name}'s thought`}>
           {thought}
         </p>
       </div>
@@ -41,6 +49,8 @@ export function SkyHeader() {
             name={pup.name}
             carrying={pup.carrying}
             accessories={pup.accessories}
+            partyHat={pup.isAnniversary}
+            twoBlankets={pup.bothTuckedIn}
             still
           />
         </div>

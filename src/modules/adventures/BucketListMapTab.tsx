@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
+import { ModuleHeaderAction } from '../../app/ModuleRoute'
 import { useToast } from '../../app/Toast'
 import { CozyDatePicker } from '../../components/CozyDateTimePicker'
 import { EmptyState } from '../../components/EmptyState'
@@ -71,6 +72,8 @@ export function BucketListMapTab() {
   const [filter, setFilter] = useState<'all' | 'dreaming' | 'visited'>('all')
   const [openDeckStatus, setOpenDeckStatus] = useState<'visited' | 'dreaming' | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [confirmUnvisitId, setConfirmUnvisitId] = useState<string | null>(null)
   const [tapToPlace, setTapToPlace] = useState(false)
 
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -217,23 +220,74 @@ export function BucketListMapTab() {
         )}
 
         <div className="mt-auto flex flex-wrap gap-2 pt-1">
-          <button
-            type="button"
-            className={place.status === 'visited' ? 'btn-soft !px-3 text-xs' : 'btn-primary !px-3 text-xs'}
-            onClick={() => void toggleVisited(place)}
-          >
-            {place.status === 'visited' ? 'Back to dreaming' : 'Stamp visited ✈️'}
-          </button>
-          {place.created_by === meId && (
+          {place.status === 'visited' ? (
+            confirmUnvisitId === place.id ? (
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Confirm moving ${place.title} back to dreaming`}>
+                <span className="text-xs text-ink-soft">Clear visit date?</span>
+                <button
+                  type="button"
+                  className="btn-primary !min-h-[44px] !px-3 text-xs"
+                  onClick={() => {
+                    setConfirmUnvisitId(null)
+                    void toggleVisited(place)
+                  }}
+                >
+                  Move back
+                </button>
+                <button
+                  type="button"
+                  className="btn-soft !min-h-[44px] !px-3 text-xs"
+                  onClick={() => setConfirmUnvisitId(null)}
+                >
+                  Keep visited
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="btn-soft !min-h-[44px] !px-3 text-xs"
+                onClick={() => setConfirmUnvisitId(place.id)}
+              >
+                Back to dreaming
+              </button>
+            )
+          ) : (
             <button
               type="button"
-              className="btn-soft !px-3 text-xs"
-              aria-label={`Delete ${place.title}`}
-              onClick={() => void deletePlace(place)}
+              className="btn-primary !min-h-[44px] !px-3 text-xs"
+              onClick={() => void toggleVisited(place)}
             >
-              Delete
+              Stamp visited ✈️
             </button>
           )}
+          {place.created_by === meId &&
+            (confirmDeleteId === place.id ? (
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Confirm delete ${place.title}`}>
+                <button
+                  type="button"
+                  className="btn-primary !min-h-[44px] !px-3 text-xs"
+                  onClick={() => void deletePlace(place)}
+                >
+                  Delete
+                </button>
+                <button
+                  type="button"
+                  className="btn-soft !min-h-[44px] !px-3 text-xs"
+                  onClick={() => setConfirmDeleteId(null)}
+                >
+                  Keep
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="btn-soft !min-h-[44px] !px-3 text-xs"
+                aria-label={`Delete ${place.title}`}
+                onClick={() => setConfirmDeleteId(place.id)}
+              >
+                Delete
+              </button>
+            ))}
         </div>
       </article>
     )
@@ -428,6 +482,7 @@ export function BucketListMapTab() {
 
   async function deletePlace(place: BucketPlaceRow) {
     if (place.created_by !== meId) return
+    setConfirmDeleteId(null)
     try {
       // C2: only remove Storage file when DB delete actually deleted a row.
       const { data, error } = await supabase.from('bucket_places').delete().eq('id', place.id).select('id')
@@ -447,26 +502,23 @@ export function BucketListMapTab() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="card flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">Bucket List Map</h2>
-          <p className="text-sm text-ink-soft">
-            Dream destinations and places we&apos;ve stamped
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            aria-pressed={tapToPlace}
-            className={tapToPlace ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
-            onClick={() => setTapToPlace((v) => !v)}
-          >
-            {tapToPlace ? 'Tap the map…' : 'Tap map to place'}
-          </button>
-          <button type="button" className="btn-primary !px-4 text-sm" onClick={() => openAdd()}>
-            + Add place
-          </button>
-        </div>
+      <ModuleHeaderAction>
+        <button type="button" className="btn-primary !min-h-[44px] !px-4 text-sm" onClick={() => openAdd()}>
+          + Add place
+        </button>
+      </ModuleHeaderAction>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <p className="text-sm text-ink-soft">
+          Dream destinations and places we&apos;ve stamped
+        </p>
+        <button
+          type="button"
+          aria-pressed={tapToPlace}
+          className={tapToPlace ? 'btn-primary !min-h-[44px] !px-4 text-sm' : 'btn-soft !min-h-[44px] !px-4 text-sm'}
+          onClick={() => setTapToPlace((v) => !v)}
+        >
+          {tapToPlace ? 'Tap the map…' : 'Tap map to place'}
+        </button>
       </div>
 
       {/* Passport header strip (§5.3) */}

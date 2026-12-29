@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
+import { ModuleHeaderAction } from '../../app/ModuleRoute'
 import { useToast } from '../../app/Toast'
 import { CozyDatePicker } from '../../components/CozyDateTimePicker'
 import { EmptyState } from '../../components/EmptyState'
@@ -106,6 +107,7 @@ export function AdventureWheelTab() {
   const [spinning, setSpinning] = useState(false)
   const spinTimerRef = useRef<number | null>(null)
   const [ratingTargetId, setRatingTargetId] = useState<string | null>(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
 
   useEffect(() => {
     setExcludedIds(loadExcludedIds(excludedKey))
@@ -390,6 +392,7 @@ export function AdventureWheelTab() {
   }
 
   async function deleteIdea(idea: AdventureIdeaRow) {
+    setConfirmDeleteId(null)
     try {
       const { data, error } = await supabase.from('adventure_ideas').delete().eq('id', idea.id).select('id')
       if (error) throw error
@@ -409,16 +412,10 @@ export function AdventureWheelTab() {
 
   return (
     <div className="adventure-wheel-page mx-auto flex w-full max-w-5xl flex-col gap-4 text-left">
-      <div className="card flex items-center justify-between gap-3 !px-4 !py-3">
-        <div className="min-w-0">
-          <h2 className="font-heading text-lg font-semibold leading-tight text-ink sm:text-xl">Adventure Wheel</h2>
-          <p className="text-xs text-ink-soft sm:text-sm">
-            Spin for our next date, then rate it together.
-          </p>
-        </div>
+      <ModuleHeaderAction>
         <button
           type="button"
-          className="btn-primary shrink-0 !min-h-[42px] !px-3.5 text-xs sm:!min-h-[44px] sm:!px-4 sm:text-sm"
+          className="btn-primary shrink-0 !min-h-[44px] !px-4 text-sm"
           onClick={() => {
             setAddError('')
             setAddOpen(true)
@@ -426,7 +423,10 @@ export function AdventureWheelTab() {
         >
           + Add idea
         </button>
-      </div>
+      </ModuleHeaderAction>
+      <p className="px-1 text-sm text-ink-soft">
+        Spin for our next date, then rate it together.
+      </p>
 
       {/* Filters: single scrollable row on phone, cleanly wrapped on laptop */}
       <div className="adventure-filter-strip" role="group" aria-label="Filter adventure ideas">
@@ -434,7 +434,7 @@ export function AdventureWheelTab() {
           type="button"
           aria-pressed={category === 'all'}
           onClick={() => setCategory('all')}
-          className={`shrink-0 !min-h-[38px] !px-3 text-xs md:!px-3 md:text-[13px] ${
+          className={`shrink-0 !min-h-[44px] !px-3 text-xs md:!px-3 md:text-[13px] ${
             category === 'all' ? 'pill-tab bg-primary text-on-primary shadow-soft' : 'pill-tab bg-card2'
           }`}
         >
@@ -446,7 +446,7 @@ export function AdventureWheelTab() {
             type="button"
             aria-pressed={category === cat.id}
             onClick={() => setCategory(cat.id)}
-            className={`shrink-0 !min-h-[38px] !px-3 text-xs md:!px-3 md:text-[13px] ${
+            className={`shrink-0 !min-h-[44px] !px-3 text-xs md:!px-3 md:text-[13px] ${
               category === cat.id ? 'pill-tab bg-primary text-on-primary shadow-soft' : 'pill-tab bg-card2'
             }`}
           >
@@ -457,7 +457,7 @@ export function AdventureWheelTab() {
           type="button"
           aria-pressed={longDistanceOnly}
           onClick={() => setLongDistanceOnly((v) => !v)}
-          className={`shrink-0 !min-h-[38px] !px-3 text-xs md:!px-3 md:text-[13px] ${
+          className={`shrink-0 !min-h-[44px] !px-3 text-xs md:!px-3 md:text-[13px] ${
             longDistanceOnly ? 'pill-tab bg-primary text-on-primary shadow-soft' : 'pill-tab bg-card2'
           }`}
         >
@@ -566,7 +566,7 @@ export function AdventureWheelTab() {
                 {(category !== 'all' || longDistanceOnly) && (
                   <button
                     type="button"
-                    className="btn-soft !min-h-[30px] !px-2.5 text-[11px]"
+                    className="btn-soft !min-h-[44px] !px-2.5 text-[11px]"
                     onClick={() => {
                       setCategory('all')
                       setLongDistanceOnly(false)
@@ -595,7 +595,7 @@ export function AdventureWheelTab() {
                 <div className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
-                    className="btn-soft !min-h-[34px] !px-2.5 text-xs"
+                    className="btn-soft !min-h-[44px] !px-2.5 text-xs"
                     disabled={wheelIdeas.length === activeIdeas.length}
                     onClick={() => setManyInWheel(activeIdeas.map((i) => i.id), true)}
                   >
@@ -603,7 +603,7 @@ export function AdventureWheelTab() {
                   </button>
                   <button
                     type="button"
-                    className="btn-soft !min-h-[34px] !px-2.5 text-xs"
+                    className="btn-soft !min-h-[44px] !px-2.5 text-xs"
                     disabled={wheelIdeas.length === 0}
                     onClick={() => setManyInWheel(activeIdeas.map((i) => i.id), false)}
                   >
@@ -774,19 +774,38 @@ export function AdventureWheelTab() {
                     <div className="flex flex-col gap-1 pt-0.5 sm:flex-row sm:flex-wrap">
                       <button
                         type="button"
-                        className="btn-primary !min-h-[34px] w-full !px-2 text-[11px] sm:!min-h-[36px] sm:w-auto sm:flex-1 sm:text-xs"
+                        className="btn-primary !min-h-[44px] w-full !px-2 text-[11px] sm:w-auto sm:flex-1 sm:text-xs"
                         onClick={() => openDoneSheet(idea)}
                       >
                         We did this!
                       </button>
-                      <button
-                        type="button"
-                        className="btn-soft !min-h-[32px] w-full !px-2 text-[11px] sm:!min-h-[36px] sm:w-auto sm:text-xs"
-                        aria-label={`Delete ${idea.title}`}
-                        onClick={() => void deleteIdea(idea)}
-                      >
-                        Delete
-                      </button>
+                      {confirmDeleteId === idea.id ? (
+                        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={`Confirm delete ${idea.title}`}>
+                          <button
+                            type="button"
+                            className="btn-primary !min-h-[44px] !px-2.5 text-xs"
+                            onClick={() => void deleteIdea(idea)}
+                          >
+                            Delete
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-soft !min-h-[44px] !px-2.5 text-xs"
+                            onClick={() => setConfirmDeleteId(null)}
+                          >
+                            Keep
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn-soft !min-h-[44px] w-full !px-2 text-[11px] sm:w-auto sm:text-xs"
+                          aria-label={`Delete ${idea.title}`}
+                          onClick={() => setConfirmDeleteId(idea.id)}
+                        >
+                          Delete
+                        </button>
+                      )}
                     </div>
                   </article>
                 )
@@ -812,7 +831,7 @@ export function AdventureWheelTab() {
             {wheelIdeas.length > 0 ? (
               <button
                 type="button"
-                className="btn-soft !min-h-[34px] !px-3 text-xs"
+                className="btn-soft !min-h-[44px] !px-3 text-xs"
                 onClick={() => setManyInWheel(activeIdeas.map((i) => i.id), false)}
               >
                 Clear all
@@ -820,7 +839,7 @@ export function AdventureWheelTab() {
             ) : activeIdeas.length > 0 ? (
               <button
                 type="button"
-                className="btn-soft !min-h-[34px] !px-3 text-xs"
+                className="btn-soft !min-h-[44px] !px-3 text-xs"
                 onClick={() => setManyInWheel(activeIdeas.map((i) => i.id), true)}
               >
                 Select all
@@ -871,7 +890,7 @@ export function AdventureWheelTab() {
                     <div className="flex flex-wrap justify-end gap-2">
                       <button
                         type="button"
-                        className="btn-primary !min-h-[36px] !px-3.5 text-xs"
+                        className="btn-primary !min-h-[44px] !px-3.5 text-xs"
                         onClick={() => {
                           setSelectedMenuOpen(false)
                           openDoneSheet(idea)
@@ -879,14 +898,33 @@ export function AdventureWheelTab() {
                       >
                         We did this!
                       </button>
-                      <button
-                        type="button"
-                        className="btn-soft !min-h-[36px] !px-3 text-xs"
-                        aria-label={`Delete ${idea.title}`}
-                        onClick={() => void deleteIdea(idea)}
-                      >
-                        Delete
-                      </button>
+                      {confirmDeleteId === idea.id ? (
+                        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Confirm delete ${idea.title}`}>
+                          <button
+                            type="button"
+                            className="btn-primary !min-h-[44px] !px-3 text-xs"
+                            onClick={() => void deleteIdea(idea)}
+                          >
+                            Delete
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-soft !min-h-[44px] !px-3 text-xs"
+                            onClick={() => setConfirmDeleteId(null)}
+                          >
+                            Keep
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn-soft !min-h-[44px] !px-3 text-xs"
+                          aria-label={`Delete ${idea.title}`}
+                          onClick={() => setConfirmDeleteId(idea.id)}
+                        >
+                          Delete
+                        </button>
+                      )}
                     </div>
                   </article>
                 )
@@ -915,7 +953,7 @@ export function AdventureWheelTab() {
                 </span>
                 <button
                   type="button"
-                  className="btn-soft !min-h-[36px] !px-3 text-xs"
+                  className="btn-soft !min-h-[44px] !px-3 text-xs"
                   onClick={() => setManyInWheel(deckIds, !allSelected)}
                 >
                   {allSelected ? 'Unselect all' : 'Select all'}
@@ -962,7 +1000,7 @@ export function AdventureWheelTab() {
                       <div className="flex flex-wrap justify-end gap-2">
                         <button
                           type="button"
-                          className="btn-primary !min-h-[38px] !px-3.5 text-xs"
+                          className="btn-primary !min-h-[44px] !px-3.5 text-xs"
                           onClick={() => {
                             setOpenDeckCategory(null)
                             openDoneSheet(idea)
@@ -970,14 +1008,33 @@ export function AdventureWheelTab() {
                         >
                           We did this!
                         </button>
-                        <button
-                          type="button"
-                          className="btn-soft !min-h-[38px] !px-3 text-xs"
-                          aria-label={`Delete ${idea.title}`}
-                          onClick={() => void deleteIdea(idea)}
-                        >
-                          Delete
-                        </button>
+                        {confirmDeleteId === idea.id ? (
+                          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Confirm delete ${idea.title}`}>
+                            <button
+                              type="button"
+                              className="btn-primary !min-h-[44px] !px-3 text-xs"
+                              onClick={() => void deleteIdea(idea)}
+                            >
+                              Delete
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-soft !min-h-[44px] !px-3 text-xs"
+                              onClick={() => setConfirmDeleteId(null)}
+                            >
+                              Keep
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn-soft !min-h-[44px] !px-3 text-xs"
+                            aria-label={`Delete ${idea.title}`}
+                            onClick={() => setConfirmDeleteId(idea.id)}
+                          >
+                            Delete
+                          </button>
+                        )}
                       </div>
                     </article>
                   )
@@ -1093,13 +1150,32 @@ export function AdventureWheelTab() {
               </div>
 
               <div className="flex flex-wrap justify-between gap-2 pt-1">
-                <button
-                  type="button"
-                  className="btn-soft !px-3.5 text-xs"
-                  onClick={() => void deleteIdea(ratingTarget)}
-                >
-                  Delete
-                </button>
+                {confirmDeleteId === ratingTarget.id ? (
+                  <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Confirm delete ${ratingTarget.title}`}>
+                    <button
+                      type="button"
+                      className="btn-primary !min-h-[44px] !px-3.5 text-xs"
+                      onClick={() => void deleteIdea(ratingTarget)}
+                    >
+                      Delete
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-soft !min-h-[44px] !px-3.5 text-xs"
+                      onClick={() => setConfirmDeleteId(null)}
+                    >
+                      Keep
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-soft !min-h-[44px] !px-3.5 text-xs"
+                    onClick={() => setConfirmDeleteId(ratingTarget.id)}
+                  >
+                    Delete
+                  </button>
+                )}
                 <button type="button" className="btn-primary !px-4 text-sm" onClick={() => setRatingTargetId(null)}>
                   Done
                 </button>

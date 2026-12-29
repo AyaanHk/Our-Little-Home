@@ -167,8 +167,9 @@ async function fetchAllReferencedPaths(
         .from(src.table)
         .select(src.column)
         .not(src.column, 'is', null)
+        .order('id', { ascending: true })
         .range(offset, offset + LIST_LIMIT - 1)
-      // If ANY lookup fails, return null so we skip sweeping this bucket/prefix safely.
+      // If ANY lookup fails, return null so we abort sweeping safely without deleting real photos.
       if (error) return null
       const rows = (data ?? []) as Record<string, unknown>[]
       for (const r of rows) {
@@ -268,9 +269,18 @@ Deno.serve(async (req) => {
     orphanedAvatarPhotos: 0,
   }
 
+  // Fetch ALL referenced path sets first; if ANY lookup fails, abort deletion for this run.
+  const referencedByTarget = new Map<OrphanTarget['resultKey'], Set<string>>()
   for (const target of ORPHAN_TARGETS) {
     const referenced = await fetchAllReferencedPaths(supabase, target.sources)
-    if (referenced === null) continue
+    if (referenced === null) {
+      return Response.json({ deleted, skippedOrphanSweep: true, ...counts })
+    }
+    referencedByTarget.set(target.resultKey, referenced)
+  }
+
+  for (const target of ORPHAN_TARGETS) {
+    const referenced = referencedByTarget.get(target.resultKey)!
     const files = await listBucketFiles(supabase, target.bucket, target.prefix)
     const staleOrphans = files
       .filter((f) => f.createdAtMs !== null && f.createdAtMs <= orphanCutoffMs && !referenced.has(f.path))

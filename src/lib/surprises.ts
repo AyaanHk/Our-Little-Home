@@ -1,4 +1,4 @@
-import { ROOM_ITEMS, roomItemFor } from './world'
+import { roomItemFor } from './world'
 
 export type BadgeCategory = 'love' | 'habits' | 'play' | 'adventures' | 'milestones'
 
@@ -317,7 +317,8 @@ export const STAR_LADDER: readonly StarMilestone[] = [
   { stars: 2000, label: 'Starry Keepsake', rewardHint: 'Soft Mint theme unlocked ✨', emoji: '☁️' },
   { stars: 3500, label: 'Best Friends Forever', rewardHint: "Pet Level 15, Cotton Candy & your pet's Cozy Paws theme", emoji: '🐾' },
   { stars: 6000, label: 'Golden Constellation', rewardHint: 'Tiny scarf for your pup & Buttercup Honey theme', emoji: '🧣' },
-  { stars: 10000, label: 'Moonlight Home', rewardHint: 'Moon lamp for the room & Lavender Dream theme', emoji: '🌙' },
+  { stars: 7500, label: 'Lavender Horizon', rewardHint: 'Lavender Dream theme unlocked ✨', emoji: '💜' },
+  { stars: 10000, label: 'Moonlight Home', rewardHint: 'Moon lamp for the room', emoji: '🌙' },
 ]
 
 export const STAR_REASON_LABELS: Record<string, { label: string; emoji: string; group: string }> = {
@@ -392,10 +393,6 @@ export function formatAccentThemeLabel(
   return `${safeName}'s ${theme.label}`
 }
 
-export function isRoomItemKey(key: string): boolean {
-  return ROOM_ITEMS.some((i) => i.key === key)
-}
-
 export function unlockableMetaFor(key: string): { label: string; emoji: string; kind: 'room' | 'love_note' | 'theme' } | null {
   const room = roomItemFor(key)
   if (room) return { label: room.label, emoji: room.emoji, kind: 'room' }
@@ -412,11 +409,6 @@ export function isAccentThemeUnlocked(id: string, unlockedKeys: Iterable<string>
   if (def.unlockKey === null) return true
   const set = unlockedKeys instanceof Set ? unlockedKeys : new Set(unlockedKeys)
   return set.has(def.unlockKey)
-}
-
-export function unlockedAccentThemes(unlockedKeys: Iterable<string>): AccentThemeDef[] {
-  const set = unlockedKeys instanceof Set ? unlockedKeys : new Set(unlockedKeys)
-  return ACCENT_THEMES.filter((t) => t.unlockKey === null || set.has(t.unlockKey))
 }
 
 export interface GroupedBadges {

@@ -137,12 +137,9 @@ export function UsTriviaTab() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="card flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">Us Trivia</h2>
-          <p className="text-sm text-ink-soft">Auto-built from your own memories and favorites.</p>
-        </div>
-        <span className="day-of-us-stamp">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <p className="text-sm text-ink-soft">Auto-built from your own memories and favorites.</p>
+        <span className="day-of-us-stamp shrink-0">
           Question {Math.min(index + 1, questions.length)} of {questions.length} · Score {score}
         </span>
       </div>

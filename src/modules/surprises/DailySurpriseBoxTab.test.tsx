@@ -127,4 +127,68 @@ describe('DailySurpriseBoxTab', () => {
     expect(sendPushMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'surpriseBox' }))
     expect(toastShowMock).toHaveBeenCalledWith({ message: "+5 ⭐ Today's surprise unwrapped! 🎁" })
   })
+
+  it('R5: marks a Tiny Dare done via complete_daily_surprise_dare and shows We did this stamp when both complete', async () => {
+    const today = todayIn('UTC')
+    state.rows = [
+      {
+        id: 'old-dare',
+        day: '2026-01-01',
+        kind: 'challenge',
+        content: {
+          title: 'Past dare',
+          body: 'Send a kiss',
+          emoji: '💌',
+          opened_by: ['me', 'other'],
+          completed_by: ['me', 'other'],
+        },
+      },
+      {
+        id: 'today-dare',
+        day: today,
+        kind: 'challenge',
+        content: {
+          title: 'Today dare',
+          body: 'Send a sleepy selfie',
+          emoji: '💌',
+          opened_by: ['me', 'other'],
+          completed_by: ['other'],
+        },
+      },
+    ]
+
+    rpcMock.mockImplementation(async (name: string) => {
+      if (name === 'complete_daily_surprise_dare') {
+        state.rows = [
+          state.rows[0],
+          {
+            ...state.rows[1],
+            content: {
+              ...(state.rows[1].content as Record<string, unknown>),
+              completed_by: ['other', 'me'],
+            },
+          },
+        ]
+        return { data: state.rows[1], error: null }
+      }
+      return { data: null, error: null }
+    })
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <DailySurpriseBoxTab />
+        </MemoryRouter>,
+      )
+    })
+
+    const btn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('I did it 💗'))!
+    expect(btn).toBeDefined()
+    await act(async () => {
+      btn.click()
+    })
+    expect(rpcMock).toHaveBeenCalledWith('complete_daily_surprise_dare', { p_surprise_id: 'today-dare' })
+    const stamps = container.textContent?.match(/We did this 💗/g) ?? []
+    expect(stamps.length).toBe(2)
+  })
 })

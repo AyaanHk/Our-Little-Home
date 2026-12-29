@@ -120,7 +120,7 @@ function HelpOther() {
 
 export function SecurityTab() {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
       <ChangeMyPassword />
       <HelpOther />
     </div>

@@ -5,6 +5,7 @@ import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
+import { markModuleSeen } from '../../lib/cornerData'
 import {
   NO_FILTERS,
   NOTES_PAGE_SIZE,
@@ -62,6 +63,13 @@ export function NotesTab() {
   const meId = profile?.id ?? ''
   const olderIdsRef = useRef<string[]>([])
   olderIdsRef.current = olderNotes.map((n) => n.id)
+  const loadingAllForFilterRef = useRef(false)
+  const filterCountForEffect = activeFilterCount(filters)
+
+  useEffect(() => {
+    if (!meId) return
+    void markModuleSeen(meId, 'daily_notes').then(() => refresh())
+  }, [meId, refresh])
 
   useEffect(() => {
     setOlderNotes([])
@@ -139,6 +147,46 @@ export function NotesTab() {
       setActiveNoteId(null)
     }
   }, [activeNoteId, loaded.data, activeNote])
+
+  const hasMoreForEffect = hasMoreOlder ?? loaded.data?.hasMore ?? false
+  // S4: When searching/filtering, automatically fetch remaining pages so filters span the entire history.
+  useEffect(() => {
+    if (filterCountForEffect === 0 || !hasMoreForEffect || loadingAllForFilterRef.current || !loaded.data) return
+    loadingAllForFilterRef.current = true
+    let alive = true
+    void (async () => {
+      try {
+        let offset = (loaded.data?.items.length ?? 0) + olderNotes.length
+        const fetched: Note[] = []
+        const batchSize = 100
+        while (alive) {
+          const { data, error } = await supabase
+            .from('notes')
+            .select('*')
+            .is('deleted_at', null)
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
+            .range(offset, offset + batchSize)
+          if (error || !alive) break
+          const rows = (data ?? []) as Note[]
+          fetched.push(...rows.slice(0, batchSize))
+          if (rows.length <= batchSize) {
+            if (alive) setHasMoreOlder(false)
+            break
+          }
+          offset += batchSize
+        }
+        if (alive && fetched.length > 0) {
+          setOlderNotes((cur) => mergePaginatedById(cur, fetched))
+        }
+      } finally {
+        loadingAllForFilterRef.current = false
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [filterCountForEffect, hasMoreForEffect, loaded.data, olderNotes.length])
 
   if (!profile) return null
 
@@ -243,7 +291,7 @@ export function NotesTab() {
             type="button"
             aria-pressed={view === 'cards'}
             onClick={() => setView('cards')}
-            className={`notes-view-btn min-h-[40px] rounded-full px-4 py-1.5 text-sm font-semibold transition-all sm:min-w-[84px] ${
+            className={`notes-view-btn min-h-[44px] rounded-full px-4 py-1.5 text-sm font-semibold transition-all sm:min-w-[84px] ${
               view === 'cards' ? 'notes-view-btn-active' : ''
             }`}
           >
@@ -253,7 +301,7 @@ export function NotesTab() {
             type="button"
             aria-pressed={view === 'table'}
             onClick={() => setView('table')}
-            className={`notes-view-btn min-h-[40px] rounded-full px-4 py-1.5 text-sm font-semibold transition-all sm:min-w-[84px] ${
+            className={`notes-view-btn min-h-[44px] rounded-full px-4 py-1.5 text-sm font-semibold transition-all sm:min-w-[84px] ${
               view === 'table' ? 'notes-view-btn-active' : ''
             }`}
           >

@@ -55,21 +55,41 @@ describe('offlineQueue', () => {
     expect(countOfflineQueue('user-a')).toBe(0)
   })
 
-  it('flushes queued items in FIFO order and preserves failed items', async () => {
+  it('flushes queued items in FIFO order, preserves retry items, and drops permanent rejections', async () => {
     enqueueOfflineAction('user-a', { kind: 'mood_orb', day: '2026-12-28', orb_color: 'blush', orb_shape: 'heart' }, { clientId: 'c1' })
     enqueueOfflineAction('user-a', { kind: 'feeling', to_id: 'user-b', feelingType: 'hug' }, { clientId: 'c2' })
     enqueueOfflineAction('user-a', { kind: 'goal_water', goalId: 'g1' }, { clientId: 'c3' })
+    enqueueOfflineAction('user-a', { kind: 'mood_orb', day: '2026-12-01', orb_color: 'sky', orb_shape: 'cloud' }, { clientId: 'c4' })
 
     const seen: string[] = []
     const res = await flushOfflineQueue('user-a', async (item) => {
       seen.push(item.clientId)
       if (item.clientId === 'c2') return false
+      if (item.clientId === 'c4') return 'permanent'
       return true
     })
 
-    expect(seen).toEqual(['c1', 'c2', 'c3'])
-    expect(res).toEqual({ synced: 2, failed: 1, remaining: 1 })
+    expect(seen).toEqual(['c1', 'c2', 'c3', 'c4'])
+    expect(res).toEqual({ synced: 2, failed: 1, dropped: 1, remaining: 1 })
     expect(listOfflineQueue('user-a').map((i) => i.clientId)).toEqual(['c2'])
+  })
+
+  it('C3: runs single-flight when flushOfflineQueue is invoked concurrently for the same user', async () => {
+    enqueueOfflineAction('user-a', { kind: 'goal_water', goalId: 'g1' }, { clientId: 'req-1' })
+    let calls = 0
+    const executor = async () => {
+      calls += 1
+      await Promise.resolve()
+      return 'ok' as const
+    }
+    const [r1, r2] = await Promise.all([
+      flushOfflineQueue('user-a', executor),
+      flushOfflineQueue('user-a', executor),
+    ])
+    expect(calls).toBe(1)
+    expect(r1).toEqual(r2)
+    expect(r1.synced).toBe(1)
+    expect(countOfflineQueue('user-a')).toBe(0)
   })
 
   it('ignores malformed localStorage entries safely', () => {
@@ -77,7 +97,8 @@ describe('offlineQueue', () => {
       'olc-offline-queue|user-a',
       JSON.stringify([
         { clientId: 'bad-kind', kind: 'password_reset', createdAt: 'x' },
-        { clientId: 'good', kind: 'mood_note', day: '2026-12-28', note: 'cozy', createdAt: '2026-12-28T00:00:00Z' },
+        { clientId: 'removed-kind', kind: 'mood_note', day: '2026-12-28', note: 'old', createdAt: '2026-12-28T00:00:00Z' },
+        { clientId: 'good', kind: 'mood_orb', day: '2026-12-28', orb_color: 'sunny', orb_shape: 'circle', createdAt: '2026-12-28T00:00:00Z' },
       ]),
     )
     expect(listOfflineQueue('user-a').map((i) => i.clientId)).toEqual(['good'])

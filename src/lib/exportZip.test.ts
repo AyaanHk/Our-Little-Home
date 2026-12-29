@@ -143,8 +143,10 @@ describe('exportZip', () => {
     expect(result.manifest.mediaCount).toBe(2)
     expect(result.manifest.mediaDownloaded).toBe(1)
     expect(result.manifest.skippedFiles).toEqual([
-      { bucket: 'selfies', path: 'a/expired.jpg', reason: 'Object not found' },
+      { bucket: 'selfies', path: 'a/expired.jpg', reason: 'Object not found', expected: false },
     ])
+    expect(result.manifest.failedMediaCount).toBe(1)
+    expect(result.manifest.expectedExpiredCount).toBe(0)
     expect(progressPhases.has('tables')).toBe(true)
     expect(progressPhases.has('media')).toBe(true)
     expect(progressPhases.has('zip')).toBe(true)
@@ -335,8 +337,10 @@ describe('exportZip', () => {
     expect(result.summary.mediaCount).toBe(5)
     expect(result.summary.mediaDownloaded).toBe(4)
     expect(result.summary.skippedFiles).toEqual([
-      { bucket: 'selfies', path: 'uid-a/expired-selfie.jpg', reason: 'Expired selfie' },
+      { bucket: 'selfies', path: 'uid-a/expired-selfie.jpg', reason: 'Expired selfie', expected: false },
     ])
+    expect(result.summary.failedMediaCount).toBe(1)
+    expect(result.summary.expectedExpiredCount).toBe(0)
 
     const zipBytes = new Uint8Array(await result.blob.arrayBuffer())
     const entries = parseZipEntries(zipBytes)
@@ -374,5 +378,104 @@ describe('exportZip', () => {
     // Expired selfie skip & Day milestone are documented in README.txt
     expect(readText('README.txt')).toContain('Expired selfie')
     expect(readText('README.txt')).toContain('Milestone: Day 7 of us')
+  })
+
+  it('C2: handles expected expired selfies, partial table failures, and total failures for both exports', async () => {
+    const now = new Date('2026-12-28T12:00:00Z')
+    const makeClient = (failTable: (t: string) => boolean, selfies: Record<string, unknown>[] = []) =>
+      ({
+        from: (table: string) => ({
+          select: () => ({
+            order: () => ({
+              range: async () => {
+                if (failTable(table)) return { data: null, error: { message: 'boom' } }
+                if (table === 'selfies') return { data: selfies, error: null }
+                return { data: [], error: null }
+              },
+            }),
+          }),
+        }),
+        storage: {
+          from: () => ({
+            createSignedUrl: async () => ({ data: null, error: { message: 'expired' } }),
+          }),
+        },
+      }) as unknown as SupabaseClient
+
+    // Total failure throws ExportError
+    await expect(
+      runFullExport(makeClient(() => true), { id: 'a', role: 'a', displayName: 'Sunny' }, { now }),
+    ).rejects.toThrow(/No backup file was downloaded/)
+    await expect(
+      runMemoriesExport(makeClient(() => true), { id: 'a', role: 'a', displayName: 'Sunny' }, { now }),
+    ).rejects.toThrow(/No ZIP file was downloaded/)
+
+    // Partial failure + expected expired selfie
+    const expiredSelfie = { id: 's1', storage_path: 'a/old.jpg', image_expires_at: '2026-12-27T00:00:00Z' }
+    const partialFull = await runFullExport(
+      makeClient((t) => t === 'notes', [expiredSelfie]),
+      { id: 'a', role: 'a', displayName: 'Sunny' },
+      { now },
+    )
+    expect(partialFull.manifest.tableErrors).toEqual({ notes: 'boom' })
+    expect(partialFull.manifest.expectedExpiredCount).toBe(1)
+    expect(partialFull.manifest.failedMediaCount).toBe(0)
+
+    const partialMem = await runMemoriesExport(
+      makeClient((t) => t === 'letters', [expiredSelfie]),
+      { id: 'a', role: 'a', displayName: 'Sunny' },
+      { now },
+    )
+    expect(partialMem.summary.tableErrors).toEqual({ letters: 'boom' })
+    expect(partialMem.summary.expectedExpiredCount).toBe(1)
+    expect(partialMem.summary.failedMediaCount).toBe(0)
+  })
+
+  it('S3: formats ZIP filename dates and Markdown dates in the user local timezone instead of UTC', async () => {
+    const lateNightUtc = new Date('2026-12-28T21:30:00Z') // 2026-12-29 02:30 in Asia/Karachi (UTC+5)
+    const client = {
+      from: (table: string) => ({
+        select: () => ({
+          order: () => ({
+            range: async () => ({
+              data:
+                table === 'notes'
+                  ? [
+                      {
+                        id: 'n1',
+                        author_id: 'a',
+                        kind: 'sweet',
+                        body: 'Midnight hug',
+                        is_draft: false,
+                        deleted_at: null,
+                        created_at: '2026-12-28T21:30:00Z',
+                      },
+                    ]
+                  : table === 'profiles'
+                    ? [{ id: 'a', role: 'a', display_name: 'Sunny', timezone: 'Asia/Karachi' }]
+                    : [],
+              error: null,
+            }),
+          }),
+        }),
+      }),
+      storage: { from: () => ({ createSignedUrl: async () => ({ data: null, error: null }) }) },
+    } as unknown as SupabaseClient
+
+    const fullRes = await runFullExport(
+      client,
+      { id: 'a', role: 'a', displayName: 'Sunny' },
+      { now: lateNightUtc, timeZone: 'Asia/Karachi' },
+    )
+    expect(fullRes.filename).toBe('our-little-home-backup-2026-12-29.zip')
+
+    const memRes = await runMemoriesExport(
+      client,
+      { id: 'a', role: 'a', displayName: 'Sunny' },
+      { now: lateNightUtc, timeZone: 'Asia/Karachi' },
+    )
+    expect(memRes.filename).toBe('our-little-home-memories-2026-12-29.zip')
+    const rawZip = new TextDecoder().decode(await memRes.blob.arrayBuffer())
+    expect(rawZip).toContain('## 2026-12-29 — Sunny')
   })
 })

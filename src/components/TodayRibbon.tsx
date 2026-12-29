@@ -24,27 +24,27 @@ export function TodayRibbon({ layout = 'ribbon' }: { layout?: 'ribbon' | 'cards'
   return (
     <section aria-label="Today" className="flex flex-col gap-2">
       {!cards && <h2 className="font-hand text-2xl text-ink-soft">today</h2>}
-      <ul className={cards ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'flex flex-wrap gap-2 md:grid md:grid-cols-5 md:gap-3'}>
+      <ul className={cards ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'grid grid-cols-2 gap-2.5 lg:grid-cols-5 lg:gap-3'}>
         {chips.map((chip) => {
           const both = chip.people ? chip.people.me && chip.people.other === true : chip.done
           return (
-            <li key={chip.id} className={cards ? '' : 'max-w-full md:min-w-0'}>
+            <li key={chip.id} className={cards ? '' : 'min-w-0 max-w-full last:odd:col-span-2 lg:last:odd:col-span-1'}>
               <Link
                 to={chip.to}
                 aria-label={describe(chip, myName, otherName)}
-                className={`flex min-h-[44px] items-center gap-2 rounded-full px-4 py-2 font-heading text-sm font-medium shadow-soft transition-transform active:scale-95 ${both ? 'bg-done' : 'bg-card'} ${cards ? 'min-h-[64px] justify-between rounded-card px-5 text-base' : 'md:w-full md:justify-between md:px-3.5'}`}
+                className={`flex min-h-[44px] rounded-full font-heading text-xs font-medium shadow-soft transition-transform active:scale-95 sm:text-sm ${both ? 'bg-done' : 'bg-card'} ${cards ? 'min-h-[64px] items-center justify-between gap-2 rounded-card px-5 py-2 text-base' : 'w-full flex-row items-center justify-between gap-2 px-3 py-2.5 sm:px-3.5 sm:py-2'}`}
               >
-                <span className="flex min-w-0 items-center gap-2">
+                <span className="flex min-w-0 items-center gap-1.5 sm:gap-2">
                   <span aria-hidden="true" className="shrink-0">{chip.emoji}</span>
                   <span className="truncate">{chip.label}</span>
                 </span>
                 {chip.people ? (
-                  <span className="flex gap-1.5">
-                    <Avatar name={myName} role={profile.role} avatar={profile.avatar} done={chip.people.me} size={cards ? 32 : 26} />
-                    {other && <Avatar name={otherName} role={other.role} avatar={other.avatar} done={chip.people.other === true} unknown={chip.people.other === null} size={cards ? 32 : 26} />}
+                  <span className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+                    <Avatar name={myName} role={profile.role} avatar={profile.avatar} done={chip.people.me} size={cards ? 32 : 24} />
+                    {other && <Avatar name={otherName} role={other.role} avatar={other.avatar} done={chip.people.other === true} unknown={chip.people.other === null} size={cards ? 32 : 24} />}
                   </span>
                 ) : (
-                  <span aria-hidden="true" className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ${chip.done ? 'bg-primary text-on-primary' : 'border-2 border-dashed border-line'}`}>
+                  <span aria-hidden="true" className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs ${chip.done ? 'bg-primary text-on-primary' : 'border-2 border-dashed border-line'}`}>
                     {chip.done ? '✓' : ''}
                   </span>
                 )}

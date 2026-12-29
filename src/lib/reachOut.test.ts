@@ -152,7 +152,15 @@ describe('reachOut pure helpers', () => {
     expect(waveformBarsFor('note-abc', 16)).toEqual(waveformBarsFor('note-abc', 16))
     expect(waveformBarsFor('note-abc', 16)).toHaveLength(16)
     expect(biscuitEmptyCopy('mailbox', 4)).toBeTruthy()
+    expect(biscuitEmptyCopy('mailbox', 0, 'Junie')).not.toContain('Biscuit')
     expect(isBigHug({ type: 'hug', item: 'big-hug' })).toBe(true)
     expect(isBigHug({ type: 'hug', item: null })).toBe(false)
+  })
+
+  it('S17: prefers audio/mp4 (.m4a) over audio/webm for older iPhone compatibility', () => {
+    const both = (m: string) => m === 'audio/mp4' || m === 'audio/webm;codecs=opus' || m === 'audio/webm'
+    expect(pickVoiceMimeType(both)).toEqual({ mimeType: 'audio/mp4', extension: 'm4a' })
+    const webmOnly = (m: string) => m === 'audio/webm;codecs=opus'
+    expect(pickVoiceMimeType(webmOnly)).toEqual({ mimeType: 'audio/webm;codecs=opus', extension: 'webm' })
   })
 })

@@ -93,17 +93,34 @@ describe('GoalsGardenTab', () => {
     expect(potFills.some((f) => f.includes('var(--lavender)'))).toBe(true)
     expect(potFills.some((f) => f.includes('var(--butter)'))).toBe(true)
 
-    // Water goal via RPC
+    // Water goal via RPC with idempotency request ID (C3)
     const waterBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Water 🌱'))!
     await act(async () => {
       waterBtn.click()
     })
-    expect(rpcMock).toHaveBeenCalledWith('water_goal', { p_goal_id: 'g1' })
+    expect(rpcMock).toHaveBeenCalledWith('water_goal', {
+      p_goal_id: 'g1',
+      p_request_id: expect.any(String),
+    })
 
-    // Delete own goal
+    // Bloomed goal hides Delete; active goal requires inline confirmation (C5)
+    expect(container.querySelector('button[aria-label="Delete Morning stretches"]')).toBeNull()
     const delBtn = container.querySelector('button[aria-label="Delete Read 4 books"]') as HTMLButtonElement
     await act(async () => {
       delBtn.click()
+    })
+    expect(deletes).toEqual([])
+    const keepBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Keep')!
+    await act(async () => {
+      keepBtn.click()
+    })
+    expect(deletes).toEqual([])
+    await act(async () => {
+      (container.querySelector('button[aria-label="Delete Read 4 books"]') as HTMLButtonElement).click()
+    })
+    const yesDelBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Yes, delete')!
+    await act(async () => {
+      yesDelBtn.click()
     })
     expect(deletes).toEqual(['g1'])
 

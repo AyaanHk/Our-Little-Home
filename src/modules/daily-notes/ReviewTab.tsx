@@ -163,7 +163,7 @@ export function ReviewTab() {
             <label className="flex flex-col gap-1 text-sm font-semibold">
               A high from this week
               <textarea
-                className="field min-h-[88px] py-2"
+                className="field field-cap min-h-[88px] py-2"
                 maxLength={600}
                 placeholder="Something bright or sweet…"
                 value={high}
@@ -174,7 +174,7 @@ export function ReviewTab() {
             <label className="flex flex-col gap-1 text-sm font-semibold">
               A low from this week
               <textarea
-                className="field min-h-[88px] py-2"
+                className="field field-cap min-h-[88px] py-2"
                 maxLength={600}
                 placeholder="Something tough or tiring…"
                 value={low}
@@ -185,7 +185,7 @@ export function ReviewTab() {
             <label className="flex flex-col gap-1 text-sm font-semibold">
               Something I&apos;d love next week
               <textarea
-                className="field min-h-[88px] py-2"
+                className="field field-cap min-h-[88px] py-2"
                 maxLength={600}
                 placeholder="A little wish or hope for the week ahead…"
                 value={nextWeek}
@@ -205,7 +205,7 @@ export function ReviewTab() {
           <div role="status" aria-live="polite" className="flex flex-col gap-3">
             <ReviewCard title="You" review={myCurrent} className="bg-bg" />
             <div className="rounded-2xl border-2 border-dashed border-line bg-card2 p-4 text-center text-sm text-ink-soft">
-              Waiting for {otherName} to finish theirs… Both reviews will reveal together 🌙
+              Saving your spot until {otherName} gets here… Both reviews will reveal together ☁️
             </div>
           </div>
         ) : (

@@ -28,6 +28,7 @@ interface DailySurpriseRow {
     source?: string
     source_date?: string
     opened_by?: string[]
+    completed_by?: string[]
   }
 }
 
@@ -53,6 +54,7 @@ export function DailySurpriseBoxTab() {
   const { refresh } = useCornerData()
   const toast = useToast()
   const [unwrapping, setUnwrapping] = useState(false)
+  const [dareBusy, setDareBusy] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const unwrapTimerRef = useRef<number | null>(null)
 
@@ -81,8 +83,32 @@ export function DailySurpriseBoxTab() {
   const todayRow = rows.find((r) => r.day === today) ?? null
   const openedByMe = isSurpriseOpenedBy(todayRow, meId)
   const openedByOther = otherId ? isSurpriseOpenedBy(todayRow, otherId) : false
+  const completedIds = Array.isArray(todayRow?.content?.completed_by) ? todayRow!.content.completed_by : []
+  const dareDoneByMe = Boolean(meId && completedIds.includes(meId))
+  const dareDoneByOther = Boolean(otherId && completedIds.includes(otherId))
+  const dareDoneTogether = dareDoneByMe && dareDoneByOther
   // Archive only shows previous days (never spoils an unopened box for today).
   const archive = rows.filter((r) => r.day < today && isSurpriseOpenedBy(r, meId))
+
+  async function handleCompleteDare() {
+    if (!todayRow || !meId || dareBusy || dareDoneByMe) return
+    setDareBusy(true)
+    try {
+      const { error } = await supabase.rpc('complete_daily_surprise_dare', { p_surprise_id: todayRow.id })
+      if (error) {
+        toast.show({ message: SAVE_PROBLEM })
+        return
+      }
+      playSoftSound('chime')
+      softHaptic()
+      await Promise.all([load.reload(), refresh()])
+      toast.show({ message: dareDoneByOther ? 'We did this together! 💗' : 'Marked done — saving your spot for your love 💗' })
+    } catch {
+      toast.show({ message: SAVE_PROBLEM })
+    } finally {
+      setDareBusy(false)
+    }
+  }
 
   async function handleOpen() {
     if (!meId || unwrapping) return
@@ -208,11 +234,33 @@ export function DailySurpriseBoxTab() {
             </div>
           </div>
 
-          {showHugShortcut && (
-            <Link to={PATHS.sendFeeling} className="btn-soft self-center !min-h-[44px] !px-4 text-xs sm:self-start">
-              Send a hug about this 🤗
-            </Link>
-          )}
+          <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+            {todayRow?.kind === 'challenge' && (
+              dareDoneTogether ? (
+                <span className="surprise-together-pill inline-flex min-h-[44px] items-center rounded-full px-4 py-1.5 text-xs font-semibold text-ink">
+                  We did this 💗
+                </span>
+              ) : dareDoneByMe ? (
+                <span className="inline-flex min-h-[44px] items-center rounded-full bg-done px-4 py-1.5 text-xs font-semibold text-ink">
+                  I did it 💗 · saving {otherName}&apos;s spot ☁️
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={dareBusy}
+                  onClick={() => void handleCompleteDare()}
+                  className="btn-primary !min-h-[44px] !px-4 text-xs"
+                >
+                  {dareBusy ? 'Saving…' : 'I did it 💗'}
+                </button>
+              )
+            )}
+            {showHugShortcut && (
+              <Link to={PATHS.sendFeeling} className="btn-soft !min-h-[44px] !px-4 text-xs">
+                Send a hug about this 🤗
+              </Link>
+            )}
+          </div>
 
           <div className="flex justify-center border-t border-line pt-3 sm:justify-start">
             {openedByOther ? (
@@ -221,7 +269,7 @@ export function DailySurpriseBoxTab() {
               </span>
             ) : (
               <span className="rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink-soft">
-                Waiting for {otherName} to unwrap theirs 🎁
+                Saving your spot until {otherName} unwraps theirs ☁️
               </span>
             )}
           </div>
@@ -238,6 +286,10 @@ export function DailySurpriseBoxTab() {
           <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {archive.map((row) => {
               const rowMeta = KIND_META[row.kind] ?? { label: 'Daily Surprise', emoji: '🎁' }
+              const rowDone = Array.isArray(row.content?.completed_by) ? row.content.completed_by : []
+              const rowBothDone = Boolean(
+                row.kind === 'challenge' && meId && otherId && rowDone.includes(meId) && rowDone.includes(otherId),
+              )
               return (
                 <li key={row.id} className="card flex flex-col gap-2 !p-4">
                   <div className="flex items-center justify-between gap-2">
@@ -253,6 +305,11 @@ export function DailySurpriseBoxTab() {
                   <p className="text-sm text-ink-soft">
                     <LinkedText text={row.content?.body || ''} />
                   </p>
+                  {rowBothDone && (
+                    <span className="surprise-together-pill self-start rounded-full px-3 py-1 text-[11px] font-semibold text-ink">
+                      We did this 💗
+                    </span>
+                  )}
                 </li>
               )
             })}

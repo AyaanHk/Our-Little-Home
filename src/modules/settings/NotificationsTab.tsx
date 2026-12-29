@@ -78,9 +78,13 @@ function ChevronIcon({ up }: { up?: boolean }) {
   )
 }
 
+const NO_OP_PUSH_TYPES = new Set<NotificationType>(['streaks', 'room', 'trivia', 'unlockables', 'badges'])
+
 export function NotificationsTab() {
   const { profile, refresh } = useAuth()
   const [prefs, setPrefs] = useState<NotificationPrefs>(() => parseNotificationPrefs(profile?.notification_prefs))
+  const [quietStart, setQuietStart] = useState(() => parseNotificationPrefs(profile?.notification_prefs).quietHours.start)
+  const [quietEnd, setQuietEnd] = useState(() => parseNotificationPrefs(profile?.notification_prefs).quietHours.end)
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({})
   const [statusMsg, setStatusMsg] = useState('')
   const [pushMsg, setPushMsg] = useState('')
@@ -112,7 +116,10 @@ export function NotificationsTab() {
 
   const rawNotifPrefs = profile?.notification_prefs
   useEffect(() => {
-    setPrefs(parseNotificationPrefs(rawNotifPrefs))
+    const parsed = parseNotificationPrefs(rawNotifPrefs)
+    setPrefs(parsed)
+    setQuietStart(parsed.quietHours.start)
+    setQuietEnd(parsed.quietHours.end)
   }, [rawNotifPrefs])
 
   useEffect(() => {
@@ -177,9 +184,17 @@ export function NotificationsTab() {
   function toggleModulePush(mod: NotificationModuleDef, next: boolean) {
     const nextPush = { ...prefs.push }
     for (const sub of mod.submodules) {
-      nextPush[sub.key] = next
+      if (!NO_OP_PUSH_TYPES.has(sub.key)) nextPush[sub.key] = next
     }
     void savePrefs({ ...prefs, push: nextPush })
+  }
+
+  function saveQuietHours(start = quietStart, end = quietEnd) {
+    if (start === prefs.quietHours.start && end === prefs.quietHours.end) return
+    void savePrefs({
+      ...prefs,
+      quietHours: { ...prefs.quietHours, start, end },
+    })
   }
 
   function toggleSubInApp(key: NotificationType, next: boolean) {
@@ -364,15 +379,15 @@ export function NotificationsTab() {
                   return (
                     <li key={mod.id} className="flex flex-col">
                       <div className="notif-card">
-                        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                          <div className="flex min-w-0 flex-1 items-center gap-3">
-                            <span aria-hidden="true" className="text-2xl leading-none">
+                        <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+                            <span aria-hidden="true" className="shrink-0 text-2xl leading-none">
                               {mod.emoji}
                             </span>
-                            <p className="font-heading text-base font-semibold text-ink">{mod.label}</p>
+                            <p className="min-w-0 flex-1 font-heading text-base font-semibold leading-snug text-ink">{mod.label}</p>
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex shrink-0 items-center justify-end gap-2">
                             {prefs.pushEnabled && moduleOn && (
                               <button
                                 type="button"
@@ -393,20 +408,17 @@ export function NotificationsTab() {
                               label={mod.label}
                               onChange={(next) => toggleModuleInApp(mod, next)}
                             />
+                            <button
+                              type="button"
+                              aria-expanded={isOpen}
+                              aria-label={isOpen ? `Collapse ${mod.label} options` : `Expand ${mod.label} options`}
+                              onClick={() => toggleModuleExpanded(mod.id)}
+                              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-bg text-ink-soft transition-colors hover:bg-card2"
+                            >
+                              <ChevronIcon up={isOpen} />
+                            </button>
                           </div>
                         </div>
-
-                        {!isOpen && (
-                          <button
-                            type="button"
-                            aria-expanded={false}
-                            aria-label={`Expand ${mod.label} options`}
-                            onClick={() => toggleModuleExpanded(mod.id)}
-                            className="notif-expand-bar notif-drawer-tint"
-                          >
-                            <ChevronIcon />
-                          </button>
-                        )}
                       </div>
 
                       {isOpen && (
@@ -429,7 +441,7 @@ export function NotificationsTab() {
                                     {sub.label}
                                   </span>
                                   <div className="flex items-center gap-2">
-                                    {prefs.pushEnabled && subOn && (
+                                    {prefs.pushEnabled && subOn && !NO_OP_PUSH_TYPES.has(sub.key) && (
                                       <button
                                         type="button"
                                         role="switch"
@@ -454,15 +466,6 @@ export function NotificationsTab() {
                               )
                             })}
                           </ul>
-                          <button
-                            type="button"
-                            aria-expanded={true}
-                            aria-label={`Collapse ${mod.label} options`}
-                            onClick={() => toggleModuleExpanded(mod.id)}
-                            className="notif-expand-bar notif-drawer-tint"
-                          >
-                            <ChevronIcon up />
-                          </button>
                         </div>
                       )}
                     </li>
@@ -512,37 +515,41 @@ export function NotificationsTab() {
                 </div>
 
                 {prefs.quietHours.enabled && (
-                  <div ref={quietHoursRef} className="scroll-panel grid gap-3 sm:grid-cols-2">
-                    <label className="flex flex-col gap-1 text-sm font-semibold">
-                      Start
-                      <input
-                        type="time"
-                        className="field"
+                  <div ref={quietHoursRef} className="scroll-panel flex flex-col gap-3">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="flex flex-col gap-1 text-sm font-semibold">
+                        Start
+                        <input
+                          type="time"
+                          className="field"
+                          disabled={busy}
+                          value={quietStart}
+                          onChange={(e) => setQuietStart(e.target.value)}
+                          onBlur={() => saveQuietHours(quietStart, quietEnd)}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1 text-sm font-semibold">
+                        End
+                        <input
+                          type="time"
+                          className="field"
+                          disabled={busy}
+                          value={quietEnd}
+                          onChange={(e) => setQuietEnd(e.target.value)}
+                          onBlur={() => saveQuietHours(quietStart, quietEnd)}
+                        />
+                      </label>
+                    </div>
+                    {(quietStart !== prefs.quietHours.start || quietEnd !== prefs.quietHours.end) && (
+                      <button
+                        type="button"
                         disabled={busy}
-                        value={prefs.quietHours.start}
-                        onChange={(e) =>
-                          void savePrefs({
-                            ...prefs,
-                            quietHours: { ...prefs.quietHours, start: e.target.value },
-                          })
-                        }
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1 text-sm font-semibold">
-                      End
-                      <input
-                        type="time"
-                        className="field"
-                        disabled={busy}
-                        value={prefs.quietHours.end}
-                        onChange={(e) =>
-                          void savePrefs({
-                            ...prefs,
-                            quietHours: { ...prefs.quietHours, end: e.target.value },
-                          })
-                        }
-                      />
-                    </label>
+                        onClick={() => saveQuietHours(quietStart, quietEnd)}
+                        className="btn-soft self-start text-sm"
+                      >
+                        Save quiet hours
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

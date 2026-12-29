@@ -3,6 +3,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
+import { FirstMonthRecapCard } from '../../components/FirstMonthRecapCard'
 import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { SignedImage } from '../../components/SignedImage'
@@ -222,12 +223,11 @@ export function OnThisDayTab() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="card flex flex-col gap-1">
-        <h2 className="font-heading text-xl font-semibold text-ink">On This Day</h2>
-        <p className="text-sm text-ink-soft">
-          Sweet little echoes from every {ordinal} across months and years gone by.
-        </p>
-      </div>
+      <p className="px-1 text-sm text-ink-soft">
+        Sweet little echoes from every {ordinal} across months and years gone by.
+      </p>
+
+      <FirstMonthRecapCard dismissible={false} />
 
       {groups.length === 0 && !loaded.loading && (
         <EmptyState title="Our first echo is still growing 🌱">

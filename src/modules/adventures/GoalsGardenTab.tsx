@@ -1,12 +1,14 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
+import { ModuleHeaderAction } from '../../app/ModuleRoute'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { GOAL_PLANTS, computeGoalStage, type GoalPlantType, type GoalRow } from '../../lib/adventures'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { makeUuid } from '../../lib/id'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
 import { enqueueOfflineAction, isLikelyOfflineError } from '../../lib/offlineQueue'
@@ -133,6 +135,7 @@ export function GoalsGardenTab() {
   const myName = preferredName(profile, 'You')
 
   const [wateringId, setWateringId] = useState<string | null>(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [justBloomedId, setJustBloomedId] = useState<string | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [title, setTitle] = useState('')
@@ -167,8 +170,9 @@ export function GoalsGardenTab() {
 
   async function waterGoal(goal: GoalRow) {
     if (wateringId) return
+    const requestId = makeUuid()
     const queueWater = () => {
-      enqueueOfflineAction(meId, { kind: 'goal_water', goalId: goal.id })
+      enqueueOfflineAction(meId, { kind: 'goal_water', goalId: goal.id }, { clientId: requestId })
       softHaptic()
       show({ message: `Saved offline — will water "${goal.title}" when you're back 🌱` })
     }
@@ -178,7 +182,10 @@ export function GoalsGardenTab() {
     }
     setWateringId(goal.id)
     try {
-      const { data, error } = await supabase.rpc('water_goal', { p_goal_id: goal.id })
+      const { data, error } = await supabase.rpc('water_goal', {
+        p_goal_id: goal.id,
+        p_request_id: requestId,
+      })
       if (error) throw error
       const updated = data as GoalRow | null
       softHaptic()
@@ -250,7 +257,8 @@ export function GoalsGardenTab() {
   }
 
   async function deleteGoal(goal: GoalRow) {
-    if (goal.created_by !== meId) return
+    if (goal.created_by !== meId || goal.completed_at) return
+    setConfirmDeleteId(null)
     try {
       const { data, error } = await supabase.from('goals').delete().eq('id', goal.id).select('id')
       if (error) throw error
@@ -258,23 +266,22 @@ export function GoalsGardenTab() {
         show({ message: 'Plant removed.' })
         await Promise.all([loaded.reload(), refresh()])
       }
-    } catch {
-      show({ message: SAVE_PROBLEM })
+    } catch (err) {
+      const msg = (err as { message?: string } | null)?.message ?? ''
+      show({
+        message: /bloomed/i.test(msg)
+          ? 'Bloomed flowers stay in the garden forever 🌸'
+          : SAVE_PROBLEM,
+      })
     }
   }
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="card flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">Goals Garden</h2>
-          <p className="text-sm text-ink-soft">
-            Confirmed daily selfies automatically water every active plant — or tap Water whenever you make progress!
-          </p>
-        </div>
+      <ModuleHeaderAction>
         <button
           type="button"
-          className="btn-primary !px-4 text-sm"
+          className="btn-primary !min-h-[44px] !px-4 text-sm"
           onClick={() => {
             setFormError('')
             setSheetOpen(true)
@@ -282,7 +289,10 @@ export function GoalsGardenTab() {
         >
           + Plant goal
         </button>
-      </div>
+      </ModuleHeaderAction>
+      <p className="px-1 text-sm text-ink-soft">
+        Confirmed daily selfies automatically water every active plant — or tap Water whenever you make progress!
+      </p>
 
       {/* Active plants */}
       {activeGoals.length === 0 ? (
@@ -324,16 +334,34 @@ export function GoalsGardenTab() {
                   >
                     {wateringId === goal.id ? 'Watering…' : 'Water 🌱'}
                   </button>
-                  {goal.created_by === meId && (
-                    <button
-                      type="button"
-                      className="btn-soft !px-3 text-xs"
-                      aria-label={`Delete ${goal.title}`}
-                      onClick={() => void deleteGoal(goal)}
-                    >
-                      Delete
-                    </button>
-                  )}
+                  {goal.created_by === meId &&
+                    (confirmDeleteId === goal.id ? (
+                      <div className="flex flex-wrap items-center justify-center gap-1.5" role="group" aria-label={`Confirm delete ${goal.title}`}>
+                        <button
+                          type="button"
+                          className="btn-primary !min-h-[44px] !px-3 text-xs"
+                          onClick={() => void deleteGoal(goal)}
+                        >
+                          Yes, delete
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-soft !min-h-[44px] !px-3 text-xs"
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Keep
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-soft !min-h-[44px] !px-3 text-xs"
+                        aria-label={`Delete ${goal.title}`}
+                        onClick={() => setConfirmDeleteId(goal.id)}
+                      >
+                        Delete
+                      </button>
+                    ))}
                 </div>
               </article>
             )
@@ -367,17 +395,8 @@ export function GoalsGardenTab() {
                   <p className="font-semibold text-ink">{goal.title}</p>
                   {goal.completed_at && (
                     <p className="font-hand text-base text-ink-soft">
-                      Bloomed together on {formatShortDate(goal.completed_at)} 🌸
+                      Bloomed together on {formatShortDate(goal.completed_at, profile.timezone)} 🌸
                     </p>
-                  )}
-                  {goal.created_by === meId && (
-                    <button
-                      type="button"
-                      className="btn-soft !min-h-[44px] !px-3 text-xs"
-                      onClick={() => void deleteGoal(goal)}
-                    >
-                      Delete
-                    </button>
                   )}
                 </article>
               )

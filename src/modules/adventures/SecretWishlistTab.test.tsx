@@ -244,7 +244,7 @@ describe('SecretWishlistTab', () => {
       pDeck.click()
     })
     const pSheet = document.body.querySelector('[role="dialog"]')!
-    expect(pSheet.textContent).toContain('Waiting for Moonie to confirm')
+    expect(pSheet.textContent).toContain('Saving your spot until Moonie confirms')
     expect(pSheet.textContent).toContain('Wish fulfilled ✓ 🎁')
     const cancelBtn = Array.from(pSheet.querySelectorAll('button')).find((b) => b.textContent === 'Cancel request')!
     await act(async () => {

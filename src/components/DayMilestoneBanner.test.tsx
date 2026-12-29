@@ -48,8 +48,9 @@ describe('DayMilestoneBanner', () => {
     container.remove()
   })
 
-  it('uses the live pet name on day 365', async () => {
-    state.startDate = daysAgoIso(364)
+  it('uses the live pet name on the real 1-year calendar anniversary', async () => {
+    const [y, m, d] = todayIn('UTC').split('-').map(Number)
+    state.startDate = `${String(y - 1).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
     state.petName = 'Junie'
     await act(async () => {
       root.render(<DayMilestoneBanner />)

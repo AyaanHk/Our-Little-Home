@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
+import { ModuleHeaderAction } from '../../app/ModuleRoute'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LinkedText } from '../../components/LinkedText'
@@ -480,19 +481,8 @@ export function CorkboardTab() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="card flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-heading text-xl font-semibold text-ink">📌 Photo Corkboard</h2>
-          <p className="text-sm text-ink-soft">
-            Drag Polaroids around, tap any pin to add captions or stickers, and arrange together.
-          </p>
-          {hasFreshPins && (
-            <p className="mt-1 text-xs font-semibold text-primary">
-              psst, something new on the board ✨
-            </p>
-          )}
-        </div>
-        <label className="btn-primary inline-flex min-h-[44px] cursor-pointer items-center">
+      <ModuleHeaderAction>
+        <label className="btn-primary inline-flex min-h-[44px] cursor-pointer items-center !px-4 text-sm">
           {uploading ? 'Pinning…' : 'Pin a photo 📌'}
           <input
             type="file"
@@ -502,6 +492,16 @@ export function CorkboardTab() {
             onChange={(e) => void onUploadPhoto(e)}
           />
         </label>
+      </ModuleHeaderAction>
+      <div className="px-1">
+        <p className="text-sm text-ink-soft">
+          Drag Polaroids around, tap any pin to add captions or stickers, and arrange together.
+        </p>
+        {hasFreshPins && (
+          <p className="mt-1 text-xs font-semibold text-primary">
+            psst, something new on the board ✨
+          </p>
+        )}
       </div>
 
       {pins.length === 0 && !loaded.loading && (

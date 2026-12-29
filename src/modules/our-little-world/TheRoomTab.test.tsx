@@ -111,6 +111,7 @@ describe('TheRoomTab', () => {
 
   it('renders unlocked decorations, night-mode glow, and sparkle reveal for newly unlocked items', async () => {
     localStorage.setItem('olc-seen-room-unlocks', JSON.stringify(['cozy_rug']))
+    cornerMock.data.unlockedItems = ['cozy_rug', 'moon_lamp', 'love_note_1', 'theme_rose_gold']
 
     await act(async () => {
       root.render(
@@ -126,5 +127,8 @@ describe('TheRoomTab', () => {
     expect(container.querySelector('[data-window-stars="true"]')).toBeTruthy()
     expect(container.textContent).toContain('New sparkle in your room!')
     expect(container.textContent).toContain('Moon lamp')
+    // S7: non-room unlock keys must never leak raw code names into The Room banner
+    expect(container.textContent).not.toContain('love_note_1')
+    expect(container.textContent).not.toContain('theme_rose_gold')
   })
 })

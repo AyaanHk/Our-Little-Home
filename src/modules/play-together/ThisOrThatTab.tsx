@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
+import { ModuleHeaderAction } from '../../app/ModuleRoute'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
@@ -43,6 +44,7 @@ export function ThisOrThatTab() {
   const [cardIndex, setCardIndex] = useState(0)
   const [pickingId, setPickingId] = useState<string | null>(null)
   const [burstPairId, setBurstPairId] = useState<string | null>(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [dragOffset, setDragOffset] = useState(0)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [optionA, setOptionA] = useState('')
@@ -226,6 +228,7 @@ export function ThisOrThatTab() {
 
   async function deletePair(pair: ThisOrThatPairRow) {
     if (pair.created_by !== meId) return
+    setConfirmDeleteId(null)
     try {
       const { data, error } = await supabase.from('this_or_that_pairs').delete().eq('id', pair.id).select('id')
       if (error) throw error
@@ -233,8 +236,13 @@ export function ThisOrThatTab() {
         show({ message: 'Pair removed.' })
         await Promise.all([loaded.reload(), refresh()])
       }
-    } catch {
-      show({ message: SAVE_PROBLEM })
+    } catch (err) {
+      const msg = (err as { message?: string } | null)?.message ?? ''
+      show({
+        message: /answered/i.test(msg)
+          ? `${otherName} already picked on this pair, so it can't be deleted.`
+          : SAVE_PROBLEM,
+      })
     }
   }
 
@@ -245,7 +253,7 @@ export function ThisOrThatTab() {
     if (!theirs) {
       return (
         <p className="rounded-2xl bg-card2 px-4 py-3 text-center text-sm text-ink-soft">
-          You picked <strong className="text-ink">{myOpt}</strong> — waiting for {otherName} to choose ✨
+          You picked <strong className="text-ink">{myOpt}</strong> — saving your spot until {otherName} gets here ☁️
         </p>
       )
     }
@@ -274,13 +282,22 @@ export function ThisOrThatTab() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="card flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-xl font-semibold">This or That</h2>
-          <p className="text-sm text-ink-soft">
-            Tap or swipe left/right to pick your favorite. Choices stay hidden until you both decide.
-          </p>
-        </div>
+      <ModuleHeaderAction>
+        <button
+          type="button"
+          className="btn-primary !min-h-[44px] !px-4 text-sm"
+          onClick={() => {
+            setFormError('')
+            setSheetOpen(true)
+          }}
+        >
+          + Add pair
+        </button>
+      </ModuleHeaderAction>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <p className="min-w-0 flex-1 text-sm text-ink-soft">
+          Tap or swipe left/right to pick your favorite. Choices stay hidden until you both decide.
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           <span className="day-of-us-stamp">Matches: {summary.matches}</span>
           {syncPct !== null && (
@@ -294,16 +311,6 @@ export function ThisOrThatTab() {
           <span className="inline-flex items-center rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink-soft">
             Revealed: {summary.bothAnswered}/{summary.totalPairs}
           </span>
-          <button
-            type="button"
-            className="btn-primary !px-4 text-sm"
-            onClick={() => {
-              setFormError('')
-              setSheetOpen(true)
-            }}
-          >
-            + Add pair
-          </button>
         </div>
       </div>
 
@@ -375,15 +382,34 @@ export function ThisOrThatTab() {
                 <span>
                   Card {Math.min(cardIndex, pairs.length - 1) + 1} of {pairs.length}
                 </span>
-                {activePair.created_by === meId && (
-                  <button
-                    type="button"
-                    className="btn-soft !min-h-[44px] !px-3 text-xs"
-                    onClick={() => void deletePair(activePair)}
-                  >
-                    Delete
-                  </button>
-                )}
+                {activePair.created_by === meId &&
+                  !choices.some((c) => c.pair_id === activePair.id && c.user_id !== meId) &&
+                  (confirmDeleteId === activePair.id ? (
+                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Confirm delete pair">
+                      <button
+                        type="button"
+                        className="btn-primary !min-h-[44px] !px-3 text-xs"
+                        onClick={() => void deletePair(activePair)}
+                      >
+                        Delete
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-soft !min-h-[44px] !px-3 text-xs"
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        Keep
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-soft !min-h-[44px] !px-3 text-xs"
+                      onClick={() => setConfirmDeleteId(activePair.id)}
+                    >
+                      Delete
+                    </button>
+                  ))}
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
@@ -448,15 +474,34 @@ export function ThisOrThatTab() {
                   <span className="text-sm font-semibold text-ink">
                     {pair.option_a} <span className="text-ink-soft">or</span> {pair.option_b}
                   </span>
-                  {pair.created_by === meId && (
-                    <button
-                      type="button"
-                      className="btn-soft !min-h-[44px] !px-3 text-xs"
-                      onClick={() => void deletePair(pair)}
-                    >
-                      Delete
-                    </button>
-                  )}
+                  {pair.created_by === meId &&
+                    !choices.some((c) => c.pair_id === pair.id && c.user_id !== meId) &&
+                    (confirmDeleteId === pair.id ? (
+                      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Confirm delete pair">
+                        <button
+                          type="button"
+                          className="btn-primary !min-h-[44px] !px-3 text-xs"
+                          onClick={() => void deletePair(pair)}
+                        >
+                          Delete
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-soft !min-h-[44px] !px-3 text-xs"
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Keep
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-soft !min-h-[44px] !px-3 text-xs"
+                        onClick={() => setConfirmDeleteId(pair.id)}
+                      >
+                        Delete
+                      </button>
+                    ))}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <button

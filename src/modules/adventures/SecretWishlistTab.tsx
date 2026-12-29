@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
+import { ModuleHeaderAction } from '../../app/ModuleRoute'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LinkedText } from '../../components/LinkedText'
@@ -16,6 +17,7 @@ import {
   type WishlistItemRow,
 } from '../../lib/adventures'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { markModuleSeen } from '../../lib/cornerData'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
 import { PATHS } from '../../lib/paths'
@@ -47,6 +49,11 @@ export function SecretWishlistTab() {
   const myName = preferredName(profile, 'You')
   const otherName = preferredName(other, 'the other person')
 
+  useEffect(() => {
+    if (!meId) return
+    void markModuleSeen(meId, 'wishlist').then(() => refresh())
+  }, [meId, refresh])
+
   const [view, setView] = useState<'mine' | 'for-me'>('mine')
   const [selectedOccasion, setSelectedOccasion] = useState('__all__')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
@@ -64,6 +71,7 @@ export function SecretWishlistTab() {
   const [confirmReveal, setConfirmReveal] = useState<RevealConfirm | null>(null)
   const [confirmFulfillRequest, setConfirmFulfillRequest] = useState<WishlistItemRow | null>(null)
   const [confirmFulfillApprove, setConfirmFulfillApprove] = useState<WishlistItemRow | null>(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   const loaded = useLoad<WishlistItemRow[]>(
@@ -379,6 +387,7 @@ export function SecretWishlistTab() {
 
   async function deleteItem(item: WishlistItemRow) {
     if (item.owner_id !== meId) return
+    setConfirmDeleteId(null)
     if (!canDeleteWishlistItem(item, meId, new Date())) {
       setNowMs(Date.now())
       show({
@@ -521,16 +530,34 @@ export function SecretWishlistTab() {
                     Edit
                   </button>
                 )}
-                {canDelete && (
-                  <button
-                    type="button"
-                    className="btn-soft !min-h-[36px] !px-3 text-xs"
-                    aria-label={`Delete ${item.title}`}
-                    onClick={() => void deleteItem(item)}
-                  >
-                    Delete
-                  </button>
-                )}
+                {canDelete &&
+                  (confirmDeleteId === item.id ? (
+                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Confirm delete ${item.title}`}>
+                      <button
+                        type="button"
+                        className="btn-primary !min-h-[44px] !px-3 text-xs"
+                        onClick={() => void deleteItem(item)}
+                      >
+                        Delete
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-soft !min-h-[44px] !px-3 text-xs"
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        Keep
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-soft !min-h-[44px] !px-3 text-xs"
+                      aria-label={`Delete ${item.title}`}
+                      onClick={() => setConfirmDeleteId(item.id)}
+                    >
+                      Delete
+                    </button>
+                  ))}
               </div>
             )}
           </>
@@ -540,7 +567,7 @@ export function SecretWishlistTab() {
             className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card2 px-3 py-2 text-xs"
           >
             <span className="text-ink-soft">
-              Waiting for {otherName} to confirm ✨
+              Saving your spot until {otherName} confirms ✨
             </span>
             <button
               type="button"
@@ -572,17 +599,14 @@ export function SecretWishlistTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="card flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">Secret Wishlist</h2>
-          <p className="text-sm text-ink-soft">
-            Private until revealed permanently. Edits &amp; deletes stay open for 24h.
-          </p>
-        </div>
-        <button type="button" className="btn-primary !px-4 text-sm" onClick={openAdd}>
+      <ModuleHeaderAction>
+        <button type="button" className="btn-primary !min-h-[44px] !px-4 text-sm" onClick={openAdd}>
           + Add wish
         </button>
-      </div>
+      </ModuleHeaderAction>
+      <p className="px-1 text-sm text-ink-soft">
+        Private until revealed permanently. Edits &amp; deletes stay open for 24h.
+      </p>
 
       {/* View switcher stays in its own steady row */}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Wishlist view">
@@ -652,8 +676,8 @@ export function SecretWishlistTab() {
                   onClick={() => setSelectedOccasion('__all__')}
                   className={
                     selectedOccasion === '__all__'
-                      ? 'pill-tab !min-h-[40px] shrink-0 bg-primary text-on-primary shadow-soft text-xs'
-                      : 'pill-tab !min-h-[40px] shrink-0 bg-card2 text-xs'
+                      ? 'pill-tab !min-h-[44px] shrink-0 bg-primary text-on-primary shadow-soft text-xs'
+                      : 'pill-tab !min-h-[44px] shrink-0 bg-card2 text-xs'
                   }
                 >
                   All ({viewItems.length})
@@ -669,8 +693,8 @@ export function SecretWishlistTab() {
                       onClick={() => setSelectedOccasion(key)}
                       className={
                         active
-                          ? 'pill-tab !min-h-[40px] shrink-0 bg-primary text-on-primary shadow-soft text-xs'
-                          : 'pill-tab !min-h-[40px] shrink-0 bg-card2 text-xs'
+                          ? 'pill-tab !min-h-[44px] shrink-0 bg-primary text-on-primary shadow-soft text-xs'
+                          : 'pill-tab !min-h-[44px] shrink-0 bg-card2 text-xs'
                       }
                     >
                       {g.occasion ? `🎀 ${g.label}` : '✨ Anytime'} ({g.items.length})

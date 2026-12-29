@@ -11,7 +11,7 @@ import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
 import { enqueueOfflineAction, isLikelyOfflineError } from '../../lib/offlineQueue'
 import { PATHS } from '../../lib/paths'
-import { saveMood } from '../../lib/moodApi'
+import { saveMoodResult } from '../../lib/moodApi'
 
 export function OrbTab() {
   const { profile, other } = useAuth()
@@ -58,14 +58,14 @@ export function OrbTab() {
       return
     }
     setBusy(true)
-    const ok = await saveMood(profile.id, data.day, {
+    const res = await saveMoodResult(profile.id, data.day, {
       orb_color: color,
       orb_shape: shape,
       note: trimmedNote,
     })
-    if (!ok) {
+    if (!res.ok) {
       setBusy(false)
-      if (isLikelyOfflineError()) {
+      if (isLikelyOfflineError(res.error)) {
         queueOrb()
         return
       }
@@ -88,8 +88,8 @@ export function OrbTab() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <section aria-label="Today's mood orbs" className="card grid grid-cols-1 gap-6 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[0.95fr_1.15fr] lg:items-start">
+      <section aria-label="Today's mood orbs" className="card grid grid-cols-2 gap-4">
         <div className="flex flex-col items-center gap-2 text-center">
           <MoodOrb
             size={92}

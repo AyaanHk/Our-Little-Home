@@ -2,7 +2,7 @@
 
 A cozy, private web app & installable phone PWA built for two. React + Vite + TypeScript + Tailwind CSS on the frontend, Supabase for sign-in, Postgres, Row Level Security, Realtime, Storage & Edge Functions, and GitHub Pages for hosting — everything runs on free plans.
 
-> **Current release:** version 0.8.4 (Phase 8 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, 8-bloom flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), Play Together (Know-Me Quiz, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), Surprises & Rewards (Stars, Unlockables, Daily Surprise Box, Badges), Settings Backup & Memories Export (.zip), offline write queue & PWA app shell, live Realtime + Presence, and optional Web Push notifications.
+> **Current release:** version 0.8.8 (Phase 8 of 8 — Full Audit Stages 1–4 complete; built locally in 4 staged passes as `0.8.5` → `0.8.6` → `0.8.7` → `0.8.8` and committed together after `0.8.4`) — includes the illustrated Home Town (with dawn/day/sunset/night skies & anniversary/goodnight details), Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings with optional `"because…"` line, hold-to-hug, 8-bloom flower picker, promises, wax-sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day, First Month Recap), Play Together (Know-Me Quiz, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), Surprises & Rewards (Stars, Unlockables, Daily Surprise Box with Tiny Dare stamps, Badges), Settings Backup & Memories Export (.zip), offline write queue & PWA app shell, live Realtime + Presence (including ephemeral Hold Hands), and optional Web Push notifications.
 
 ---
 
@@ -112,6 +112,8 @@ Open **Supabase Dashboard → SQL Editor → New query**. Copy and paste each fi
 31. `supabase/migrations/0031_phase8_pet_voice_themes_avatar.sql` — Phase 8 polish: switches pre-written Daily Surprise lines to the shared pet's voice (e.g. Junie), upgrades custom themes to 2 defaults (`Blush Rose`, `Lavender Dream`) + 4 unlockable full themes (`Soft Mint`, `Buttercup Honey`, `Berry Milkshake`, `Rose Gold`), widens `profiles.avatar`, and adds `memories/avatars/<uid>/*` storage RLS policies
 32. `supabase/migrations/0032_progressive_unlocks_and_themes.sql` — Progressive long-term unlocks & new themes: switches default themes to `Blush Rose` & `Berry Milkshake`, adds `Cotton Candy` and pet-inspired `Pawprint Cozy` (Pet Level 15 only), scales pet XP to `250 XP/level`, and paces room items, accessories, hidden notes, themes, and badges for long-term shared use
 33. `supabase/migrations/0033_phase8_audit_hardening.sql` — Phase 8 audit hardening: enforces unlocked custom themes via BEFORE UPDATE trigger on `profiles` (resetting stale locked themes to `'blush'`), restricts `pick_daily_surprise_memory()` to `kind = 'sweet'` notes + `gratitude_items`, adds empty-timezone safety to `evaluate_room_unlocks()`/`sync_rewards()`, and prevents timing hints from partner's sealed future capsules
+34. `supabase/migrations/0034_audit_hardening.sql` — Full audit hardening (Stages 1–2): idempotent `water_goal(p_goal_id, p_request_id)`, `notes_guard()` timestamp safety, server-side delete guards (bloomed goals & partner-answered quiz/pair items), `daily_surprises` delete/restore scrubbing, internal `quiet_push_queue`, owner-only Realtime `module_seen` + `wishlist_items.revealed_at`, `profiles_timezone_guard()`, and O(n) `show_up_streak_summary()`
+35. `supabase/migrations/0035_romantic_upgrades.sql` — Full audit Stage 4 romantic upgrades (`v0.8.8`): `anniversary_first_notes()` RPC, `goodnight_tucks` table (RLS member-only SELECT, Realtime) + quiet `tuck_partner_in()` RPC + `snapshot_goodnight()` inside `get_corner_snapshot()`, `complete_daily_surprise_dare()` RPC, `first_month_recap()` & advisory-locked single-entry `save_first_month_to_timeline()` RPCs, and nullable `letters.seal_initial` column preserved in `letters_guard()`
 
 ---
 
@@ -170,12 +172,22 @@ In **Supabase Dashboard → Edge Functions → Secrets**:
    - `YOUR_ANON_KEY` → your Supabase `anon public` key
    - `YOUR_CLEANUP_WORD` → the exact `CLEANUP_SECRET` passphrase you set in Step 5
 3. Paste the updated SQL into **Supabase Dashboard → SQL Editor → New query** and click **Run**.
+
+#### Verify your scheduled cron jobs (important!)
+After running `cron.sql`, run this query in the SQL Editor to confirm no placeholder words were left behind:
+```sql
+select jobname, schedule, command from cron.job;
+```
+Look carefully at the `command` column:
+- If you see uppercase placeholders like `YOUR_PROJECT_URL`, `YOUR_ANON_KEY`, or `YOUR_CLEANUP_WORD`, that scheduled job is **not** working yet (delayed letters, time capsules, and hourly photo cleanup won't run).
+- Re-run that job with your real Project URL, `anon public` key, and `CLEANUP_SECRET` directly inside the SQL Editor (never commit or paste those values into Git or screenshots).
    - This schedules `cleanup-selfies-hourly` (every hour) and `notify-due-every-5m` (every 5 minutes).
    - **Note if upgrading from v0.6.5:** Run migrations **`0023` through `0029`** in order in **SQL Editor → New query** (choose **Run with RLS**), then redeploy **`cleanup-selfies`** (**Verify JWT OFF**) and **`send-push`** (**Verify JWT ON**). Push notifications for Phase 7 modules start **opt-in (OFF)** by default in Settings → Notifications.
    - **Note if upgrading from v0.7.9:** Run **`supabase/migrations/0029_phase7_audit_hardening.sql`** in **SQL Editor → New query** (choose **Run with RLS**). No Edge Function code changed in `0.7.10` (redeploy `cleanup-selfies` and `send-push` only if you haven't redeployed them since `0023`/`0028`).
    - **Note if upgrading from v0.7.10:** Run **`supabase/migrations/0030_surprises_rewards_polish.sql`**, **`supabase/migrations/0031_phase8_pet_voice_themes_avatar.sql`**, and **`supabase/migrations/0032_progressive_unlocks_and_themes.sql`** in order in **SQL Editor → New query** (choose **Run with RLS**). If you use Web Push notifications or automated cleanup, also redeploy **`send-push`** (**Verify JWT ON**) and **`cleanup-selfies`** (**Verify JWT OFF**, now sweeping unused `memories/avatars/` photos) so the new `surprise|badge|unlock` tags and updated default push settings match your app (Push defaults **ON** for all Memories, Know-Me Quiz & Us Trivia, Adventures except Adventure Wheel, and all Surprises & Rewards; `This or That` and `Adventure Wheel` remain optional).
    - **Note if upgrading from v0.8.2:** Run **`supabase/migrations/0032_progressive_unlocks_and_themes.sql`** and **`supabase/migrations/0033_phase8_audit_hardening.sql`** in order in **SQL Editor → New query** (choose **Run with RLS**). No Edge Function changes are needed for `0.8.3`–`0.8.4`.
    - **Note if upgrading from v0.8.3:** Run **`supabase/migrations/0033_phase8_audit_hardening.sql`** in **SQL Editor → New query** (choose **Run with RLS**). No Edge Function changes are needed for `0.8.4`.
+   - **Note if upgrading from v0.8.4:** Make a backup first, then run **`supabase/migrations/0034_audit_hardening.sql`** and **`supabase/migrations/0035_romantic_upgrades.sql`** in order in **SQL Editor → New query** (choose **Run with RLS**). Redeploy **`send-push`** (**Verify JWT ON**), **`notify-due`** (**Verify JWT OFF**), and **`cleanup-selfies`** (**Verify JWT OFF**) so quiet-hours summaries, updated push defaults, and safer orphan sweeps are active.
 
 ---
 
@@ -236,7 +248,7 @@ Open **Settings → Backup & Export** for two separate ZIP options:
   1. Either make a tiny commit or click **Actions → Keep Supabase awake → Run workflow** once every ~60 days, **or**
   2. Set up a free external cron monitor (such as Cron-job.org or UptimeRobot) sending `POST $SUPABASE_URL/rest/v1/rpc/ping` with your `apikey: $SUPABASE_ANON_KEY` header every few days.
 - **Can't sign in or forgot password:** Use the built-in **Settings → Security → Password help** flow from the other person's account, or reset the password in **Supabase Dashboard → Authentication → Users**.
-- **Photos not uploading (especially iPhone HEIC):** Photos are converted to JPEG/WebP in your browser automatically. If a photo fails, check your internet connection, confirm it's under 25 MB, and ensure Storage policies from migrations `0001`–`0033` are applied.
+- **Photos not uploading (especially iPhone HEIC):** Photos are converted to JPEG/WebP in your browser automatically. If a photo fails, check your internet connection, confirm it's under 25 MB, and ensure Storage policies from migrations `0001`–`0035` are applied.
 
 ---
 

@@ -55,7 +55,7 @@ export function Avatar({ name, role, avatar = null, size = 28, done = false, unk
   return (
     <span
       aria-hidden="true"
-      className={`relative inline-flex shrink-0 items-center justify-center rounded-full font-heading font-semibold text-ink ${role === 'a' ? 'bg-blush' : 'bg-lavender'} ${unknown ? 'border-2 border-dashed border-line opacity-60' : ''} ${!done && !unknown ? 'opacity-70' : ''}`}
+      className={`avatar-circle relative inline-flex shrink-0 items-center justify-center rounded-full font-heading font-semibold ${role === 'a' ? 'avatar-role-a' : 'avatar-role-b'} ${unknown ? 'border-2 border-dashed border-line' : ''} ${!done && !unknown ? 'avatar-pending' : ''}`}
       style={{ width: size, height: size, fontSize: size * (emoji ? 0.56 : 0.46) }}
     >
       {photoUrl ? (

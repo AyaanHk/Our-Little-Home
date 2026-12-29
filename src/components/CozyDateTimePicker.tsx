@@ -182,7 +182,7 @@ export function CozyDateTimePicker({ value, timeZone, now, onChange }: CozyDateT
           aria-label="Previous month"
           disabled={!canGoPrev}
           onClick={prevMonth}
-          className="btn-soft !min-h-[40px] !px-3 text-sm disabled:opacity-35"
+          className="btn-soft !min-h-[44px] !px-3 text-sm disabled:opacity-35"
         >
           ◀
         </button>
@@ -193,7 +193,7 @@ export function CozyDateTimePicker({ value, timeZone, now, onChange }: CozyDateT
           type="button"
           aria-label="Next month"
           onClick={nextMonth}
-          className="btn-soft !min-h-[40px] !px-3 text-sm"
+          className="btn-soft !min-h-[44px] !px-3 text-sm"
         >
           ▶
         </button>

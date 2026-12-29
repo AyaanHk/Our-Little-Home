@@ -257,9 +257,14 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, on
   }
 
   return (
-    <article className="card flex min-w-0 flex-col gap-3">
+    <article className="card flex min-w-0 flex-col gap-3 overflow-hidden">
       <header className="flex flex-wrap items-center gap-2">
-        <Avatar name={mine ? myName : authorName} role={authorRole} size={32} />
+        <Avatar
+          name={mine ? myName : authorName}
+          role={authorRole}
+          avatar={mine ? profile.avatar : other?.avatar}
+          size={32}
+        />
         <div className="flex flex-col">
           <span className="font-heading text-sm font-semibold text-ink">{authorName}</span>
           <time dateTime={note.created_at} className="text-xs text-ink-soft">
@@ -328,7 +333,7 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, on
           <button
             type="button"
             onClick={() => onOpenFull?.()}
-            className="ml-auto inline-flex min-h-[36px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-card2"
+            className="ml-auto inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 text-xs font-semibold text-primary transition-colors hover:bg-card2"
           >
             Read full note ↗
           </button>
@@ -399,7 +404,7 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, on
               className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-line bg-bg px-3.5 py-2.5 text-sm"
             >
               <span className="text-ink-soft">
-                Waiting for {authorName} to approve marking this resolved ✨
+                Saving your spot until {authorName} approves marking this resolved ☁️
               </span>
               <button
                 type="button"

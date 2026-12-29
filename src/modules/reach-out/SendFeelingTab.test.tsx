@@ -94,7 +94,7 @@ describe('SendFeelingTab', () => {
     await act(async () => {
       kissBtn.click()
     })
-    expect(insertMock).toHaveBeenCalledWith({ to_id: 'other', type: 'kiss' })
+    expect(insertMock).toHaveBeenCalledWith(expect.objectContaining({ id: expect.any(String), to_id: 'other', type: 'kiss' }))
     expect(refreshMock).toHaveBeenCalled()
 
     const gotItBtn = Array.from(container.querySelectorAll('button')).find((b) =>
@@ -133,7 +133,7 @@ describe('SendFeelingTab', () => {
     await act(async () => {
       roseBtn.click()
     })
-    expect(insertMock).toHaveBeenCalledWith({ to_id: 'other', type: 'flower', item: 'rose' })
+    expect(insertMock).toHaveBeenCalledWith(expect.objectContaining({ id: expect.any(String), to_id: 'other', type: 'flower', item: 'rose' }))
     expect(showMock).toHaveBeenCalledWith({ message: 'Rose sent to Moonbeam 🌹' })
   })
 })

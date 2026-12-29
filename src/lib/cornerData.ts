@@ -39,6 +39,14 @@ export interface CachedQuestion {
   questionId: string
 }
 
+export interface GoodnightTuckRow {
+  id: string
+  night_day: string
+  from_id: string
+  to_id: string
+  created_at: string
+}
+
 export interface CornerPet {
   id?: string
   name: string
@@ -102,6 +110,8 @@ export interface CornerData {
   badgesCount?: number
   unlockablesCount?: number
   dailySurpriseOpenedByMe?: boolean
+  latestPartnerNoteAt?: string | null
+  goodnightTucks?: GoodnightTuckRow[]
   recentNotes: number
   events: FeedEvent[]
   upcomingLetters: { id: string; from_id: string; deliver_at: string }[]
@@ -266,6 +276,8 @@ interface AssembleInput {
   badgesCount?: number
   unlockablesCount?: number
   dailySurpriseOpenedByMe?: boolean
+  latestPartnerNoteAt?: string | null
+  goodnightTucks?: GoodnightTuckRow[]
   recentNotes: number
   events: FeedEvent[]
   upcomingLetters: CornerData['upcomingLetters']
@@ -351,6 +363,8 @@ function assembleCornerData(input: AssembleInput): CornerData {
     badgesCount: input.badgesCount ?? 0,
     unlockablesCount: input.unlockablesCount ?? input.roomUnlocks.length,
     dailySurpriseOpenedByMe: input.dailySurpriseOpenedByMe ?? isSurpriseOpenedBy(input.surprise, input.meId),
+    latestPartnerNoteAt: input.latestPartnerNoteAt ?? null,
+    goodnightTucks: input.goodnightTucks ?? [],
     recentNotes: input.recentNotes,
     events: input.events,
     upcomingLetters: input.upcomingLetters,
@@ -430,6 +444,9 @@ async function loadCornerDataLegacy(
     bucketPlaces,
     wishlistItems,
     badgesEarned,
+    moduleSeenRows,
+    latestNoteRows,
+    goodnightTucks,
   ] = await Promise.all([
     rows<CornerMood>(
       supabase
@@ -489,18 +506,49 @@ async function loadCornerDataLegacy(
     rows<{ id: string; author_id: string; title?: string | null; to?: string | null; unlock_at: string; opened_at: string | null }>(
       supabase.from('capsules').select('id, author_id, title, to, unlock_at, opened_at').lte('unlock_at', nowIso),
     ),
-    rows<{ id: string }>(supabase.from('notes').select('id').neq('author_id', meId).eq('is_draft', false).is('deleted_at', null).gte('created_at', since)),
+    rows<{ id: string; created_at?: string }>(supabase.from('notes').select('id, created_at').neq('author_id', meId).eq('is_draft', false).is('deleted_at', null).gte('created_at', since)),
     rows<FeedEvent>(supabase.from('events_feed').select('id, type, actor_id, payload, created_at').order('created_at', { ascending: false }).limit(8)),
     rows<CornerData['upcomingLetters'][number]>(supabase.rpc('upcoming_letters')),
     rows<CornerData['upcomingCapsules'][number]>(supabase.rpc('upcoming_capsules')),
     loadOnThisDayCountLegacy(day, timeZone),
     rows<{ id: string; completed_at?: string | null }>(supabase.from('goals').select('id, completed_at')),
     rows<{ id: string; status: string }>(supabase.from('bucket_places').select('id, status')),
-    rows<{ id: string; owner_id: string; revealed: boolean; got_it: boolean; fulfill_requested_by?: string | null }>(
-      supabase.from('wishlist_items').select('id, owner_id, revealed, got_it, fulfill_requested_by'),
+    rows<{ id: string; owner_id: string; revealed: boolean; got_it: boolean; fulfill_requested_by?: string | null; revealed_at?: string | null; created_at?: string | null }>(
+      supabase.from('wishlist_items').select('id, owner_id, revealed, got_it, fulfill_requested_by, revealed_at, created_at'),
     ),
     rows<{ id: string }>(supabase.from('badges_earned').select('id')),
+    rows<{ module_key: string; seen_at: string }>(
+      supabase.from('module_seen').select('module_key, seen_at').eq('user_id', meId),
+    ),
+    rows<{ created_at: string }>(
+      supabase
+        .from('notes')
+        .select('created_at')
+        .neq('author_id', meId)
+        .eq('is_draft', false)
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false })
+        .limit(1),
+    ),
+    rows<GoodnightTuckRow>(
+      supabase
+        .from('goodnight_tucks')
+        .select('id, night_day, from_id, to_id, created_at')
+        .order('created_at', { ascending: false })
+        .limit(10),
+    ),
   ])
+
+  const seenMap = new Map(moduleSeenRows.map((r) => [r.module_key, Date.parse(r.seen_at)]))
+  const notesSeenMs = seenMap.get('daily_notes')
+  const promisesSeenMs = seenMap.get('promises')
+  const wishlistSeenMs = seenMap.get('wishlist')
+  const filteredPromises = Number.isFinite(promisesSeenMs)
+    ? promises.filter((p) => Date.parse(p.created_at) > promisesSeenMs!)
+    : promises
+  const filteredNotes = Number.isFinite(notesSeenMs)
+    ? notes.filter((n) => !n.created_at || Date.parse(n.created_at) > notesSeenMs!)
+    : notes
 
   return assembleCornerData({
     meId,
@@ -522,7 +570,7 @@ async function loadCornerDataLegacy(
     recentFeelings,
     usedLegacyFallback: true,
     letters,
-    promises,
+    promises: filteredPromises,
     voiceNotes,
     capsules,
     onThisDayCount,
@@ -530,14 +578,21 @@ async function loadCornerDataLegacy(
     thisOrThatWaiting: 0,
     activeGoals: goals.filter((g) => !g.completed_at).length,
     bucketDreaming: bucketPlaces.filter((b) => b.status === 'dreaming').length,
-    revealedWishlistForMe: wishlistItems.filter((w) => w.owner_id !== meId && w.revealed && !w.got_it).length,
+    revealedWishlistForMe: wishlistItems.filter((w) => {
+      if (w.owner_id === meId || !w.revealed || w.got_it) return false
+      if (!Number.isFinite(wishlistSeenMs)) return true
+      const ts = Date.parse(w.revealed_at ?? w.created_at ?? '')
+      return Number.isFinite(ts) ? ts > wishlistSeenMs! : true
+    }).length,
     wishlistFulfillPending: wishlistItems.filter(
       (w) => w.owner_id === meId && w.revealed && !w.got_it && Boolean(w.fulfill_requested_by),
     ).length,
     badgesCount: badgesEarned.length,
     unlockablesCount: unlocksResult.data.length,
     dailySurpriseOpenedByMe: isSurpriseOpenedBy(surprise[0] ?? null, meId),
-    recentNotes: notes.length,
+    latestPartnerNoteAt: latestNoteRows[0]?.created_at ?? null,
+    goodnightTucks,
+    recentNotes: filteredNotes.length,
     events,
     upcomingLetters: upLetters,
     upcomingCapsules: upCapsules,
@@ -668,6 +723,8 @@ export async function loadCornerData(
         typeof snap.dailySurpriseOpenedByMe === 'boolean'
           ? snap.dailySurpriseOpenedByMe
           : isSurpriseOpenedBy(rawSurprise, meId),
+      latestPartnerNoteAt: typeof snap.latestPartnerNoteAt === 'string' ? snap.latestPartnerNoteAt : null,
+      goodnightTucks: asArray<GoodnightTuckRow>(snap.goodnightTucks),
       recentNotes: Number(snap.recentNotes) || 0,
       events: asArray<FeedEvent>(snap.events),
       upcomingLetters: asArray<CornerData['upcomingLetters'][number]>(snap.upcomingLetters),
@@ -676,4 +733,21 @@ export async function loadCornerData(
   }
 
   return loadCornerDataLegacy(meId, timeZone, day, now, nowIso, since, cachedQuestion, myRole)
+}
+
+export type SeenModuleKey = 'daily_notes' | 'promises' | 'wishlist'
+
+/** Marks a badge-tracked module as seen right now so unread badges clear (S18). Best-effort and safe if 0034 isn't applied yet. */
+export async function markModuleSeen(userId: string, moduleKey: SeenModuleKey): Promise<void> {
+  if (!userId) return
+  try {
+    await supabase
+      .from('module_seen')
+      .upsert(
+        { user_id: userId, module_key: moduleKey, seen_at: new Date().toISOString() },
+        { onConflict: 'user_id,module_key' },
+      )
+  } catch {
+    // Safe before 0034 is applied or when offline.
+  }
 }

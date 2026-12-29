@@ -6,6 +6,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { makeUuid } from '../../lib/id'
 import { preferredName } from '../../lib/names'
 import { formatPushTitle, sendPushNotice } from '../../lib/notifications'
 import { enqueueOfflineAction, isLikelyOfflineError } from '../../lib/offlineQueue'
@@ -32,12 +33,14 @@ const PAGE_SIZE = 25
 const HOLD_HUG_MS = 650
 
 export function SendFeelingTab() {
-  const { profile, other } = useAuth()
+  const { profile, other, settings } = useAuth()
   const { data: corner, refresh } = useCornerData()
+  const petName = corner?.pet?.name?.trim() || settings?.pet_name?.trim() || 'Biscuit'
   const { show } = useToast()
   const [busy, setBusy] = useState(false)
   const [holdingHug, setHoldingHug] = useState(false)
   const [flowerPickerOpen, setFlowerPickerOpen] = useState(false)
+  const [becauseNote, setBecauseNote] = useState('')
   const [olderRows, setOlderRows] = useState<FeelingRow[]>([])
   const [hasMoreOlder, setHasMoreOlder] = useState<boolean | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -51,7 +54,7 @@ export function SendFeelingTab() {
       if (!meId) return { rows: [], hasMore: false }
       const { data, error } = await supabase
         .from('feelings')
-        .select('id, created_at, from_id, to_id, type, item, seen_at')
+        .select('id, created_at, from_id, to_id, type, item, note, seen_at')
         .neq('type', 'care-package')
         .order('created_at', { ascending: false })
         .limit(PAGE_SIZE + 1)
@@ -85,13 +88,22 @@ export function SendFeelingTab() {
     if (!profile || !other || busy) return
     const bigHug = Boolean(opts?.bigHug)
     const flower = opts?.flower ?? null
+    const cleanNote = becauseNote.trim().slice(0, 280) || null
+    const clientId = makeUuid()
+    const writtenAt = new Date().toISOString()
     const queueFeeling = () => {
-      enqueueOfflineAction(profile.id, {
-        kind: 'feeling',
-        to_id: other.id,
-        feelingType: item.type,
-        item: flower ? flower.id : bigHug ? 'big-hug' : null,
-      })
+      enqueueOfflineAction(
+        profile.id,
+        {
+          kind: 'feeling',
+          to_id: other.id,
+          feelingType: item.type,
+          item: flower ? flower.id : bigHug ? 'big-hug' : null,
+          note: cleanNote,
+        },
+        { clientId, createdAt: writtenAt },
+      )
+      setBecauseNote('')
       softHaptic()
       playSoftSound('send')
       show({ message: `Saved offline — will send to ${otherName} when you're back 💗` })
@@ -102,9 +114,11 @@ export function SendFeelingTab() {
     }
     setBusy(true)
     const { error } = await supabase.from('feelings').insert({
+      id: clientId,
       to_id: other.id,
       type: item.type,
       ...(flower ? { item: flower.id } : bigHug ? { item: 'big-hug' } : {}),
+      ...(cleanNote ? { note: cleanNote } : {}),
     })
     setBusy(false)
     if (error) {
@@ -115,6 +129,7 @@ export function SendFeelingTab() {
       show({ message: SAVE_PROBLEM })
       return
     }
+    setBecauseNote('')
     if (bigHug && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate([18, 40, 28])
     } else {
@@ -184,7 +199,7 @@ export function SendFeelingTab() {
     const offset = history.length
     const { data, error } = await supabase
       .from('feelings')
-      .select('id, created_at, from_id, to_id, type, item, seen_at')
+      .select('id, created_at, from_id, to_id, type, item, note, seen_at')
       .neq('type', 'care-package')
       .order('created_at', { ascending: false })
       .range(offset, offset + PAGE_SIZE)
@@ -212,6 +227,19 @@ export function SendFeelingTab() {
           </p>
         </div>
 
+        <label className="field-cap flex flex-col gap-1 text-xs font-semibold text-ink-soft">
+          <span>because… (optional)</span>
+          <input
+            type="text"
+            className="field min-h-[44px] text-sm font-normal text-ink"
+            maxLength={280}
+            disabled={!other}
+            placeholder="because you made me smile today"
+            value={becauseNote}
+            onChange={(e) => setBecauseNote(e.target.value)}
+          />
+        </label>
+
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
           {FEELING_BUTTONS.map((item) => {
             const isHug = item.type === 'hug'
@@ -236,20 +264,17 @@ export function SendFeelingTab() {
                   }
                   void sendFeeling(item)
                 }}
-                className={`relative flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-2xl bg-card2 px-3 py-3 text-center font-heading text-sm font-semibold text-ink shadow-soft transition-transform active:scale-95 disabled:opacity-60 ${
+                className={`relative flex min-h-[88px] flex-col items-center justify-start gap-1 rounded-2xl bg-card2 px-3 pb-3 pt-3.5 text-center font-heading text-sm font-semibold text-ink shadow-soft transition-transform active:scale-95 disabled:opacity-60 ${
                   isHug && holdingHug ? 'big-hug-ring' : ''
                 }`}
               >
-                <span aria-hidden="true" className="text-2xl leading-none">
+                <span aria-hidden="true" className="inline-flex h-8 items-center justify-center text-2xl leading-none">
                   {isHug && holdingHug ? '💞🫶' : item.emoji}
                 </span>
                 <span>{isHug && holdingHug ? 'Holding…' : item.label}</span>
-                {isHug && !holdingHug && (
-                  <span className="text-[10px] font-normal text-ink-soft">hold for big hug</span>
-                )}
-                {isFlower && (
-                  <span className="text-[10px] font-normal text-ink-soft">pick a bloom</span>
-                )}
+                <span className="min-h-[0.875rem] text-[10px] font-normal text-ink-soft">
+                  {isHug && !holdingHug ? 'hold for big hug' : isFlower ? 'pick a bloom' : ''}
+                </span>
               </button>
             )
           })}
@@ -262,7 +287,7 @@ export function SendFeelingTab() {
           <div className="h-24 animate-pulse rounded-2xl bg-card2" aria-hidden="true" />
         ) : history.length === 0 ? (
           <EmptyState title="No feelings sent yet">
-            {biscuitEmptyCopy('feelings', Number((corner?.day ?? '0').slice(-2)) || 0)}
+            {biscuitEmptyCopy('feelings', Number((corner?.day ?? '0').slice(-2)) || 0, petName)}
           </EmptyState>
         ) : (
           <>
@@ -299,6 +324,11 @@ export function SendFeelingTab() {
                         <p className="text-xs text-ink-soft">
                           {whenLabel(row.created_at, profile.timezone)}
                         </p>
+                        {row.note && row.note.trim() && (
+                          <p className="mt-1 break-words [overflow-wrap:anywhere] font-hand text-xl leading-snug text-ink">
+                            “because {row.note.trim()}”
+                          </p>
+                        )}
                       </div>
                     </div>
                     <div className="flex items-center gap-2">

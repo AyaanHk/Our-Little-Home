@@ -7,6 +7,7 @@ import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { makeUuid } from '../../lib/id'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
 import {
@@ -58,6 +59,12 @@ const FORM_COPY: Record<
 interface JarPage {
   items: JarItem[]
   totalCount: number
+  notesCount: number
+  thanksCount: number
+  notesLoaded: number
+  thanksLoaded: number
+  hasMoreNotes: boolean
+  hasMoreThanks: boolean
   hasMore: boolean
 }
 
@@ -93,8 +100,14 @@ function JarEntryForm({
     e.preventDefault()
     const trimmed = body.trim()
     if (!trimmed || busy) return
+    const clientId = makeUuid()
+    const writtenAt = new Date().toISOString()
     const queueJar = () => {
-      enqueueOfflineAction(meId, { kind: 'gratitude', body: trimmed, gratitudeKind: kind })
+      enqueueOfflineAction(
+        meId,
+        { kind: 'gratitude', body: trimmed, gratitudeKind: kind },
+        { clientId, createdAt: writtenAt },
+      )
       setBody('')
       show({ message: "Saved offline — will drop into the jar when you're back ✨" })
     }
@@ -103,7 +116,7 @@ function JarEntryForm({
       return
     }
     setBusy(true)
-    const { error } = await supabase.from('gratitude_items').insert({ body: trimmed, kind })
+    const { error } = await supabase.from('gratitude_items').insert({ id: clientId, body: trimmed, kind })
     setBusy(false)
     if (error) {
       if (isLikelyOfflineError(error)) {
@@ -152,7 +165,10 @@ export function JarTab() {
   const [detailOpen, setDetailOpen] = useState(false)
   const [textOverflowing, setTextOverflowing] = useState(false)
   const [olderItems, setOlderItems] = useState<JarItem[]>([])
-  const [hasMoreOlder, setHasMoreOlder] = useState<boolean | null>(null)
+  const [notesOffset, setNotesOffset] = useState<number | null>(null)
+  const [thanksOffset, setThanksOffset] = useState<number | null>(null)
+  const [hasMoreNotesOlder, setHasMoreNotesOlder] = useState<boolean | null>(null)
+  const [hasMoreThanksOlder, setHasMoreThanksOlder] = useState<boolean | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const slipTextRef = useRef<HTMLParagraphElement>(null)
   const slipWrapRef = useRef<HTMLDivElement>(null)
@@ -167,7 +183,10 @@ export function JarTab() {
 
   useEffect(() => {
     setOlderItems([])
-    setHasMoreOlder(null)
+    setNotesOffset(null)
+    setThanksOffset(null)
+    setHasMoreNotesOlder(null)
+    setHasMoreThanksOlder(null)
     setDetailOpen(false)
     seenIdsRef.current = []
   }, [meId])
@@ -191,13 +210,15 @@ export function JarTab() {
           .eq('kind', 'sweet')
           .is('deleted_at', null)
           .order('created_at', { ascending: false })
-          .limit(JAR_PAGE_SIZE + 1),
+          .order('id', { ascending: false })
+          .range(0, JAR_PAGE_SIZE),
         supabase
           .from('gratitude_items')
           .select('id, created_at, author_id, body, kind, source_note_id', { count: 'exact' })
           .is('source_note_id', null)
           .order('created_at', { ascending: false })
-          .limit(JAR_PAGE_SIZE + 1),
+          .order('id', { ascending: false })
+          .range(0, JAR_PAGE_SIZE),
       ])
       if (notesRes.error) throw notesRes.error
       if (thanksRes.error) throw thanksRes.error
@@ -207,12 +228,22 @@ export function JarTab() {
       const notesPage = notesRaw.slice(0, JAR_PAGE_SIZE)
       const thanksPage = thanksRaw.slice(0, JAR_PAGE_SIZE)
       const combined = jarItems(notesPage, thanksPage)
-      const totalCount = (notesRes.count ?? notesPage.length) + (thanksRes.count ?? thanksPage.length)
+      const notesCount = notesRes.count ?? notesPage.length
+      const thanksCount = thanksRes.count ?? thanksPage.length
+      const totalCount = notesCount + thanksCount
+      const hasMoreNotes = notesRaw.length > JAR_PAGE_SIZE
+      const hasMoreThanks = thanksRaw.length > JAR_PAGE_SIZE
 
       return {
         items: combined,
         totalCount,
-        hasMore: notesRaw.length > JAR_PAGE_SIZE || thanksRaw.length > JAR_PAGE_SIZE,
+        notesCount,
+        thanksCount,
+        notesLoaded: notesPage.length,
+        thanksLoaded: thanksPage.length,
+        hasMoreNotes,
+        hasMoreThanks,
+        hasMore: hasMoreNotes || hasMoreThanks,
       }
     },
     `jar|${meId}`,
@@ -231,7 +262,9 @@ export function JarTab() {
 
   const items = mergePaginatedById(loaded.data?.items ?? [], olderItems)
   const totalCount = Math.max(loaded.data?.totalCount ?? 0, items.length)
-  const hasMore = hasMoreOlder ?? (Boolean(loaded.data?.hasMore) || items.length < totalCount)
+  const hasMoreNotes = hasMoreNotesOlder ?? Boolean(loaded.data?.hasMoreNotes)
+  const hasMoreThanks = hasMoreThanksOlder ?? Boolean(loaded.data?.hasMoreThanks)
+  const hasMore = hasMoreNotes || hasMoreThanks || items.length < totalCount
   const level = jarLevel(totalCount)
   const visible = items.slice(0, 60)
 
@@ -248,26 +281,33 @@ export function JarTab() {
   }
 
   async function loadMore() {
-    if (loadingMore || items.length === 0) return
-    const oldest = items[items.length - 1]?.created_at
-    if (!oldest) return
+    if (loadingMore || !loaded.data) return
+    const curNotesOffset = notesOffset ?? loaded.data.notesLoaded
+    const curThanksOffset = thanksOffset ?? loaded.data.thanksLoaded
+    const needNotes = hasMoreNotesOlder ?? loaded.data.hasMoreNotes
+    const needThanks = hasMoreThanksOlder ?? loaded.data.hasMoreThanks
+    if (!needNotes && !needThanks) return
     setLoadingMore(true)
     const [notesRes, thanksRes] = await Promise.all([
-      supabase
-        .from('notes')
-        .select('id, created_at, author_id, body, kind, deleted_at')
-        .eq('kind', 'sweet')
-        .is('deleted_at', null)
-        .lt('created_at', oldest)
-        .order('created_at', { ascending: false })
-        .limit(JAR_PAGE_SIZE + 1),
-      supabase
-        .from('gratitude_items')
-        .select('id, created_at, author_id, body, kind, source_note_id')
-        .is('source_note_id', null)
-        .lt('created_at', oldest)
-        .order('created_at', { ascending: false })
-        .limit(JAR_PAGE_SIZE + 1),
+      needNotes
+        ? supabase
+            .from('notes')
+            .select('id, created_at, author_id, body, kind, deleted_at')
+            .eq('kind', 'sweet')
+            .is('deleted_at', null)
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
+            .range(curNotesOffset, curNotesOffset + JAR_PAGE_SIZE)
+        : Promise.resolve({ data: [] as Note[], error: null }),
+      needThanks
+        ? supabase
+            .from('gratitude_items')
+            .select('id, created_at, author_id, body, kind, source_note_id')
+            .is('source_note_id', null)
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
+            .range(curThanksOffset, curThanksOffset + JAR_PAGE_SIZE)
+        : Promise.resolve({ data: [] as GratitudeRow[], error: null }),
     ])
     setLoadingMore(false)
     if (notesRes.error || thanksRes.error) {
@@ -276,9 +316,14 @@ export function JarTab() {
     }
     const notesRaw = (notesRes.data ?? []) as Note[]
     const thanksRaw = (thanksRes.data ?? []) as GratitudeRow[]
-    const nextBatch = jarItems(notesRaw.slice(0, JAR_PAGE_SIZE), thanksRaw.slice(0, JAR_PAGE_SIZE))
+    const notesPage = notesRaw.slice(0, JAR_PAGE_SIZE)
+    const thanksPage = thanksRaw.slice(0, JAR_PAGE_SIZE)
+    const nextBatch = jarItems(notesPage, thanksPage)
     setOlderItems((cur) => mergePaginatedById(cur, nextBatch))
-    setHasMoreOlder(notesRaw.length > JAR_PAGE_SIZE || thanksRaw.length > JAR_PAGE_SIZE)
+    setNotesOffset(curNotesOffset + notesPage.length)
+    setThanksOffset(curThanksOffset + thanksPage.length)
+    setHasMoreNotesOlder(needNotes && notesRaw.length > JAR_PAGE_SIZE)
+    setHasMoreThanksOlder(needThanks && thanksRaw.length > JAR_PAGE_SIZE)
   }
 
   // Interior fill bounds in viewBox 0 0 220 260: interior y runs 72..236 (height 164)
@@ -286,8 +331,8 @@ export function JarTab() {
   const fillTop = 236 - fillH
 
   return (
-    <div className="flex flex-col gap-5">
-      {loaded.failed && <LoadError compact onRetry={() => void loaded.reload()} />}
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.05fr_1fr] lg:items-start">
+      {loaded.failed && <div className="lg:col-span-2"><LoadError compact onRetry={() => void loaded.reload()} /></div>}
 
       <section aria-label="Gratitude jar" className="card flex flex-col items-center gap-4 text-center">
         <button
@@ -424,7 +469,7 @@ export function JarTab() {
                     {canExpand && (
                       <button
                         type="button"
-                        className="btn-soft text-sm"
+                        className="btn-soft !min-h-[44px] text-sm"
                         onClick={() => setDetailOpen(true)}
                       >
                         Read full note
@@ -443,12 +488,13 @@ export function JarTab() {
         </div>
       </section>
 
-      {totalCount === 0 && (
-        <EmptyState title="The jar is waiting">Drop a little thank-you or a sweet love note in the jar 💮</EmptyState>
-      )}
-
-      <JarEntryForm kind="gratitude" meId={meId} senderName={preferredName(profile, 'Someone')} onAdded={loaded.reload} />
-      <JarEntryForm kind="love" meId={meId} senderName={preferredName(profile, 'Someone')} onAdded={loaded.reload} />
+      <div className="flex flex-col gap-5">
+        {totalCount === 0 && (
+          <EmptyState title="The jar is waiting">Drop a little thank-you or a sweet love note in the jar 💮</EmptyState>
+        )}
+        <JarEntryForm kind="gratitude" meId={meId} senderName={preferredName(profile, 'Someone')} onAdded={loaded.reload} />
+        <JarEntryForm kind="love" meId={meId} senderName={preferredName(profile, 'Someone')} onAdded={loaded.reload} />
+      </div>
 
       <Sheet
         open={detailOpen && Boolean(picked)}

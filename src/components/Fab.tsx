@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { Sheet } from './Sheet'
 import { PATHS } from '../lib/paths'
 
@@ -9,16 +9,37 @@ const ACTIONS = [
   { to: PATHS.selfie, emoji: '📸', label: "Post today's selfie" },
 ]
 
-/** The little floating heart on phones. It opens three quick actions. */
+/** The little floating heart on phones. Hidden on Settings and softly shrinks/fades while scrolling. */
 export function Fab() {
   const [open, setOpen] = useState(false)
+  const [scrolling, setScrolling] = useState(false)
+  const location = useLocation()
+
+  useEffect(() => {
+    let timer: number | undefined
+    const onScroll = () => {
+      setScrolling(true)
+      if (timer !== undefined) window.clearTimeout(timer)
+      timer = window.setTimeout(() => setScrolling(false), 600)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
+  }, [])
+
+  if (location.pathname.startsWith('/settings')) return null
+
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Quick actions"
-        className="app-fab btn-primary fixed right-3 z-40 !h-12 !w-12 !min-h-0 !px-0 text-xl shadow-lift sm:right-4 sm:!h-14 sm:!w-14 sm:text-2xl md:hidden"
+        className={`app-fab app-fab-glow btn-primary fixed right-4 z-40 !h-12 !w-12 !min-h-0 !px-0 text-xl transition-all duration-200 sm:!h-14 sm:!w-14 sm:text-2xl lg:hidden ${
+          scrolling && !open ? 'app-fab-scrolling' : ''
+        }`}
       >
         <span aria-hidden="true">💗</span>
       </button>

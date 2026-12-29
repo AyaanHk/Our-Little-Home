@@ -147,11 +147,20 @@ describe('BucketListMapTab', () => {
       delBtn.click()
     })
     expect(storageRemoveMock).not.toHaveBeenCalled()
+    let confirmGroup = visitedSheet.querySelector('[aria-label="Confirm delete Istanbul"]')!
+    await act(async () => {
+      Array.from(confirmGroup.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Delete')!.click()
+    })
+    expect(storageRemoveMock).not.toHaveBeenCalled()
 
-    // When DB delete returns a row -> storage file IS removed
+    // When DB delete returns a row -> storage file IS removed after confirm
     deleteReturnsRow = true
     await act(async () => {
-      delBtn.click()
+      (visitedSheet.querySelector('button[aria-label="Delete Istanbul"]') as HTMLButtonElement).click()
+    })
+    confirmGroup = visitedSheet.querySelector('[aria-label="Confirm delete Istanbul"]')!
+    await act(async () => {
+      Array.from(confirmGroup.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Delete')!.click()
     })
     expect(storageRemoveMock).toHaveBeenCalledWith(['bucket/me/ist.webp'])
 

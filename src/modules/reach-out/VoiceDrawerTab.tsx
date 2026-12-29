@@ -33,8 +33,9 @@ const VOICE_COLUMNS =
   'id, created_at, from_id, to_id, storage_path, duration_s, caption, favorited, listened_at, play_count'
 
 export function VoiceDrawerTab() {
-  const { profile, other } = useAuth()
+  const { profile, other, settings } = useAuth()
   const { data: corner, refresh } = useCornerData()
+  const petName = corner?.pet?.name?.trim() || settings?.pet_name?.trim() || 'Biscuit'
   const { show } = useToast()
 
   const recorder = useVoiceRecorder()
@@ -393,7 +394,7 @@ export function VoiceDrawerTab() {
           <EmptyState title={showFavoritesOnly ? 'No favourite voice notes yet' : 'The voice drawer is empty'}>
             {showFavoritesOnly
               ? 'Tap the heart on any voice note to keep it in favourites.'
-              : biscuitEmptyCopy('voice', Number((corner?.day ?? '0').slice(-2)) || 0)}
+              : biscuitEmptyCopy('voice', Number((corner?.day ?? '0').slice(-2)) || 0, petName)}
           </EmptyState>
         ) : (
           <>

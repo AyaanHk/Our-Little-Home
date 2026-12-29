@@ -183,6 +183,11 @@ export function FeelingOverlay() {
                 ? 'An extra-long squeeze held just for you 💗'
                 : 'A little warmth sent straight to your corner.'}
           </p>
+          {active.note && active.note.trim() && (
+            <p className="mt-2 break-words [overflow-wrap:anywhere] rounded-2xl bg-card2 px-3.5 py-2 font-hand text-2xl leading-snug text-ink">
+              “because {active.note.trim()}”
+            </p>
+          )}
         </div>
         <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
           <button

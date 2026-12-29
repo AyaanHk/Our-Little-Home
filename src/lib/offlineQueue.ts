@@ -5,11 +5,10 @@ import { makeUuid } from './id'
  * Explicitly excludes: photo/voice uploads, password resets, secret wishlist reveals/approvals,
  * sealed capsules/letters, and locked hidden-until-both quiz/choice submits.
  */
-export type OfflineActionKind = 'mood_orb' | 'mood_note' | 'note' | 'gratitude' | 'feeling' | 'goal_water'
+export type OfflineActionKind = 'mood_orb' | 'note' | 'gratitude' | 'feeling' | 'goal_water'
 
 export type OfflineActionPayload =
   | { kind: 'mood_orb'; day: string; orb_color: string; orb_shape: string; note?: string | null }
-  | { kind: 'mood_note'; day: string; note: string }
   | { kind: 'note'; noteKind: 'sweet' | 'wish'; body: string; tag?: 'tiny' | 'medium' | 'lets_talk' | null }
   | { kind: 'gratitude'; body: string; gratitudeKind?: 'gratitude' | 'love' }
   | { kind: 'feeling'; to_id: string; feelingType: string; item?: string | null; note?: string | null }
@@ -43,7 +42,6 @@ function storageKey(userId: string): string {
 function isValidKind(v: unknown): v is OfflineActionKind {
   return (
     v === 'mood_orb' ||
-    v === 'mood_note' ||
     v === 'note' ||
     v === 'gratitude' ||
     v === 'feeling' ||
@@ -125,43 +123,112 @@ export function clearOfflineQueue(userId: string): void {
   writeRaw(userId, [])
 }
 
+export type OfflineExecOutcome = 'ok' | 'retry' | 'permanent'
+
 export interface FlushResult {
   synced: number
   failed: number
+  dropped: number
   remaining: number
+}
+
+const inFlightFlushes = new Map<string, Promise<FlushResult>>()
+
+/**
+ * Classifies a Supabase/network error into:
+ * - `'ok'`: duplicate key (`23505`) — item already landed on an earlier attempt
+ * - `'retry'`: offline/network, expired JWT, 429, or 5xx — keep in queue
+ * - `'permanent'`: database rejected payload/business rule (e.g. stale mood date) — drop with notice
+ */
+export function classifyOfflineError(err: unknown): OfflineExecOutcome {
+  if (!err) return 'ok'
+  const rec = typeof err === 'object' ? (err as { code?: unknown; status?: unknown; message?: unknown }) : null
+  const code = typeof rec?.code === 'string' ? rec.code : ''
+  const status = typeof rec?.status === 'number' ? rec.status : 0
+  const msg =
+    err instanceof Error
+      ? err.message
+      : typeof rec?.message === 'string'
+        ? rec.message
+        : String(err)
+
+  if (code === '23505' || /duplicate key/i.test(msg)) return 'ok'
+  if (isLikelyOfflineError(err)) return 'retry'
+  if (
+    status === 401 ||
+    status === 429 ||
+    status >= 500 ||
+    code === 'PGRST301' ||
+    /jwt|expired|token|not authenticated|auth session/i.test(msg)
+  ) {
+    return 'retry'
+  }
+  if (
+    code.startsWith('22') ||
+    code === '23502' ||
+    code === '23503' ||
+    code === '23514' ||
+    code === 'P0001' ||
+    code === '42501' ||
+    status === 400 ||
+    status === 404 ||
+    status === 422
+  ) {
+    return 'permanent'
+  }
+  return 'retry'
 }
 
 /**
  * Replays queued actions in FIFO order using the provided executor.
- * Removes each item only if `execute(item)` returns `true`.
+ * Single-flight per user: concurrent calls share one promise so an item never runs twice.
+ * Removes each item on `'ok'` (or `true`) or `'permanent'` (counted in `dropped`).
  * Stops early if the browser goes offline mid-flush.
  */
-export async function flushOfflineQueue(
+export function flushOfflineQueue(
   userId: string,
-  execute: (item: OfflineQueueItem) => Promise<boolean>,
+  execute: (item: OfflineQueueItem) => Promise<boolean | OfflineExecOutcome>,
 ): Promise<FlushResult> {
-  const items = readRaw(userId)
-  if (items.length === 0) return { synced: 0, failed: 0, remaining: 0 }
+  const active = inFlightFlushes.get(userId)
+  if (active) return active
 
-  let synced = 0
-  let failed = 0
-  for (const item of items) {
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      failed += 1
-      break
-    }
-    try {
-      const ok = await execute(item)
-      if (ok) {
-        removeOfflineAction(userId, item.clientId)
-        synced += 1
-      } else {
+  const run = (async (): Promise<FlushResult> => {
+    const items = readRaw(userId)
+    if (items.length === 0) return { synced: 0, failed: 0, dropped: 0, remaining: 0 }
+
+    let synced = 0
+    let failed = 0
+    let dropped = 0
+    for (const item of items) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        failed += 1
+        break
+      }
+      try {
+        const raw = await execute(item)
+        const outcome: OfflineExecOutcome = raw === true ? 'ok' : raw === false ? 'retry' : raw
+        if (outcome === 'ok') {
+          removeOfflineAction(userId, item.clientId)
+          synced += 1
+        } else if (outcome === 'permanent') {
+          removeOfflineAction(userId, item.clientId)
+          dropped += 1
+        } else {
+          failed += 1
+        }
+      } catch {
         failed += 1
       }
-    } catch {
-      failed += 1
     }
-  }
 
-  return { synced, failed, remaining: readRaw(userId).length }
+    return { synced, failed, dropped, remaining: readRaw(userId).length }
+  })()
+
+  inFlightFlushes.set(userId, run)
+  void run.finally(() => {
+    if (inFlightFlushes.get(userId) === run) {
+      inFlightFlushes.delete(userId)
+    }
+  })
+  return run
 }

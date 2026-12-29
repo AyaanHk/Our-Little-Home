@@ -204,7 +204,7 @@ function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate()
 }
 
-function addMonthsClamped(isoDay: string, months: number): string {
+export function addMonthsClamped(isoDay: string, months: number): string {
   const parts = parseDateParts(isoDay)
   if (!parts) return isoDay
   const totalMonths = parts.year * 12 + (parts.month - 1) + months
@@ -375,6 +375,41 @@ export function canUnsealCapsule(
   if (cap.to === 'both') return true
   if (myRole) return cap.to === myRole
   return cap.author_id !== meId
+}
+
+export interface DayMilestoneInfo {
+  kind: 'anniversary' | 'days'
+  days: number
+  years?: number
+}
+
+/**
+ * Real calendar anniversary & day-milestone check for the Home celebration banner (S1).
+ * Uses `addMonthsClamped` so leap years & Feb 29 start dates match the real calendar date
+ * instead of naive `days % 365 === 0`.
+ */
+export function anniversaryBannerForDay(
+  startDate: string | null | undefined,
+  todayStr: string,
+): DayMilestoneInfo | null {
+  if (!startDate) return null
+  const startParts = parseDateParts(startDate)
+  const todayParts = parseDateParts(todayStr)
+  if (!startParts || !todayParts || startDate > todayStr) return null
+
+  const days =
+    Math.round((Date.parse(`${todayStr}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / DAY_MS) + 1
+
+  const yearDiff = todayParts.year - startParts.year
+  if (yearDiff >= 1 && addMonthsClamped(startDate, yearDiff * 12) === todayStr) {
+    return { kind: 'anniversary', days, years: yearDiff }
+  }
+
+  if (days === 50 || days === 100 || days === 200 || (days >= 300 && days % 100 === 0)) {
+    return { kind: 'days', days }
+  }
+
+  return null
 }
 
 export interface UpcomingAnniversary {

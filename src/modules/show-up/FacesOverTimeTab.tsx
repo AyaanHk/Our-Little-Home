@@ -236,11 +236,11 @@ export function FacesOverTimeTab() {
                   disabled={!hasAny}
                   aria-label={label}
                   onClick={() => hasAny && setSelectedDay(cell.day)}
-                  className={`flex min-h-[44px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-2xl p-1 text-xs transition-transform active:scale-95 disabled:opacity-60 sm:min-h-[52px] ${tone} ${
+                  className={`flex min-h-[44px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-2xl p-1 text-xs transition-transform active:scale-95 sm:min-h-[52px] ${tone} ${
                     cell.isToday ? 'ring-2 ring-primary' : ''
                   }`}
                 >
-                  <span className="font-heading text-xs font-semibold leading-none text-ink sm:text-sm">
+                  <span className={`font-heading text-xs font-semibold leading-none sm:text-sm ${hasAny ? 'text-ink' : 'text-ink-soft'}`}>
                     {cell.dayNumber}
                   </span>
                   <span className="flex items-center justify-center gap-1" aria-hidden="true">

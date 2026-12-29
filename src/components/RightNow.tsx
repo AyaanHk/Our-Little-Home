@@ -15,8 +15,8 @@ export function RightNow() {
   const items = buildFeed(data, names, profile.id, profile.timezone)
 
   return (
-    <section aria-label="Today's happenings" className="card flex flex-col gap-2">
-      <h2 className="font-hand text-2xl text-ink-soft">today</h2>
+    <section aria-label="Right now" className="card flex flex-col gap-2 !p-4 sm:!p-6">
+      <h2 className="font-hand text-2xl text-ink-soft">right now</h2>
       {items.length === 0 ? (
         <p className="text-ink-soft">All quiet today ☁️ Little happenings will show up here.</p>
       ) : (
@@ -26,20 +26,20 @@ export function RightNow() {
               {item.to ? (
                 <Link
                   to={item.to}
-                  className="-mx-2 flex min-h-[44px] items-center gap-3 rounded-2xl px-2 py-1 transition-colors hover:bg-card2"
+                  className="-mx-2 flex min-h-[44px] items-center gap-3 rounded-2xl px-2 py-1.5 transition-colors hover:bg-card2"
                 >
                   <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card2 text-lg">
                     {item.emoji}
                   </span>
-                  <span>{item.text}</span>
-                  <span aria-hidden="true" className="ml-auto text-ink-soft">→</span>
+                  <span className="min-w-0 flex-1 leading-snug">{item.text}</span>
+                  <span aria-hidden="true" className="shrink-0 text-ink-soft">→</span>
                 </Link>
               ) : (
-                <div className="flex items-center gap-3">
+                <div className="flex min-h-[44px] items-center gap-3">
                   <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card2 text-lg">
                     {item.emoji}
                   </span>
-                  <span>{item.text}</span>
+                  <span className="min-w-0 flex-1 leading-snug">{item.text}</span>
                 </div>
               )}
             </li>

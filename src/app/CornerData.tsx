@@ -2,8 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useAuth, wasRecentLocalProfileWrite } from './AuthProvider'
 import { loadCornerData, type CachedQuestion, type CornerData } from '../lib/cornerData'
 import { dismissLocalNotification, parseNotificationPrefs } from '../lib/notifications'
+import { badgeFor } from '../lib/surprises'
 import { supabase } from '../lib/supabase'
 import { msUntilNextLocalMidnight } from '../lib/time'
+import { useToast } from './Toast'
 
 interface Value {
   data: CornerData | null
@@ -13,6 +15,9 @@ interface Value {
   realtimeTick: number
   tableTicks: Record<string, number>
   otherOnline: boolean
+  partnerHoldingHands: boolean
+  selfHoldingHands: boolean
+  setHoldingHands: (holding: boolean) => void
   refresh: () => Promise<void>
 }
 
@@ -24,6 +29,9 @@ const Ctx = createContext<Value>({
   realtimeTick: 0,
   tableTicks: {},
   otherOnline: false,
+  partnerHoldingHands: false,
+  selfHoldingHands: false,
+  setHoldingHands: () => undefined,
   refresh: async () => undefined,
 })
 
@@ -62,6 +70,8 @@ const REALTIME_TABLES = [
   'wishlist_items',
   'daily_surprises',
   'badges_earned',
+  'module_seen',
+  'goodnight_tucks',
 ] as const
 
 interface RealtimeChangePayload {
@@ -119,9 +129,12 @@ function dismissTagForChange(table: string, payload?: RealtimeChangePayload): st
 /** Loads shared app state in 1 RPC, subscribes to targeted Supabase Realtime + Presence, and falls back to gentle polling. */
 export function CornerDataProvider({ children }: { children: ReactNode }) {
   const auth = useAuth()
+  const { show: showToast } = useToast()
   const profile = auth.profile
   const refreshAuthRef = useRef(auth.refresh)
   refreshAuthRef.current = auth.refresh
+  const showToastRef = useRef(showToast)
+  showToastRef.current = showToast
   const prefsRef = useRef(profile?.notification_prefs)
   prefsRef.current = profile?.notification_prefs
 
@@ -132,6 +145,8 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
   const [realtimeTick, setRealtimeTick] = useState(0)
   const [tableTicks, setTableTicks] = useState<Record<string, number>>({})
   const [otherOnline, setOtherOnline] = useState(false)
+  const [partnerHoldingHands, setPartnerHoldingHands] = useState(false)
+  const [selfHoldingHands, setSelfHoldingHands] = useState(false)
   const meId = profile?.id
   const myRole = profile?.role ?? null
   const timeZone = profile?.timezone ?? 'UTC'
@@ -141,6 +156,32 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
   const questionCacheRef = useRef<CachedQuestion | null>(null)
   const connectedRef = useRef(false)
   const dirtyTablesRef = useRef<Set<string>>(new Set())
+  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null)
+  const partnerHoldTimerRef = useRef<number | null>(null)
+
+  const setHoldingHands = useCallback(
+    (holding: boolean) => {
+      setSelfHoldingHands(holding)
+      const ch = channelRef.current
+      if (!ch || !meId || typeof ch.send !== 'function') return
+      void ch.send({
+        type: 'broadcast',
+        event: 'hold_hands',
+        payload: { userId: meId, holding },
+      })
+    },
+    [meId],
+  )
+
+  useEffect(() => {
+    if (!otherOnline) {
+      setPartnerHoldingHands(false)
+      if (partnerHoldTimerRef.current !== null) {
+        window.clearTimeout(partnerHoldTimerRef.current)
+        partnerHoldTimerRef.current = null
+      }
+    }
+  }, [otherOnline])
 
   useEffect(() => {
     questionCacheRef.current = null
@@ -180,6 +221,72 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
       setLoading(false)
     }
   }, [meId, myRole, timeZone])
+
+  // S12: Sync badges & room unlocks once per user per local day on app open.
+  const syncedDay = data?.day
+  const hasData = data !== null
+  useEffect(() => {
+    if (!meId || !hasData || !syncedDay) return
+    const syncKey = `olc-rewards-synced|${meId}`
+    try {
+      if (localStorage.getItem(syncKey) === syncedDay) return
+      localStorage.setItem(syncKey, syncedDay)
+    } catch {
+      return
+    }
+    const celebratedKey = `olc-celebrated-badges|${meId}`
+    void (async () => {
+      try {
+        const res = await supabase.rpc('sync_rewards')
+        if (!aliveRef.current || res.error || !res.data || typeof res.data !== 'object') return
+        const rawBadges = (res.data as { badges?: unknown }).badges
+        if (!Array.isArray(rawBadges)) return
+        const keys = rawBadges
+          .map((b) => (b && typeof b === 'object' ? String((b as { badge_key?: unknown }).badge_key ?? '') : ''))
+          .filter(Boolean)
+        let prevRaw: string | null = null
+        try {
+          prevRaw = localStorage.getItem(celebratedKey)
+        } catch {
+          prevRaw = null
+        }
+        if (prevRaw === null) {
+          // Seed existing badges silently on first run so we never spam past badges.
+          try {
+            localStorage.setItem(celebratedKey, JSON.stringify(keys))
+          } catch {
+            // ignore
+          }
+          return
+        }
+        let seenSet = new Set<string>()
+        try {
+          const parsed = JSON.parse(prevRaw)
+          if (Array.isArray(parsed)) seenSet = new Set(parsed.filter((x): x is string => typeof x === 'string'))
+        } catch {
+          seenSet = new Set()
+        }
+        const newlyEarned = keys.filter((k) => !seenSet.has(k))
+        if (newlyEarned.length > 0) {
+          try {
+            localStorage.setItem(celebratedKey, JSON.stringify(Array.from(new Set([...seenSet, ...keys]))))
+          } catch {
+            // ignore
+          }
+          const firstMeta = badgeFor(newlyEarned[0])
+          showToastRef.current({
+            message:
+              newlyEarned.length === 1 && firstMeta
+                ? `${firstMeta.emoji} New badge earned: ${firstMeta.title}!`
+                : `🏅 ${newlyEarned.length} new badges earned together!`,
+          })
+          void refresh()
+        }
+      } catch {
+        // Non-blocking best-effort daily sync.
+      }
+    })()
+  }, [meId, hasData, syncedDay, refresh])
 
   // S5: Refresh right after local midnight so "today" never sits stale.
   useEffect(() => {
@@ -329,6 +436,24 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
         .on('presence', { event: 'sync' }, syncPresence)
         .on('presence', { event: 'join' }, syncPresence)
         .on('presence', { event: 'leave' }, syncPresence)
+        .on('broadcast', { event: 'hold_hands' }, (msg?: { payload?: { userId?: string; holding?: boolean } }) => {
+          if (!aliveRef.current) return
+          const payload = msg?.payload
+          if (!payload || !payload.userId || payload.userId === meId) return
+          const isHolding = Boolean(payload.holding)
+          setPartnerHoldingHands(isHolding)
+          if (partnerHoldTimerRef.current !== null) {
+            window.clearTimeout(partnerHoldTimerRef.current)
+            partnerHoldTimerRef.current = null
+          }
+          if (isHolding) {
+            // Auto-release after 12s if partner closes app mid-hold.
+            partnerHoldTimerRef.current = window.setTimeout(() => {
+              partnerHoldTimerRef.current = null
+              if (aliveRef.current) setPartnerHoldingHands(false)
+            }, 12_000)
+          }
+        })
 
       channel = ch.subscribe((status) => {
         if (!aliveRef.current) return
@@ -339,10 +464,14 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
         if (connectedRef.current !== isUp) {
           connectedRef.current = isUp
           setRealtimeConnected(isUp)
-          if (!isUp) setOtherOnline(false)
+          if (!isUp) {
+            setOtherOnline(false)
+            setPartnerHoldingHands(false)
+          }
           startTimer()
         }
       })
+      channelRef.current = channel
     } catch {
       connectedRef.current = false
       setRealtimeConnected(false)
@@ -383,6 +512,11 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('focus', onWake)
       window.removeEventListener('online', onWake)
       sw?.removeEventListener?.('message', onSwMessage)
+      channelRef.current = null
+      if (partnerHoldTimerRef.current !== null) {
+        window.clearTimeout(partnerHoldTimerRef.current)
+        partnerHoldTimerRef.current = null
+      }
       if (channel) {
         if (typeof supabase.removeChannel === 'function') {
           void supabase.removeChannel(channel)
@@ -394,8 +528,32 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
   }, [meId, refresh, bumpTables])
 
   const value = useMemo(
-    () => ({ data, loading, failed, realtimeConnected, realtimeTick, tableTicks, otherOnline, refresh }),
-    [data, loading, failed, realtimeConnected, realtimeTick, tableTicks, otherOnline, refresh],
+    () => ({
+      data,
+      loading,
+      failed,
+      realtimeConnected,
+      realtimeTick,
+      tableTicks,
+      otherOnline,
+      partnerHoldingHands,
+      selfHoldingHands,
+      setHoldingHands,
+      refresh,
+    }),
+    [
+      data,
+      loading,
+      failed,
+      realtimeConnected,
+      realtimeTick,
+      tableTicks,
+      otherOnline,
+      partnerHoldingHands,
+      selfHoldingHands,
+      setHoldingHands,
+      refresh,
+    ],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

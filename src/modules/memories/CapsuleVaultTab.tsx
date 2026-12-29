@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
+import { ModuleHeaderAction } from '../../app/ModuleRoute'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
@@ -239,16 +240,10 @@ export function CapsuleVaultTab() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="card flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-heading text-xl font-semibold text-ink">🔮 Capsule Vault</h2>
-          <p className="text-sm text-ink-soft">
-            Seal notes, photos, and voice clips until a future day. Locked by the database itself.
-          </p>
-        </div>
+      <ModuleHeaderAction>
         <button
           type="button"
-          className="btn-primary min-h-[44px]"
+          className="btn-primary min-h-[44px] !px-4 text-sm"
           onClick={() => {
             setEditingCapsule(null)
             setComposeOpen(true)
@@ -256,7 +251,10 @@ export function CapsuleVaultTab() {
         >
           Seal a capsule
         </button>
-      </div>
+      </ModuleHeaderAction>
+      <p className="px-1 text-sm text-ink-soft">
+        Seal notes, photos, and voice clips until a future day. Locked by the database itself.
+      </p>
 
       {nothingYet && !loaded.loading && (
         <EmptyState title="Nothing tucked away yet">

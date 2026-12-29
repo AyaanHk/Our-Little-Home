@@ -91,7 +91,8 @@ describe('NotificationsTab', () => {
     })
     expect((container.querySelector('button[role="switch"][aria-label="Push notification for Know-Me Quiz"]') as HTMLButtonElement).getAttribute('aria-checked')).toBe('true')
     expect((container.querySelector('button[role="switch"][aria-label="Push notification for This or That"]') as HTMLButtonElement).getAttribute('aria-checked')).toBe('false')
-    expect((container.querySelector('button[role="switch"][aria-label="Push notification for Us Trivia"]') as HTMLButtonElement).getAttribute('aria-checked')).toBe('true')
+    // S11: no-op push switch hidden for Us Trivia
+    expect(container.querySelector('button[role="switch"][aria-label="Push notification for Us Trivia"]')).toBeNull()
     const adventuresExpand = container.querySelector('button[aria-label="Expand Adventures & Dreams options"]') as HTMLButtonElement
     await act(async () => {
       adventuresExpand.click()
@@ -107,9 +108,10 @@ describe('NotificationsTab', () => {
       surprisesExpand.click()
     })
     const surpriseBoxPush = container.querySelector('button[role="switch"][aria-label="Push notification for Daily Surprise Box"]') as HTMLButtonElement
-    expect(surpriseBoxPush.getAttribute('aria-checked')).toBe('true')
-    expect((container.querySelector('button[role="switch"][aria-label="Push notification for Unlockables"]') as HTMLButtonElement).getAttribute('aria-checked')).toBe('true')
-    expect((container.querySelector('button[role="switch"][aria-label="Push notification for Badges"]') as HTMLButtonElement).getAttribute('aria-checked')).toBe('true')
+    // S11: Daily Surprise Box push defaults OFF; no-op Unlockables/Badges push switches hidden
+    expect(surpriseBoxPush.getAttribute('aria-checked')).toBe('false')
+    expect(container.querySelector('button[role="switch"][aria-label="Push notification for Unlockables"]')).toBeNull()
+    expect(container.querySelector('button[role="switch"][aria-label="Push notification for Badges"]')).toBeNull()
     const worldPush = container.querySelector('button[role="switch"][aria-label="Push notification for Our Little World"]') as HTMLButtonElement
     expect(worldPush.getAttribute('aria-checked')).toBe('false')
 

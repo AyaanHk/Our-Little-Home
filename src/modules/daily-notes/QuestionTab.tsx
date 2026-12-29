@@ -210,7 +210,7 @@ export function QuestionTab() {
               <label className="flex flex-col gap-1 text-sm font-semibold">
                 Your answer
                 <textarea
-                  className="field min-h-[110px] py-3"
+                  className="field field-cap min-h-[110px] py-3"
                   maxLength={1000}
                   placeholder="Write your thoughts…"
                   value={answerText}
@@ -233,7 +233,7 @@ export function QuestionTab() {
                 </p>
               </div>
               <div className="rounded-2xl border-2 border-dashed border-line bg-card2 p-4 text-center text-sm text-ink-soft">
-                Waiting for {otherName} to answer… Both answers will appear together once they do 💭
+                Saving your spot until {otherName} gets here… Both answers will appear together once they do ☁️
               </div>
             </div>
           ) : (
@@ -318,7 +318,7 @@ export function QuestionTab() {
           Your question
           <input
             type="text"
-            className="field"
+            className="field field-cap"
             minLength={4}
             maxLength={200}
             placeholder="Something you'd love to ask each other…"

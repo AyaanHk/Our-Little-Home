@@ -4,6 +4,7 @@ import {
   CORKBOARD_STICKERS,
   MAX_CORKBOARD_STICKERS,
   TIMELINE_EMOJIS,
+  anniversaryBannerForDay,
   buildAnniversaries,
   canDeleteTimelineEvent,
   canEditTimelineEvent,
@@ -211,6 +212,21 @@ describe('memories pure helpers', () => {
       rotation: 0,
       z: 1,
     })
+  })
+
+  it('S1: matches real calendar anniversaries across leap years and Feb 29 start dates', () => {
+    // 2025-12-22 -> 2nd anniversary is 2027-12-22 (not 2027-12-21)
+    expect(anniversaryBannerForDay('2025-12-22', '2027-12-21')).toBeNull()
+    expect(anniversaryBannerForDay('2025-12-22', '2027-12-22')).toMatchObject({ kind: 'anniversary', years: 2 })
+    // Leap year 2028: 3rd anniversary is 2028-12-22 (not 2028-12-21)
+    expect(anniversaryBannerForDay('2025-12-22', '2028-12-21')).toBeNull()
+    expect(anniversaryBannerForDay('2025-12-22', '2028-12-22')).toMatchObject({ kind: 'anniversary', years: 3 })
+    // Feb 29 start date clamps to Feb 28 in non-leap year, Feb 29 in leap year
+    expect(anniversaryBannerForDay('2024-02-29', '2025-02-28')).toMatchObject({ kind: 'anniversary', years: 1 })
+    expect(anniversaryBannerForDay('2024-02-29', '2028-02-29')).toMatchObject({ kind: 'anniversary', years: 4 })
+    // Day milestones still fire cleanly
+    expect(anniversaryBannerForDay('2026-12-22', '2027-02-09')).toMatchObject({ kind: 'days', days: 50 })
+    expect(anniversaryBannerForDay('2026-12-22', '2027-03-31')).toMatchObject({ kind: 'days', days: 100 })
   })
 })
 

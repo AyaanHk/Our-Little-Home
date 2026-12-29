@@ -2,7 +2,7 @@
 -- DANGER / WARNING: DESTRUCTIVE RESET SCRIPT — NEVER RUN ON A LIVE DATABASE!
 -- =============================================================================
 -- This script PERMANENTLY DELETES ALL tables, data, triggers, functions, and
--- storage policies created by migrations 0001 through 0033.
+-- storage policies created by migrations 0001 through 0035.
 --
 -- Use this ONLY on a brand-new or throwaway database BEFORE launch when you
 -- have NOT saved anything real yet (no notes, no selfies, nothing you'd miss).
@@ -42,6 +42,8 @@
 --  31. supabase/migrations/0031_phase8_pet_voice_themes_avatar.sql
 --  32. supabase/migrations/0032_progressive_unlocks_and_themes.sql
 --  33. supabase/migrations/0033_phase8_audit_hardening.sql
+--  34. supabase/migrations/0034_audit_hardening.sql
+--  35. supabase/migrations/0035_romantic_upgrades.sql
 -- Then run:
 --   select public.setup_two_profiles();
 -- =============================================================================
@@ -67,6 +69,9 @@ drop policy if exists "memories+voice: remove own" on storage.objects;
 
 -- Drop all application tables (CASCADE drops table triggers, policies, indexes, constraints).
 drop table if exists
+  public.goodnight_tucks,
+  public.module_seen, public.quiet_push_queue,
+  public.goal_water_requests,
   public.push_subscriptions, public.puzzle_messages,
   public.daily_surprises, public.events_feed, public.star_ledger, public.badges_earned, public.puzzles,
   public.this_or_that_choices, public.this_or_that_pairs, public.quiz_answers, public.quiz_questions,
@@ -77,7 +82,7 @@ drop table if exists
   public.questions, public.gratitude_items, public.notes, public.app_settings, public.profiles
   cascade;
 
--- Drop all functions created across 0001 through 0033.
+-- Drop all functions created across 0001 through 0035.
 drop function if exists
   -- 0001_init.sql
   public.limit_profiles(), public.is_member(), public.my_role(), public.i_answered_question(uuid),
@@ -168,7 +173,22 @@ drop function if exists
   public.sync_rewards(),
   public.snapshot_surprises(uuid, date, timestamptz),
   -- 0033_phase8_audit_hardening.sql
-  public.profiles_accent_theme_guard();
+  public.profiles_accent_theme_guard(),
+  -- 0034_audit_hardening.sql
+  public.water_goal(uuid, uuid),
+  public.goals_delete_guard(),
+  public.quiz_questions_delete_guard(),
+  public.this_or_that_pairs_delete_guard(),
+  public.sync_daily_surprise_memory_source(),
+  public.wishlist_revealed_at_guard(),
+  public.profiles_timezone_guard(),
+  -- 0035_romantic_upgrades.sql
+  public.anniversary_first_notes(),
+  public.tuck_partner_in(date),
+  public.snapshot_goodnight(date),
+  public.complete_daily_surprise_dare(uuid),
+  public.first_month_recap(),
+  public.save_first_month_to_timeline();
 
 notify pgrst, 'reload schema';
 commit;

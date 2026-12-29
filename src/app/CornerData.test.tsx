@@ -3,12 +3,14 @@ import { createRoot } from 'react-dom/client'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { loadMock, dismissLocalMock, refreshAuthMock, channelState, removeChannelMock, recentProfileWrite } = vi.hoisted(() => ({
+const { loadMock, dismissLocalMock, refreshAuthMock, channelState, removeChannelMock, recentProfileWrite, rpcMock, toastShowMock } = vi.hoisted(() => ({
   loadMock: vi.fn(),
   dismissLocalMock: vi.fn(async () => undefined),
   refreshAuthMock: vi.fn(async () => undefined),
   removeChannelMock: vi.fn(),
   recentProfileWrite: { value: false },
+  rpcMock: vi.fn(async () => ({ data: { badges: [] }, error: null })),
+  toastShowMock: vi.fn(),
   channelState: {
     handlers: [] as Array<{ table: string; cb: (payload?: unknown) => void }>,
     statusCb: null as ((status: string) => void) | null,
@@ -35,8 +37,13 @@ vi.mock('../lib/notifications', async (importOriginal) => {
   }
 })
 
+vi.mock('./Toast', () => ({
+  useToast: () => ({ show: toastShowMock }),
+}))
+
 vi.mock('../lib/supabase', () => ({
   supabase: {
+    rpc: rpcMock,
     channel: () => {
       const ch = {
         on: (event: string, filter: { table?: string }, cb: (payload?: unknown) => void) => {
@@ -65,10 +72,13 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
   let root: ReturnType<typeof createRoot>
 
   beforeEach(() => {
+    localStorage.clear()
     vi.useFakeTimers()
     loadMock.mockReset()
     dismissLocalMock.mockClear()
     refreshAuthMock.mockClear()
+    rpcMock.mockClear()
+    toastShowMock.mockClear()
     recentProfileWrite.value = false
     loadMock.mockResolvedValue({
       day: '2026-12-16',
@@ -106,7 +116,7 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     vi.useRealTimers()
   })
 
-  it('subscribes to all 29 tables, debounces burst events, dismisses local notifications on delete, and polls when disconnected', async () => {
+  it('subscribes to all 31 tables, debounces burst events, dismisses local notifications on delete, and polls when disconnected', async () => {
     function Probe() {
       const { realtimeConnected, realtimeTick } = useCornerData()
       return <div data-testid="probe">{`${realtimeConnected}|${realtimeTick}`}</div>
@@ -121,9 +131,10 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     })
 
     expect(loadMock).toHaveBeenCalledTimes(1)
-    expect(channelState.handlers.length).toBe(29)
+    expect(channelState.handlers.length).toBe(31)
     expect(channelState.handlers.some((h) => h.table === 'daily_surprises')).toBe(true)
     expect(channelState.handlers.some((h) => h.table === 'badges_earned')).toBe(true)
+    expect(channelState.handlers.some((h) => h.table === 'module_seen')).toBe(true)
 
     // Subscribe succeeds -> connected = true, safety poll is 60s
     await act(async () => {

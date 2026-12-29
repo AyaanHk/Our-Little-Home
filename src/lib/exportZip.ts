@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { todayIn } from './time'
 import { APP_VERSION } from './version'
 
 /**
@@ -39,6 +40,7 @@ export const EXPORT_TABLES = [
   'star_ledger',
   'events_feed',
   'daily_surprises',
+  'goodnight_tucks',
 ] as const
 
 export type ExportTableName = (typeof EXPORT_TABLES)[number]
@@ -81,10 +83,18 @@ export interface ZipEntryInput {
   data: Uint8Array | string
 }
 
+export class ExportError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ExportError'
+  }
+}
+
 export interface MediaRef {
   bucket: 'selfies' | 'memories' | 'voice'
   path: string
   table: ExportTableName
+  expectedExpired?: boolean
 }
 
 export interface MemoriesMediaRef {
@@ -92,6 +102,7 @@ export interface MemoriesMediaRef {
   path: string
   table: MemoriesExportTableName
   zipPath: string
+  expectedExpired?: boolean
 }
 
 export interface ExportProgress {
@@ -107,6 +118,7 @@ export interface ExportSkippedFile {
   bucket: string
   path: string
   reason: string
+  expected?: boolean
 }
 
 export interface ExportManifest {
@@ -123,6 +135,8 @@ export interface ExportManifest {
   tableErrors: Record<string, string>
   mediaCount: number
   mediaDownloaded: number
+  failedMediaCount: number
+  expectedExpiredCount: number
   skippedFiles: ExportSkippedFile[]
 }
 
@@ -144,6 +158,8 @@ export interface MemoriesExportSummary {
   sectionCounts: Record<string, number>
   mediaCount: number
   mediaDownloaded: number
+  failedMediaCount: number
+  expectedExpiredCount: number
   skippedFiles: ExportSkippedFile[]
   tableErrors: Record<string, string>
 }
@@ -310,20 +326,39 @@ export function buildStoreZipBlob(entries: readonly ZipEntryInput[], now: Date =
   return new Blob([buildStoreZip(entries, now)], { type: 'application/zip' })
 }
 
-export function collectMediaRefs(tables: Record<string, Record<string, unknown>[]>): MediaRef[] {
+function isSelfieExpectedExpired(row: Record<string, unknown>, now: Date): boolean {
+  if (row.image_deleted_at != null && row.image_deleted_at !== '') return true
+  if (typeof row.image_expires_at === 'string') {
+    const expMs = Date.parse(row.image_expires_at)
+    if (Number.isFinite(expMs) && expMs <= now.getTime()) return true
+  }
+  return false
+}
+
+export function collectMediaRefs(
+  tables: Record<string, Record<string, unknown>[]>,
+  now: Date = new Date(),
+): MediaRef[] {
   const seen = new Set<string>()
   const refs: MediaRef[] = []
-  const add = (bucket: MediaRef['bucket'], path: unknown, table: ExportTableName) => {
+  const add = (
+    bucket: MediaRef['bucket'],
+    path: unknown,
+    table: ExportTableName,
+    expectedExpired = false,
+  ) => {
     if (typeof path !== 'string') return
     const trimmed = path.trim()
     if (!trimmed) return
     const key = `${bucket}|${trimmed}`
     if (seen.has(key)) return
     seen.add(key)
-    refs.push({ bucket, path: trimmed, table })
+    refs.push(expectedExpired ? { bucket, path: trimmed, table, expectedExpired: true } : { bucket, path: trimmed, table })
   }
 
-  for (const row of tables.selfies ?? []) add('selfies', row.storage_path, 'selfies')
+  for (const row of tables.selfies ?? []) {
+    add('selfies', row.storage_path, 'selfies', isSelfieExpectedExpired(row, now))
+  }
   for (const row of tables.profiles ?? []) {
     if (typeof row.avatar === 'string' && row.avatar.startsWith('avatars/')) {
       add('memories', row.avatar, 'profiles')
@@ -393,6 +428,7 @@ export async function runFullExport(
   me: { id: string; role: 'a' | 'b'; displayName: string },
   opts: {
     now?: Date
+    timeZone?: string
     fetchImpl?: typeof fetch
     onProgress?: (progress: ExportProgress) => void
   } = {},
@@ -430,7 +466,13 @@ export async function runFullExport(
     if (res.error) tableErrors[table] = res.error
   }
 
-  const mediaRefs = collectMediaRefs(tablesData)
+  if (Object.keys(tableErrors).length === EXPORT_TABLES.length) {
+    throw new ExportError(
+      "Couldn't read any of your data right now. No backup file was downloaded — please try again when you're online.",
+    )
+  }
+
+  const mediaRefs = collectMediaRefs(tablesData, now)
   const skippedFiles: ExportSkippedFile[] = []
   const mediaEntries: ZipEntryInput[] = []
   let mediaDone = 0
@@ -453,6 +495,7 @@ export async function runFullExport(
           bucket: ref.bucket,
           path: ref.path,
           reason: signErr?.message || 'Signed URL unavailable (may have expired)',
+          expected: Boolean(ref.expectedExpired),
         })
         return
       }
@@ -462,6 +505,7 @@ export async function runFullExport(
           bucket: ref.bucket,
           path: ref.path,
           reason: `HTTP ${response.status}`,
+          expected: Boolean(ref.expectedExpired),
         })
         return
       }
@@ -475,6 +519,7 @@ export async function runFullExport(
         bucket: ref.bucket,
         path: ref.path,
         reason: err instanceof Error ? err.message : 'Download failed',
+        expected: Boolean(ref.expectedExpired),
       })
     } finally {
       mediaDone += 1
@@ -489,6 +534,8 @@ export async function runFullExport(
     }
   })
 
+  const failedMediaCount = skippedFiles.filter((f) => !f.expected).length
+  const expectedExpiredCount = skippedFiles.filter((f) => f.expected).length
   const exportedAt = now.toISOString()
   const manifest: ExportManifest = {
     appName: 'Our Little Home',
@@ -505,6 +552,8 @@ export async function runFullExport(
     tableErrors,
     mediaCount: mediaRefs.length,
     mediaDownloaded: mediaEntries.length,
+    failedMediaCount,
+    expectedExpiredCount,
     skippedFiles,
   }
 
@@ -526,7 +575,11 @@ export async function runFullExport(
   ]
 
   const blob = buildStoreZipBlob(zipEntries, now)
-  const daySlug = exportedAt.slice(0, 10)
+  const tz =
+    opts.timeZone ??
+    (tablesData.profiles?.find((p) => asStr(p.id) === me.id)?.timezone as string | undefined) ??
+    'UTC'
+  const daySlug = todayIn(tz, now)
   const filename = `our-little-home-backup-${daySlug}.zip`
 
   emit?.({
@@ -590,9 +643,13 @@ function asStr(val: unknown): string {
   return typeof val === 'string' ? val.trim() : ''
 }
 
-function fmtDate(val: unknown): string {
+function fmtDate(val: unknown, timeZone = 'UTC'): string {
   const s = asStr(val)
   if (!s) return ''
+  // Preserve plain calendar dates (YYYY-MM-DD) as-is.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
+  const ms = Date.parse(s)
+  if (Number.isFinite(ms)) return todayIn(timeZone, new Date(ms))
   return s.length >= 10 ? s.slice(0, 10) : s
 }
 
@@ -637,6 +694,7 @@ function isSoftDeleted(row: Record<string, unknown>): boolean {
 
 export function collectMemoriesMediaRefs(
   tables: Record<string, Record<string, unknown>[]>,
+  now: Date = new Date(),
 ): { refs: MemoriesMediaRef[]; pathLookup: Map<string, string> } {
   const pathLookup = new Map<string, string>()
   const usedZipPaths = new Set<string>()
@@ -647,6 +705,7 @@ export function collectMemoriesMediaRefs(
     rawPath: unknown,
     table: MemoriesExportTableName,
     folder: string,
+    expectedExpired = false,
   ) => {
     const path = asStr(rawPath)
     if (!path) return
@@ -654,7 +713,7 @@ export function collectMemoriesMediaRefs(
     if (pathLookup.has(key)) return
     const zipPath = allocateUniqueZipPath(folder, path, usedZipPaths)
     pathLookup.set(key, zipPath)
-    refs.push({ bucket, path, table, zipPath })
+    refs.push(expectedExpired ? { bucket, path, table, zipPath, expectedExpired: true } : { bucket, path, table, zipPath })
   }
 
   for (const row of tables.notes ?? []) {
@@ -681,7 +740,7 @@ export function collectMemoriesMediaRefs(
     add('memories', row.photo_path, 'adventure_ideas', 'photos/adventures')
   }
   for (const row of tables.selfies ?? []) {
-    add('selfies', row.storage_path, 'selfies', 'photos/selfies')
+    add('selfies', row.storage_path, 'selfies', 'photos/selfies', isSelfieExpectedExpired(row, now))
   }
   for (const row of tables.voice_notes ?? []) {
     add('voice', row.storage_path, 'voice_notes', 'voice-notes/drawer')
@@ -740,6 +799,7 @@ export function buildMemoriesKeepsakeFiles(
   pathLookup: Map<string, string>,
   meta: {
     exportedAt: string
+    timeZone?: string
     daysOfUs?: number | null
     mediaCount: number
     mediaDownloaded: number
@@ -748,6 +808,11 @@ export function buildMemoriesKeepsakeFiles(
   },
 ): { entries: ZipEntryInput[]; sectionCounts: Record<string, number>; itemsCount: number } {
   const nameFor = buildNameResolver(profiles, me)
+  const tz =
+    meta.timeZone ??
+    (profiles.find((p) => asStr(p.id) === me.id)?.timezone as string | undefined) ??
+    'UTC'
+  const fd = (val: unknown) => fmtDate(val, tz)
   const files: ZipEntryInput[] = []
   const sectionCounts: Record<string, number> = {}
   let itemsCount = 0
@@ -767,7 +832,7 @@ export function buildMemoriesKeepsakeFiles(
     const lines = pushSectionHeader('Sweet Things', 'Little moments and sweet notes we wrote for each other.')
     for (const r of sweetNotes) {
       const draftTag = r.is_draft ? ' [Draft]' : ''
-      lines.push(`## ${fmtDate(r.created_at) || 'Undated'} — ${nameFor(r.author_id)}${draftTag}`)
+      lines.push(`## ${fd(r.created_at) || 'Undated'} — ${nameFor(r.author_id)}${draftTag}`)
       lines.push('')
       lines.push(asStr(r.body))
       const photo = formatMediaLine('Photo', 'memories', r.photo_path, pathLookup)
@@ -788,9 +853,9 @@ export function buildMemoriesKeepsakeFiles(
       const details = [
         asStr(r.tag) ? `Tag: ${asStr(r.tag).replace('_', ' ')}` : '',
         asStr(r.status) ? `Status: ${asStr(r.status).replace('_', ' ')}` : '',
-        fmtDate(r.resolved_at) ? `Resolved: ${fmtDate(r.resolved_at)}` : '',
+        fd(r.resolved_at) ? `Resolved: ${fd(r.resolved_at)}` : '',
       ].filter(Boolean)
-      lines.push(`## ${fmtDate(r.created_at) || 'Undated'} — ${nameFor(r.author_id)}${draftTag}`)
+      lines.push(`## ${fd(r.created_at) || 'Undated'} — ${nameFor(r.author_id)}${draftTag}`)
       if (details.length > 0) lines.push('', `*${details.join(' · ')}*`)
       lines.push('', asStr(r.body))
       const photo = formatMediaLine('Photo', 'memories', r.photo_path, pathLookup)
@@ -806,7 +871,7 @@ export function buildMemoriesKeepsakeFiles(
     const lines = pushSectionHeader('Gratitude & Love Notes', 'Thank-yous and love notes from the jar.')
     for (const r of gratitude) {
       const kindLabel = asStr(r.kind) === 'love' ? 'Love note' : 'Thank you'
-      lines.push(`## ${fmtDate(r.created_at) || 'Undated'} — ${nameFor(r.author_id)} (${kindLabel})`)
+      lines.push(`## ${fd(r.created_at) || 'Undated'} — ${nameFor(r.author_id)} (${kindLabel})`)
       lines.push('', asStr(r.body), '', '---', '')
     }
     addFile('gratitude-and-love-notes.md', 'Gratitude & Love Notes', gratitude.length, lines)
@@ -840,7 +905,7 @@ export function buildMemoriesKeepsakeFiles(
       lines.push(`## ${qText}`, '')
       const qAnswers = (answersByQuestion.get(qid) ?? []).sort((a, b) => compareAsc(a, b, 'created_at'))
       for (const a of qAnswers) {
-        lines.push(`- **${nameFor(a.author_id)}** (${fmtDate(a.created_at) || 'Undated'}): ${asStr(a.body)}`)
+        lines.push(`- **${nameFor(a.author_id)}** (${fd(a.created_at) || 'Undated'}): ${asStr(a.body)}`)
       }
       lines.push('', '---', '')
     }
@@ -852,7 +917,7 @@ export function buildMemoriesKeepsakeFiles(
   if (reviews.length > 0) {
     const lines = pushSectionHeader('Weekly Reviews', 'Reflections on our highs, lows, and hopes for the week ahead.')
     for (const r of reviews) {
-      lines.push(`## Week of ${fmtDate(r.week_start) || 'Unknown'} — ${nameFor(r.author_id)}`, '')
+      lines.push(`## Week of ${fd(r.week_start) || 'Unknown'} — ${nameFor(r.author_id)}`, '')
       if (asStr(r.high)) lines.push(`- **High:** ${asStr(r.high)}`)
       if (asStr(r.low)) lines.push(`- **Low:** ${asStr(r.low)}`)
       if (asStr(r.next_week)) lines.push(`- **Next week:** ${asStr(r.next_week)}`)
@@ -867,9 +932,9 @@ export function buildMemoriesKeepsakeFiles(
     const lines = pushSectionHeader('Letters', 'Mailbox letters delivered between us.')
     for (const r of letters) {
       const details = [
-        `Deliver: ${fmtDate(r.deliver_at) || 'Unknown'}`,
+        `Deliver: ${fd(r.deliver_at) || 'Unknown'}`,
         asStr(r.stationery) ? `Stationery: ${asStr(r.stationery)}` : '',
-        r.opened_at ? `Opened: ${fmtDate(r.opened_at)}` : 'Unopened',
+        r.opened_at ? `Opened: ${fd(r.opened_at)}` : 'Unopened',
       ].filter(Boolean)
       lines.push(`## From ${nameFor(r.from_id)} to ${nameFor(r.to_id)}`)
       lines.push('', `*${details.join(' · ')}*`, '', asStr(r.body))
@@ -889,8 +954,8 @@ export function buildMemoriesKeepsakeFiles(
       const details = [
         `From: ${nameFor(r.author_id)}`,
         `To: ${nameFor(r.to)}`,
-        `Unlock date: ${fmtDate(r.unlock_at) || 'Unknown'}`,
-        r.opened_at ? `Opened: ${fmtDate(r.opened_at)}` : '',
+        `Unlock date: ${fd(r.unlock_at) || 'Unknown'}`,
+        r.opened_at ? `Opened: ${fd(r.opened_at)}` : '',
       ].filter(Boolean)
       lines.push(`## ${title}`, '', `*${details.join(' · ')}*`)
       if (asStr(r.body)) lines.push('', asStr(r.body))
@@ -911,7 +976,7 @@ export function buildMemoriesKeepsakeFiles(
     for (const r of voiceNotes) {
       const fav = r.favorited ? ' · Favorite' : ''
       const dur = typeof r.duration_s === 'number' ? `${r.duration_s}s` : ''
-      const headerMeta = [fmtDate(r.created_at) || 'Undated', dur].filter(Boolean).join(' · ')
+      const headerMeta = [fd(r.created_at) || 'Undated', dur].filter(Boolean).join(' · ')
       lines.push(`## From ${nameFor(r.from_id)} to ${nameFor(r.to_id)} (${headerMeta}${fav})`)
       if (asStr(r.caption)) lines.push('', asStr(r.caption))
       const audio = formatMediaLine('Audio', 'voice', r.storage_path, pathLookup)
@@ -929,7 +994,7 @@ export function buildMemoriesKeepsakeFiles(
     const lines = pushSectionHeader('Timeline Milestones', 'Our story along the milestone path.')
     for (const r of timeline) {
       const emoji = asStr(r.emoji) ? `${asStr(r.emoji)} ` : ''
-      lines.push(`## ${fmtDate(r.event_date) || 'Undated'} — ${emoji}${asStr(r.title) || 'Milestone'}`)
+      lines.push(`## ${fd(r.event_date) || 'Undated'} — ${emoji}${asStr(r.title) || 'Milestone'}`)
       if (asStr(r.description)) lines.push('', asStr(r.description))
       const photo = formatMediaLine('Photo', 'memories', r.photo_path, pathLookup)
       if (photo) lines.push('', photo)
@@ -945,7 +1010,7 @@ export function buildMemoriesKeepsakeFiles(
   if (corkboard.length > 0) {
     const lines = pushSectionHeader('Photo Corkboard', 'Polaroid snapshots pinned on our board.')
     for (const r of corkboard) {
-      lines.push(`## ${fmtDate(r.created_at) || 'Undated'} — ${nameFor(r.created_by)}`)
+      lines.push(`## ${fd(r.created_at) || 'Undated'} — ${nameFor(r.created_by)}`)
       if (asStr(r.caption)) lines.push('', asStr(r.caption))
       const stickers = Array.isArray(r.stickers)
         ? r.stickers.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
@@ -964,7 +1029,7 @@ export function buildMemoriesKeepsakeFiles(
     const lines = pushSectionHeader('Bucket List', 'Places we are dreaming of and places we have visited.')
     for (const r of bucket) {
       const status = asStr(r.status) === 'visited' ? 'Visited' : 'Dreaming'
-      const visited = fmtDate(r.visited_on) ? ` · Visited on ${fmtDate(r.visited_on)}` : ''
+      const visited = fd(r.visited_on) ? ` · Visited on ${fd(r.visited_on)}` : ''
       lines.push(`## ${asStr(r.title) || 'Place'} (${status}${visited})`)
       if (asStr(r.note)) lines.push('', asStr(r.note))
       const photo = formatMediaLine('Photo', 'memories', r.photo_path, pathLookup)
@@ -983,7 +1048,7 @@ export function buildMemoriesKeepsakeFiles(
       const details = [
         asStr(r.category) ? `Category: ${asStr(r.category).replace('_', ' ')}` : '',
         `Status: ${status}`,
-        fmtDate(r.done_on) ? `Done: ${fmtDate(r.done_on)}` : '',
+        fd(r.done_on) ? `Done: ${fd(r.done_on)}` : '',
         typeof r.rating_a === 'number' ? `${nameFor('a')} rating: ${r.rating_a}/5` : '',
         typeof r.rating_b === 'number' ? `${nameFor('b')} rating: ${r.rating_b}/5` : '',
       ].filter(Boolean)
@@ -1003,7 +1068,7 @@ export function buildMemoriesKeepsakeFiles(
       const progress = typeof r.progress === 'number' ? r.progress : 0
       const target = typeof r.target === 'number' ? r.target : 1
       const plant = asStr(r.plant_type) ? ` · Plant: ${asStr(r.plant_type)}` : ''
-      const completed = fmtDate(r.completed_at) ? ` · Bloomed on ${fmtDate(r.completed_at)}` : ''
+      const completed = fd(r.completed_at) ? ` · Bloomed on ${fd(r.completed_at)}` : ''
       lines.push(`- **${asStr(r.title) || 'Goal'}** — ${progress}/${target}${plant}${completed}`)
     }
     addFile('goals-garden.md', 'Goals Garden', goals.length, lines)
@@ -1035,8 +1100,8 @@ export function buildMemoriesKeepsakeFiles(
     for (const r of promises) {
       const details = [
         `From: ${nameFor(r.from_id)} to ${nameFor(r.to_id)}`,
-        fmtDate(r.expires_at) ? `Expires: ${fmtDate(r.expires_at)}` : '',
-        r.redeemed_at ? `Fulfilled: ${fmtDate(r.redeemed_at)}` : 'Open',
+        fd(r.expires_at) ? `Expires: ${fd(r.expires_at)}` : '',
+        r.redeemed_at ? `Fulfilled: ${fd(r.redeemed_at)}` : 'Open',
       ].filter(Boolean)
       lines.push(`## ${asStr(r.title) || 'Promise'}`, '', `*${details.join(' · ')}*`)
       if (asStr(r.description)) lines.push('', asStr(r.description))
@@ -1066,7 +1131,7 @@ export function buildMemoriesKeepsakeFiles(
         asStr(r.weather) ? `Weather: ${asStr(r.weather)}` : '',
         typeof r.battery === 'number' ? `Energy: ${r.battery}%` : '',
       ].filter(Boolean)
-      lines.push(`## ${fmtDate(r.day) || 'Undated'} — ${nameFor(r.author_id)}`)
+      lines.push(`## ${fd(r.day) || 'Undated'} — ${nameFor(r.author_id)}`)
       if (bits.length > 0) lines.push('', `*${bits.join(' · ')}*`)
       if (asStr(r.note)) lines.push('', asStr(r.note))
       if (asStr(r.battery_note)) lines.push('', `Energy note: ${asStr(r.battery_note)}`)
@@ -1146,7 +1211,7 @@ export function buildMemoriesKeepsakeFiles(
   const readmeLines = [
     'Our Little Home — Memories & Media Keepsakes Export',
     '====================================================',
-    `Exported on: ${fmtDate(meta.exportedAt)} (${meta.exportedAt})`,
+    `Exported on: ${fd(meta.exportedAt)} (${meta.exportedAt})`,
     `Exported by: ${me.displayName}`,
     ...(meta.daysOfUs && meta.daysOfUs > 0 ? [`Milestone: Day ${meta.daysOfUs} of us`] : []),
     '',
@@ -1197,6 +1262,7 @@ export async function runMemoriesExport(
   me: { id: string; role: 'a' | 'b'; displayName: string },
   opts: {
     now?: Date
+    timeZone?: string
     daysOfUs?: number | null
     fetchImpl?: typeof fetch
     onProgress?: (progress: ExportProgress) => void
@@ -1242,7 +1308,13 @@ export async function runMemoriesExport(
     if (res.error) tableErrors[table] = res.error
   }
 
-  const { refs: mediaRefs, pathLookup } = collectMemoriesMediaRefs(tablesData)
+  if (Object.keys(tableErrors).length === MEMORIES_EXPORT_TABLES.length) {
+    throw new ExportError(
+      "Couldn't read any of your memories right now. No ZIP file was downloaded — please try again when you're online.",
+    )
+  }
+
+  const { refs: mediaRefs, pathLookup } = collectMemoriesMediaRefs(tablesData, now)
   const skippedFiles: ExportSkippedFile[] = []
   const mediaEntries: ZipEntryInput[] = []
   let mediaDone = 0
@@ -1265,6 +1337,7 @@ export async function runMemoriesExport(
           bucket: ref.bucket,
           path: ref.path,
           reason: signErr?.message || 'Signed URL unavailable (may have expired)',
+          expected: Boolean(ref.expectedExpired),
         })
         return
       }
@@ -1274,6 +1347,7 @@ export async function runMemoriesExport(
           bucket: ref.bucket,
           path: ref.path,
           reason: `HTTP ${response.status}`,
+          expected: Boolean(ref.expectedExpired),
         })
         return
       }
@@ -1287,6 +1361,7 @@ export async function runMemoriesExport(
         bucket: ref.bucket,
         path: ref.path,
         reason: err instanceof Error ? err.message : 'Download failed',
+        expected: Boolean(ref.expectedExpired),
       })
     } finally {
       mediaDone += 1
@@ -1301,6 +1376,8 @@ export async function runMemoriesExport(
     }
   })
 
+  const failedMediaCount = skippedFiles.filter((f) => !f.expected).length
+  const expectedExpiredCount = skippedFiles.filter((f) => f.expected).length
   const exportedAt = now.toISOString()
 
   emit?.({
@@ -1311,6 +1388,10 @@ export async function runMemoriesExport(
     mediaTotal: mediaRefs.length,
   })
 
+  const tz =
+    opts.timeZone ??
+    (profiles.find((p) => asStr(p.id) === me.id)?.timezone as string | undefined) ??
+    'UTC'
   const { entries: docEntries, sectionCounts, itemsCount } = buildMemoriesKeepsakeFiles(
     tablesData,
     profiles,
@@ -1318,6 +1399,7 @@ export async function runMemoriesExport(
     pathLookup,
     {
       exportedAt,
+      timeZone: tz,
       daysOfUs: opts.daysOfUs ?? null,
       mediaCount: mediaRefs.length,
       mediaDownloaded: mediaEntries.length,
@@ -1338,12 +1420,14 @@ export async function runMemoriesExport(
     sectionCounts,
     mediaCount: mediaRefs.length,
     mediaDownloaded: mediaEntries.length,
+    failedMediaCount,
+    expectedExpiredCount,
     skippedFiles,
     tableErrors,
   }
 
   const blob = buildStoreZipBlob([...docEntries, ...mediaEntries], now)
-  const daySlug = exportedAt.slice(0, 10)
+  const daySlug = todayIn(tz, now)
   const filename = `our-little-home-memories-${daySlug}.zip`
 
   emit?.({

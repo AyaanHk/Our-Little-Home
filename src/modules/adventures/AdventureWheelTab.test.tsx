@@ -188,10 +188,16 @@ describe('AdventureWheelTab', () => {
     expect(container.querySelectorAll('.adventure-idea-card')).toHaveLength(2)
     expect(container.querySelector('input[aria-label="Include Local hike on the wheel"]')).not.toBeNull()
 
-    // Deleting partner-created LD card works
+    // Deleting partner-created LD card requires inline confirmation (C5)
     const otherDel = container.querySelector('button[aria-label="Delete Local hike"]') as HTMLButtonElement
     await act(async () => {
       otherDel.click()
+    })
+    expect(deletes).toEqual([])
+    const confirmGroup = container.querySelector('[aria-label="Confirm delete Local hike"]')!
+    const confirmDel = Array.from(confirmGroup.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Delete')!
+    await act(async () => {
+      confirmDel.click()
     })
     expect(deletes).toEqual(['o1'])
 

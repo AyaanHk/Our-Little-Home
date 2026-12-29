@@ -4,7 +4,11 @@ import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { findModule } from '../../app/modules'
 import { buildBadges } from '../../lib/badges'
+import { anniversaryBannerForDay } from '../../lib/memories'
+import { parseNotificationPrefs } from '../../lib/notifications'
+import { dayPartFor, goodnightNightDayFor } from '../../lib/romantic'
 import { seasonFor } from '../../lib/season'
+import { todayIn } from '../../lib/time'
 import { allDone, buildChips, pupStateFor, pupThoughtFor } from '../../lib/today'
 import { effectivePetStats } from '../../lib/world'
 import { BuildingsArt, GroundArt, HillsArt, SkyArt, TOWN_BUILDINGS } from './art'
@@ -17,9 +21,11 @@ const layerStyle = (k: number) => ({ '--k': k }) as CSSProperties
 
 /** Where the puppy is right now, shared by the town (desktop) and the sky header (phones). */
 export function usePup() {
-  const { profile, other } = useAuth()
+  const { profile, other, settings } = useAuth()
   const { data } = useCornerData()
   const tz = profile?.timezone ?? 'UTC'
+  const now = new Date()
+  const todayStr = data?.day ?? todayIn(tz, now)
   const done = profile ? allDone(buildChips(data, profile.id, other?.id ?? null, tz)) : false
   const petSleepy = data?.pet
     ? effectivePetStats({
@@ -35,12 +41,28 @@ export function usePup() {
   const carrying = Boolean(
     (data?.lettersWaiting ?? 0) > 0 || (data?.feelingsUnseen ?? 0) > 0 || hasUnlistenedVoice,
   )
+  const sky = dayPartFor(tz, now)
+  const isAnniversary = settings?.start_date
+    ? anniversaryBannerForDay(settings.start_date, todayStr)?.kind === 'anniversary'
+    : false
+  const goodnightHours = parseNotificationPrefs(profile?.notification_prefs).goodnightHours
+  const nightDay = goodnightNightDayFor(tz, now, goodnightHours)
+  const tucks = data?.goodnightTucks ?? []
+  const bothTuckedIn = Boolean(
+    profile &&
+      other &&
+      tucks.some((t) => t.night_day === nightDay && t.from_id === profile.id) &&
+      tucks.some((t) => t.night_day === nightDay && t.from_id === other.id),
+  )
   return {
-    state: pupStateFor(tz, done, new Date(), petSleepy),
+    state: bothTuckedIn ? ('sleep' as const) : pupStateFor(tz, done, now, petSleepy),
     carrying,
     name: data?.pet?.name ?? 'Biscuit',
-    season: seasonFor(new Date(), tz),
+    season: seasonFor(now, tz),
     accessories: data?.pet?.accessories ?? [],
+    sky,
+    isAnniversary,
+    bothTuckedIn,
   }
 }
 
@@ -69,6 +91,7 @@ export function TownHero() {
     <section
       ref={frame}
       aria-label="Our little town"
+      data-sky={pup.sky}
       className="town-hero town-sky relative isolate hidden w-full overflow-hidden rounded-bubble shadow-soft md:block"
       style={{ aspectRatio: `${W} / ${600}` }}
       onPointerMove={onMove}
@@ -78,12 +101,17 @@ export function TownHero() {
       <div className="layer" style={layerStyle(0.8)}><HillsArt /></div>
       <div className="layer" style={layerStyle(1.2)}><GroundArt /></div>
       <div className="layer" style={layerStyle(1.2)}><BuildingsArt /></div>
-      <Particles season={pup.season} />
+      <Particles season={pup.season} hearts={pup.isAnniversary} />
       <div className="layer layer-fit" style={layerStyle(1.2)}>
-        <span className="pup-thought-bubble pup-thought-hero" aria-label={`${pup.name}'s thought`}>
-          {pup.name}: {thought}
-        </span>
-        <Wanderer state={pup.state} name={pup.name} carrying={pup.carrying} accessories={pup.accessories} />
+        <Wanderer
+          state={pup.state}
+          name={pup.name}
+          carrying={pup.carrying}
+          accessories={pup.accessories}
+          partyHat={pup.isAnniversary}
+          twoBlankets={pup.bothTuckedIn}
+          thought={thought}
+        />
         {TOWN_BUILDINGS.map(({ id, box }) => {
           const m = findModule(id)
           if (!m) return null

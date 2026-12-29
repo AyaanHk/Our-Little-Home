@@ -149,4 +149,37 @@ describe('AvatarCropSheet', () => {
     })
     expect(dialog.textContent).toContain('1.0×')
   })
+
+  it('M6: supports keyboard arrow-key panning, +/- zoom, and Home reset on the crop stage', async () => {
+    const file = new File([new Uint8Array(500)], 'wide.jpg', { type: 'image/jpeg' })
+    const onSave = vi.fn()
+
+    await act(async () => {
+      root.render(<AvatarCropSheet file={file} onClose={vi.fn()} onSave={onSave} />)
+    })
+
+    const dialog = document.body.querySelector('[role="dialog"]')!
+    const stage = dialog.querySelector('.avatar-crop-stage') as HTMLElement
+    expect(stage.getAttribute('tabindex')).toBe('0')
+
+    await act(async () => {
+      stage.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+      stage.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+      stage.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }))
+    })
+    expect(dialog.textContent).toContain('1.3×')
+
+    const saveBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
+      b.textContent?.trim() === 'Save photo',
+    )!
+    await act(async () => {
+      saveBtn.click()
+    })
+    expect(cropMock).toHaveBeenCalledWith(file, expect.objectContaining({ panX: 0.15, panY: -0.15, zoom: 1.25 }))
+
+    await act(async () => {
+      stage.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    })
+    expect(dialog.textContent).toContain('1.0×')
+  })
 })

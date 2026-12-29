@@ -140,7 +140,7 @@ export function UnlockablesTab() {
                     {unlocked ? note.emoji : '🔒'}
                   </span>
                   <span className="text-xs font-bold text-ink-soft">
-                    {unlocked ? 'Tap to read ↗' : 'Locked'}
+                    {unlocked ? 'Tap to read ↗' : 'Still ours to find ✨'}
                   </span>
                 </div>
                 <div>
@@ -173,12 +173,12 @@ export function UnlockablesTab() {
               <div
                 key={theme.id}
                 className={`flex h-full flex-col justify-between gap-3 rounded-2xl p-3 sm:p-3.5 ${
-                  active ? 'bg-card2 ring-2 ring-primary' : unlocked ? 'bg-bg' : 'bg-card2 opacity-75'
+                  active ? 'bg-card2 ring-2 ring-primary' : unlocked ? 'bg-bg' : 'bg-card2'
                 }`}
               >
                 <div className="flex items-center gap-2 sm:gap-2.5">
                   <span
-                    className="accent-swatch-dot shrink-0"
+                    className={`accent-swatch-dot shrink-0 ${unlocked ? '' : 'opacity-65'}`}
                     style={{
                       background: `linear-gradient(135deg, ${theme.swatch} 55%, ${bgPreview} 55%)`,
                     }}
@@ -211,7 +211,7 @@ export function UnlockablesTab() {
                   </button>
                 ) : (
                   <span className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-card px-3 text-xs font-semibold text-ink-soft">
-                    Locked
+                    Still ours to find ✨
                   </span>
                 )}
               </div>
@@ -240,10 +240,10 @@ export function UnlockablesTab() {
               <li
                 key={item.key}
                 className={`flex flex-col items-center gap-1 rounded-2xl p-3 text-center ${
-                  unlocked ? 'bg-done' : 'bg-card2 opacity-75'
+                  unlocked ? 'bg-done' : 'bg-card2'
                 }`}
               >
-                <span aria-hidden="true" className="text-2xl">{unlocked ? item.emoji : '🔒'}</span>
+                <span aria-hidden="true" className={`text-2xl ${unlocked ? '' : 'opacity-70'}`}>{unlocked ? item.emoji : '🔒'}</span>
                 <p className="font-heading text-xs font-semibold text-ink">{item.label}</p>
                 <p className="text-[11px] text-ink-soft">
                   {unlocked ? (item.kind === 'accessory' ? 'Puppy accessory' : 'In the room') : item.milestoneText}

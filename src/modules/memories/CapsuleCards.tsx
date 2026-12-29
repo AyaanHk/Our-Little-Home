@@ -137,7 +137,7 @@ export function ReadyCapsulesSection({
               <WaxHeartUnsealButton disabled={busy} onUnseal={() => onUnseal(cap)} />
             ) : (
               <p className="text-sm font-semibold text-ink-soft">
-                Waiting for {otherName} to open it 🎀
+                Saving your spot until {otherName} opens it ☁️
               </p>
             )}
           </article>

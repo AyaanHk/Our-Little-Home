@@ -806,7 +806,7 @@ describe('NotesTab table preview and detail modal', () => {
     // Wish remains in talked_about (not resolved) with a waiting banner + Cancel request button
     expect(store.notes[0].status).toBe('talked_about')
     expect(container.textContent).not.toContain('resolved ✓')
-    expect(container.textContent).toContain('Waiting for Moonie to approve')
+    expect(container.textContent).toContain('Saving your spot until Moonie approves')
 
     // Non-author can cancel their pending request
     const cancelReqBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Cancel request')

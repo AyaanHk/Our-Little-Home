@@ -7,15 +7,59 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
 const DEFAULT_ITEM_BY_TYPE: Record<string, boolean> = {
+  feelings: true,
+  promises: true,
   letters: true,
+  voiceNotes: true,
+  selfies: true,
+  notes: true,
+  gratitude: true,
+  questions: true,
+  reviews: true,
+  moodOrb: true,
+  weather: true,
+  battery: true,
+  carePackages: true,
+  pet: true,
   capsules: true,
+  timeline: true,
+  corkboard: true,
   onThisDay: true,
+  quiz: true,
+  thisOrThat: true,
+  bucketList: true,
+  adventureWheel: true,
+  goalsGarden: true,
+  wishlist: true,
+  surpriseBox: true,
 }
 
 const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {
+  feelings: true,
+  promises: true,
   letters: true,
+  voiceNotes: true,
+  selfies: true,
+  notes: true,
+  gratitude: true,
+  questions: true,
+  reviews: true,
+  moodOrb: true,
+  weather: true,
+  battery: true,
+  carePackages: true,
+  pet: false,
   capsules: true,
+  timeline: true,
+  corkboard: true,
   onThisDay: true,
+  quiz: true,
+  thisOrThat: false,
+  bucketList: true,
+  adventureWheel: false,
+  goalsGarden: true,
+  wishlist: true,
+  surpriseBox: false,
 }
 
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/
@@ -312,6 +356,48 @@ function isOnThisDayMatch(targetDay: string, candidateDay: string | null | undef
   if (!candidateDay || !/^\d{4}-\d{2}-\d{2}$/.test(candidateDay)) return false
   if (candidateDay >= targetDay) return false
   return candidateDay.slice(8, 10) === targetDay.slice(8, 10)
+}
+
+const QUIET_SUMMARY_LABELS: Record<string, [string, string]> = {
+  feelings: ['hug', 'hugs'],
+  promises: ['promise', 'promises'],
+  letters: ['letter', 'letters'],
+  voiceNotes: ['voice note', 'voice notes'],
+  selfies: ['selfie', 'selfies'],
+  notes: ['note', 'notes'],
+  gratitude: ['jar note', 'jar notes'],
+  questions: ['question', 'questions'],
+  reviews: ['review', 'reviews'],
+  moodOrb: ['mood check-in', 'mood check-ins'],
+  weather: ['weather update', 'weather updates'],
+  battery: ['battery check-in', 'battery check-ins'],
+  carePackages: ['care package', 'care packages'],
+  pet: ['pet moment', 'pet moments'],
+  capsules: ['capsule', 'capsules'],
+  timeline: ['memory', 'memories'],
+  corkboard: ['corkboard pin', 'corkboard pins'],
+  onThisDay: ['memory', 'memories'],
+  quiz: ['quiz play', 'quiz plays'],
+  thisOrThat: ['This or That pick', 'This or That picks'],
+  bucketList: ['bucket list update', 'bucket list updates'],
+  adventureWheel: ['adventure spin', 'adventure spins'],
+  goalsGarden: ['garden update', 'garden updates'],
+  wishlist: ['wishlist update', 'wishlist updates'],
+  surpriseBox: ['surprise', 'surprises'],
+}
+
+function formatQuietSummaryBody(types: string[]): string {
+  const counts = new Map<string, number>()
+  for (const t of types) counts.set(t, (counts.get(t) ?? 0) + 1)
+  const parts: string[] = []
+  for (const [t, n] of counts.entries()) {
+    const [sing, plur] = QUIET_SUMMARY_LABELS[t] ?? ['update', 'updates']
+    parts.push(`${n} ${n === 1 ? sing : plur}`)
+  }
+  if (parts.length === 0) return 'Sweet little moments are waiting in our home.'
+  if (parts.length === 1) return `While you slept: ${parts[0]}.`
+  if (parts.length === 2) return `While you slept: ${parts[0]} and ${parts[1]}.`
+  return `While you slept: ${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}.`
 }
 
 Deno.serve(async (req) => {
@@ -621,6 +707,75 @@ Deno.serve(async (req) => {
     }
   }
 
+  // 4. (S11) Flush quiet_push_queue into ONE gentle morning summary per user
+  let quietSummariesSent = 0
+  try {
+    const cutoff24h = new Date(nowDate.getTime() - 24 * 60 * 60 * 1000).toISOString()
+    const { data: pendingQueue, error: queueErr } = await admin
+      .from('quiet_push_queue')
+      .select('id, recipient_id, notif_type')
+      .is('flushed_at', null)
+      .gte('created_at', cutoff24h)
+      .limit(200)
+
+    if (!queueErr && pendingQueue && pendingQueue.length > 0) {
+      const grouped = new Map<string, Array<{ id: string; notif_type: string }>>()
+      for (const row of pendingQueue as Array<{ id: string; recipient_id: string; notif_type: string }>) {
+        const list = grouped.get(row.recipient_id) ?? []
+        list.push({ id: row.id, notif_type: row.notif_type })
+        grouped.set(row.recipient_id, list)
+      }
+
+      for (const [recipientId, items] of grouped.entries()) {
+        const recipient = byId.get(recipientId)
+        if (!recipient) continue
+        const prefs =
+          recipient.notification_prefs &&
+          typeof recipient.notification_prefs === 'object' &&
+          !Array.isArray(recipient.notification_prefs)
+            ? recipient.notification_prefs
+            : {}
+        if (isQuietNow(prefs, recipient.timezone || 'UTC', nowDate)) {
+          continue
+        }
+
+        // Atomically claim pending rows BEFORE sending so overlapping runs never double-send.
+        const claimRes = await admin
+          .from('quiet_push_queue')
+          .update({ flushed_at: nowIso })
+          .eq('recipient_id', recipientId)
+          .is('flushed_at', null)
+          .in(
+            'id',
+            items.map((x) => x.id),
+          )
+        if (claimRes.error) continue
+
+        const allowedTypes = items
+          .map((x) => x.notif_type)
+          .filter((t) => isPushAllowedForType(prefs, t))
+        const subs = subsByUser.get(recipientId) ?? []
+        if (vapidConfigured && allowedTypes.length > 0 && subs.length > 0) {
+          const res = await deliverWebPush(
+            subs,
+            {
+              title: 'Good morning ☀️',
+              body: formatQuietSummaryBody(allowedTypes),
+              url: '/',
+              type: 'quietSummary',
+              tag: 'quiet-summary',
+            },
+            { publicKey: vapidPublic, privateKey: vapidPrivate, subject: vapidSubject },
+          )
+          res.expiredIds.forEach((id) => expiredSubIds.add(id))
+          if (res.sent > 0) quietSummariesSent += 1
+        }
+      }
+    }
+  } catch {
+    // Safe if 0034 has not been applied yet.
+  }
+
   if (expiredSubIds.size > 0) {
     await admin.from('push_subscriptions').delete().in('id', [...expiredSubIds])
   }
@@ -630,6 +785,7 @@ Deno.serve(async (req) => {
     lettersNotified,
     capsulesNotified,
     onThisDayNotified,
+    quietSummariesSent,
     deferredQuiet,
     pruned: expiredSubIds.size,
   })

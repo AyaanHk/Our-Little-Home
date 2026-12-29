@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
@@ -6,6 +6,7 @@ import { CozyDatePicker } from '../../components/CozyDateTimePicker'
 import { EmptyState } from '../../components/EmptyState'
 import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
+import { markModuleSeen } from '../../lib/cornerData'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { formatPushTitle, sendPushNotice, sendPushTakenBack } from '../../lib/notifications'
@@ -27,14 +28,16 @@ import { ReachOutHeader } from './ReachOutHeader'
 const PAGE_SIZE = 30
 
 export function PromisesTab() {
-  const { profile, other } = useAuth()
+  const { profile, other, settings } = useAuth()
   const { data: corner, refresh } = useCornerData()
   const { show } = useToast()
+  const petName = corner?.pet?.name?.trim() || settings?.pet_name?.trim() || 'Biscuit'
 
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [expiryDate, setExpiryDate] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [confirmRedeemId, setConfirmRedeemId] = useState<string | null>(null)
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
   const [olderRows, setOlderRows] = useState<PromiseRow[]>([])
@@ -42,6 +45,11 @@ export function PromisesTab() {
   const [loadingMore, setLoadingMore] = useState(false)
 
   const meId = profile?.id ?? ''
+
+  useEffect(() => {
+    if (!meId) return
+    void markModuleSeen(meId, 'promises').then(() => refresh())
+  }, [meId, refresh])
   const loaded = useLoad<{ rows: PromiseRow[]; hasMore: boolean }>(
     async () => {
       if (!meId) return { rows: [], hasMore: false }
@@ -318,7 +326,7 @@ export function PromisesTab() {
           <div className="h-24 animate-pulse rounded-2xl bg-card2" aria-hidden="true" />
         ) : forMe.length === 0 ? (
           <EmptyState title="No coupons waiting yet">
-            {biscuitEmptyCopy('promises', Number((corner?.day ?? '0').slice(-2)) || 0)}
+            {biscuitEmptyCopy('promises', Number((corner?.day ?? '0').slice(-2)) || 0, petName)}
           </EmptyState>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
@@ -355,14 +363,38 @@ export function PromisesTab() {
                   </div>
 
                   {!p.redeemed_at && !expired && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void redeemPromise(p)}
-                      className="btn-primary self-start text-sm"
-                    >
-                      Redeem 🎟️
-                    </button>
+                    confirmRedeemId === p.id ? (
+                      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Confirm redeem ${p.title}`}>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setConfirmRedeemId(null)
+                            void redeemPromise(p)
+                          }}
+                          className="btn-primary !min-h-[44px] !px-4 text-sm"
+                        >
+                          Redeem now 🎟️
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setConfirmRedeemId(null)}
+                          className="btn-soft !min-h-[44px] !px-4 text-sm"
+                        >
+                          Keep
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setConfirmRedeemId(p.id)}
+                        className="btn-primary self-start text-sm"
+                      >
+                        Redeem 🎟️
+                      </button>
+                    )
                   )}
                 </li>
               )

@@ -67,9 +67,9 @@ const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {
   adventureWheel: false,
   goalsGarden: true,
   wishlist: true,
-  unlockables: true,
-  surpriseBox: true,
-  badges: true,
+  unlockables: false,
+  surpriseBox: false,
+  badges: false,
 }
 
 const LEGACY_GROUP_FALLBACK: Record<string, string> = {
@@ -415,7 +415,17 @@ Deno.serve(async (req) => {
     }
     if (isQuietNow(prefs, target.timezone || 'UTC')) {
       console.log(`[send-push] skipped=quiet_hours type=${type}`)
-      return json({ ok: true, skipped: 'quiet_hours' })
+      // Hold non-text count in quiet_push_queue for a single gentle morning summary.
+      let queued = false
+      try {
+        const { error: qErr } = await admin
+          .from('quiet_push_queue')
+          .insert({ recipient_id: target.id, notif_type: type })
+        queued = !qErr
+      } catch {
+        queued = false
+      }
+      return json({ ok: true, skipped: 'quiet_hours', queued })
     }
   }
 

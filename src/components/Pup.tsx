@@ -3,11 +3,21 @@ interface PupProps {
   sleepy?: boolean
   carrying?: boolean
   accessories?: string[]
+  partyHat?: boolean
+  twoBlankets?: boolean
   className?: string
 }
 
 /** Our little puppy mascot. The tail wags (unless motion is reduced) and carries a tiny envelope when mail is waiting. */
-export function Pup({ size = 120, sleepy = false, carrying = false, accessories = [], className = '' }: PupProps) {
+export function Pup({
+  size = 120,
+  sleepy = false,
+  carrying = false,
+  accessories = [],
+  partyHat = false,
+  twoBlankets = false,
+  className = '',
+}: PupProps) {
   const hasRibbon = accessories.includes('ribbon_collar')
   const hasCrown = accessories.includes('flower_crown')
   const hasScarf = accessories.includes('tiny_scarf')
@@ -91,6 +101,20 @@ export function Pup({ size = 120, sleepy = false, carrying = false, accessories 
             <circle cx="0" cy="3.5" r="3.4" fill="#E4D9FF" />
             <circle cx="0" cy="0" r="2.3" fill="#FFF1B8" />
           </g>
+        </g>
+      )}
+      {partyHat && (
+        <g data-accessory="party_hat" transform="translate(60 15)">
+          <polygon points="-13,10 0,-18 13,10" fill="var(--primary)" stroke="#fff" strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M-9 2l18 -5M-5 -6l10 -3" stroke="var(--butter)" strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="0" cy="-19" r="3.6" fill="var(--butter)" />
+        </g>
+      )}
+      {sleepy && twoBlankets && (
+        <g data-accessory="two_blankets">
+          <path d="M28 84 Q60 66 92 84 Q96 102 84 109 Q60 116 36 109 Q24 102 28 84 Z" fill="var(--blush)" stroke="var(--rose)" strokeWidth="1.8" />
+          <path d="M36 92 Q64 78 94 90 Q96 103 84 109 Q60 115 36 109 Z" fill="var(--lavender)" stroke="var(--periwinkle)" strokeWidth="1.6" />
+          <path d="M40 94 Q64 84 89 93" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeDasharray="3 4" opacity=".8" />
         </g>
       )}
     </svg>

@@ -8,6 +8,7 @@ import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
+import { WaxSealHold } from '../../components/WaxSealHold'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { ImageError, compressImage, imageExtensionFor } from '../../lib/image'
 import { makeUuid } from '../../lib/id'
@@ -37,7 +38,7 @@ import { ReachOutHeader } from './ReachOutHeader'
 
 const PAGE_SIZE = 20
 const LETTER_COLUMNS =
-  'id, created_at, from_id, to_id, body, photo_path, stationery, deliver_at, opened_at, open_together'
+  'id, created_at, from_id, to_id, body, photo_path, stationery, deliver_at, opened_at, open_together, seal_initial'
 
 interface MailboxData {
   inbox: LetterRow[]
@@ -55,8 +56,9 @@ function postmarkAgoLabel(createdAt: string, timeZone: string): string {
 }
 
 export function MailboxTab() {
-  const { profile, other } = useAuth()
+  const { profile, other, settings } = useAuth()
   const { data: corner, otherOnline, refresh } = useCornerData()
+  const petName = corner?.pet?.name?.trim() || settings?.pet_name?.trim() || 'Biscuit'
   const { show } = useToast()
 
   const meId = profile?.id ?? ''
@@ -151,6 +153,7 @@ export function MailboxTab() {
 
   const otherName = preferredName(other, 'the other person')
   const myName = preferredName(profile, 'You')
+  const myInitial = myName.trim().slice(0, 1).toUpperCase() || null
   const upcoming = loaded.data?.upcoming ?? []
 
   const inboxLatest = loaded.data?.inbox ?? []
@@ -169,8 +172,8 @@ export function MailboxTab() {
     setFormError('')
   }
 
-  async function sendLetter(e: FormEvent) {
-    e.preventDefault()
+  async function sendLetter(e?: FormEvent) {
+    e?.preventDefault()
     if (!profile || !other || busy) return
     const cleanedBody = body.trim()
     if (!cleanedBody) {
@@ -212,6 +215,7 @@ export function MailboxTab() {
               photo_path: path,
               deliver_at: deliverIso,
               open_together: openTogether,
+              seal_initial: myInitial,
             }),
         })
         if (res.error) {
@@ -227,6 +231,7 @@ export function MailboxTab() {
           photo_path: null,
           deliver_at: deliverIso,
           open_together: openTogether,
+          seal_initial: myInitial,
         })
         if (error) {
           setFormError(SAVE_PROBLEM)
@@ -369,7 +374,7 @@ export function MailboxTab() {
           <div className="h-28 animate-pulse rounded-2xl bg-card2" aria-hidden="true" />
         ) : inbox.length === 0 ? (
           <EmptyState title="Mailbox is quiet right now">
-            {biscuitEmptyCopy('mailbox', Number((corner?.day ?? '0').slice(-2)) || 0)}
+            {biscuitEmptyCopy('mailbox', Number((corner?.day ?? '0').slice(-2)) || 0, petName)}
           </EmptyState>
         ) : (
           <>
@@ -384,7 +389,13 @@ export function MailboxTab() {
                     >
                       <div className="flex items-center gap-3">
                         <span aria-hidden="true" className="wax-seal shrink-0">
-                          💌
+                          {l.seal_initial ? (
+                            <span className="font-hand text-xl font-bold leading-none text-on-primary">
+                              {l.seal_initial}
+                            </span>
+                          ) : (
+                            '💌'
+                          )}
                         </span>
                         <div>
                           <p className="font-heading text-lg font-semibold">
@@ -396,23 +407,25 @@ export function MailboxTab() {
                           </p>
                           {waitingTogether && (
                             <p className="mt-1 text-xs font-semibold text-ink-soft">
-                              Waiting for {otherName} to be here so you can break the seal together ☁️
+                              Saving your spot until {otherName} gets here so you can break the seal together ☁️
                             </p>
                           )}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        disabled={busy || waitingTogether}
-                        onClick={() => void openLetter(l)}
-                        className="btn-primary"
-                      >
-                        {waitingTogether
-                          ? `Waiting for ${otherName}…`
-                          : l.open_together
-                            ? 'Open together 💌'
-                            : 'Open letter 💌'}
-                      </button>
+                      {waitingTogether ? (
+                        <button type="button" disabled className="btn-primary !min-h-[44px]">
+                          Saving spot for {otherName}…
+                        </button>
+                      ) : (
+                        <WaxSealHold
+                          initial={l.seal_initial}
+                          size="sm"
+                          disabled={busy}
+                          label={l.open_together ? 'Open together 💌' : 'Open letter 💌'}
+                          hint={l.seal_initial ? 'hold or tap to break seal' : undefined}
+                          onComplete={() => void openLetter(l)}
+                        />
+                      )}
                     </li>
                   )
                 }
@@ -648,10 +661,14 @@ export function MailboxTab() {
             </p>
           )}
 
-          <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={busy} className="btn-primary">
-              {busy ? 'Sealing…' : 'Seal & send ✉️'}
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <WaxSealHold
+              initial={myInitial}
+              disabled={busy}
+              label={busy ? 'Sealing…' : 'Seal & send ✉️'}
+              hint="hold or tap to stamp"
+              onComplete={() => void sendLetter()}
+            />
             <button type="button" disabled={busy} onClick={() => setComposeOpen(false)} className="btn-soft">
               Cancel
             </button>

@@ -205,6 +205,7 @@ export interface LetterRow {
   deliver_at: string
   opened_at: string | null
   open_together?: boolean
+  seal_initial?: string | null
 }
 
 export interface UpcomingLetterRow {
@@ -484,11 +485,13 @@ const BISCUIT_EMPTY_COPY: Record<BiscuitEmptyKind, readonly string[]> = {
   ],
 }
 
-/** Returns a deterministic rotating Biscuit-voiced empty-state line (seeded by calendar day). */
-export function biscuitEmptyCopy(kind: BiscuitEmptyKind, seed = 0): string {
+/** Returns a deterministic rotating pet-voiced empty-state line (seeded by calendar day). */
+export function biscuitEmptyCopy(kind: BiscuitEmptyKind, seed = 0, petName?: string | null): string {
   const list = BISCUIT_EMPTY_COPY[kind]
   const idx = Math.floor(rand(seed + kind.length * 13, 5) * list.length)
-  return list[idx] ?? list[0]
+  const line = list[idx] ?? list[0]
+  const live = petName?.trim() || 'Biscuit'
+  return live === 'Biscuit' ? line : line.replaceAll('Biscuit', live)
 }
 
 export function isBigHug(feeling: { type: string; item?: string | null }): boolean {
@@ -515,7 +518,7 @@ export function pickVoiceMimeType(
   isTypeSupported?: (mime: string) => boolean,
 ): { mimeType: string; extension: string } {
   if (!isTypeSupported) return { mimeType: '', extension: 'webm' }
-  const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
+  const candidates = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']
   for (const mime of candidates) {
     try {
       if (isTypeSupported(mime)) {

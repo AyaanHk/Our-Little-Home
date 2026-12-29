@@ -401,7 +401,7 @@ describe('CapsuleVaultTab', () => {
       root.render(<CapsuleVaultTab />)
     })
 
-    expect(container.textContent).toContain('Waiting for Moonie to open it 🎀')
+    expect(container.textContent).toContain('Saving your spot until Moonie opens it ☁️')
     const unsealButtons = Array.from(container.querySelectorAll('button')).filter((b) =>
       b.textContent?.includes('Unseal capsule'),
     )

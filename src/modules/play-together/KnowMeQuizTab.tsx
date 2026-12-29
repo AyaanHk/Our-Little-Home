@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
+import { ModuleHeaderAction } from '../../app/ModuleRoute'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
@@ -73,6 +74,9 @@ export function KnowMeQuizTab() {
     typeof window !== 'undefined' ? loadQuizReactions(`olc-quiz-reactions|${meId || 'anon'}`) : {},
   )
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [showCompleted, setShowCompleted] = useState(false)
+  const [sessionAnsweredIds, setSessionAnsweredIds] = useState<Record<string, boolean>>({})
   const [newText, setNewText] = useState('')
   const [newCategory, setNewCategory] = useState<QuizCategory>('romantic')
   const [formError, setFormError] = useState('')
@@ -183,6 +187,7 @@ export function KnowMeQuizTab() {
       const { error } = await supabase.from('quiz_answers').insert(payload)
       if (error) throw error
       setDrafts((prev) => ({ ...prev, [fieldKey]: '' }))
+      setSessionAnsweredIds((prev) => ({ ...prev, [fieldKey]: true }))
       softHaptic()
       show({ message: mode === 'about-me' ? 'Answer tucked in ✨' : 'Guess locked in 🎲' })
       void sendPushNotice({
@@ -236,6 +241,7 @@ export function KnowMeQuizTab() {
 
   async function deleteQuestion(q: QuizQuestionRow) {
     if (q.created_by !== meId) return
+    setConfirmDeleteId(null)
     try {
       const { data, error } = await supabase.from('quiz_questions').delete().eq('id', q.id).select('id')
       if (error) throw error
@@ -243,35 +249,37 @@ export function KnowMeQuizTab() {
         show({ message: 'Question removed.' })
         await Promise.all([loaded.reload(), refresh()])
       }
-    } catch {
-      show({ message: SAVE_PROBLEM })
+    } catch (err) {
+      const msg = (err as { message?: string } | null)?.message ?? ''
+      show({
+        message: /answered/i.test(msg)
+          ? `${otherName} already answered this question, so it can't be deleted.`
+          : SAVE_PROBLEM,
+      })
     }
   }
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="card flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-xl font-semibold">Know-Me Quiz</h2>
-          <p className="text-sm text-ink-soft">
-            Answers stay hidden until both of you submit for the same question and person.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="day-of-us-stamp" aria-label="Revealed quiz score">
-            Score: {score.matched}/{score.totalRevealed}
-          </span>
-          <button
-            type="button"
-            className="btn-primary !px-4 text-sm"
-            onClick={() => {
-              setFormError('')
-              setSheetOpen(true)
-            }}
-          >
-            + Add question
-          </button>
-        </div>
+      <ModuleHeaderAction>
+        <button
+          type="button"
+          className="btn-primary !min-h-[44px] !px-4 text-sm"
+          onClick={() => {
+            setFormError('')
+            setSheetOpen(true)
+          }}
+        >
+          + Add question
+        </button>
+      </ModuleHeaderAction>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <p className="min-w-0 flex-1 text-sm text-ink-soft">
+          Answers stay hidden until both of you submit for the same question and person.
+        </p>
+        <span className="day-of-us-stamp shrink-0" aria-label="Revealed quiz score">
+          Score: {score.matched}/{score.totalRevealed}
+        </span>
       </div>
 
       {/* Mode toggle */}
@@ -329,9 +337,12 @@ export function KnowMeQuizTab() {
         <EmptyState title="No quiz questions here yet">
           Add a cozy question about your favorites, memories, or silly habits to start playing!
         </EmptyState>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start">
-          {filteredQuestions.map((q) => {
+      ) : (() => {
+        const isDoneForMe = (q: QuizQuestionRow) =>
+          Boolean(answers.find((a) => a.question_id === q.id && a.about_id === targetId && a.answered_by === meId))
+        const activeQuestions = filteredQuestions.filter((q) => !isDoneForMe(q) || sessionAnsweredIds[`${mode}:${q.id}`])
+        const completedQuestions = filteredQuestions.filter((q) => isDoneForMe(q) && !sessionAnsweredIds[`${mode}:${q.id}`])
+        const renderQuizCard = (q: QuizQuestionRow) => {
             const catMeta = QUIZ_CATEGORIES.find((c) => c.id === q.category)
             const mine = answers.find((a) => a.question_id === q.id && a.about_id === targetId && a.answered_by === meId)
             const theirs = answers.find((a) => a.question_id === q.id && a.about_id === targetId && a.answered_by !== meId)
@@ -355,16 +366,35 @@ export function KnowMeQuizTab() {
                     )}
                     <h3 className="text-base font-semibold text-ink">{q.text}</h3>
                   </div>
-                  {q.created_by === meId && (
-                    <button
-                      type="button"
-                      className="btn-soft !min-h-[44px] shrink-0 !px-3 text-xs"
-                      aria-label={`Delete question: ${q.text}`}
-                      onClick={() => void deleteQuestion(q)}
-                    >
-                      Delete
-                    </button>
-                  )}
+                  {q.created_by === meId &&
+                    !answers.some((a) => a.question_id === q.id && a.answered_by !== meId) &&
+                    (confirmDeleteId === q.id ? (
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5" role="group" aria-label={`Confirm delete question: ${q.text}`}>
+                        <button
+                          type="button"
+                          className="btn-primary !min-h-[44px] !px-3 text-xs"
+                          onClick={() => void deleteQuestion(q)}
+                        >
+                          Delete
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-soft !min-h-[44px] !px-3 text-xs"
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Keep
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-soft !min-h-[44px] shrink-0 !px-3 text-xs"
+                        aria-label={`Delete question: ${q.text}`}
+                        onClick={() => setConfirmDeleteId(q.id)}
+                      >
+                        Delete
+                      </button>
+                    ))}
                 </div>
 
                 {bothHere ? (
@@ -426,7 +456,7 @@ export function KnowMeQuizTab() {
                       {mode === 'about-me' ? `Your answer: ${mine.answer}` : `Your guess: ${mine.guess}`}
                     </p>
                     <p className="mt-1 text-ink-soft">
-                      Waiting for {otherName} to answer — hidden until both submit ✨
+                      Saving your spot until {otherName} gets here — hidden until both submit ☁️
                     </p>
                   </div>
                 ) : !canSubmitForTarget ? (
@@ -470,9 +500,39 @@ export function KnowMeQuizTab() {
                 )}
               </article>
             )
-          })}
-        </div>
-      )}
+        }
+        const expandCompleted = showCompleted || activeQuestions.length === 0
+        return (
+          <div className="flex flex-col gap-4">
+            {activeQuestions.length > 0 && (
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start">
+                {activeQuestions.map(renderQuizCard)}
+              </div>
+            )}
+            {completedQuestions.length > 0 && (
+              <section className="flex flex-col gap-3">
+                {activeQuestions.length > 0 && (
+                  <button
+                    type="button"
+                    aria-expanded={expandCompleted}
+                    onClick={() => setShowCompleted((v) => !v)}
+                    className="btn-soft self-start !min-h-[44px] !px-4 text-sm"
+                  >
+                    {expandCompleted
+                      ? `Hide answered questions (${completedQuestions.length}) ▲`
+                      : `Past answered questions (${completedQuestions.length}) ▾`}
+                  </button>
+                )}
+                {expandCompleted && (
+                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start">
+                    {completedQuestions.map(renderQuizCard)}
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        )
+      })()}
 
       <Sheet
         open={sheetOpen}

@@ -88,7 +88,7 @@ describe('KnowMeQuizTab', () => {
     expect(container.textContent).toContain('Score: 1/1')
     expect(container.textContent).toContain('Match! 💞')
     expect(container.textContent).toContain('Hot chai')
-    expect(container.textContent).toContain('Waiting for Moonie')
+    expect(container.textContent).toContain('Saving your spot until Moonie')
     const stickerBtn = container.querySelector('button[aria-label="React with 🥰"]') as HTMLButtonElement
     expect(stickerBtn).not.toBeNull()
     await act(async () => {

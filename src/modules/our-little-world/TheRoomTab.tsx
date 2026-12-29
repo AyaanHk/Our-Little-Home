@@ -6,6 +6,7 @@ import { useTheme } from '../../app/ThemeProvider'
 import { LoadError } from '../../components/LoadError'
 import { Pup } from '../../components/Pup'
 import { seasonFor } from '../../lib/season'
+import { unlockableMetaFor } from '../../lib/surprises'
 import { ROOM_ITEMS, dayPartFor, effectivePetStats, roomItemFor } from '../../lib/world'
 
 const ROOM_DECORATIONS = ROOM_ITEMS.filter((i) => i.kind === 'room')
@@ -60,7 +61,7 @@ export function TheRoomTab() {
       return
     }
     const seenSet = new Set(seen)
-    const newlyEarned = unlockedKeys.filter((k) => !seenSet.has(k))
+    const newlyEarned = unlockedKeys.filter((k) => roomItemFor(k) && !seenSet.has(k))
     if (newlyEarned.length > 0) {
       setFreshUnlocks((prev) => Array.from(new Set([...prev, ...newlyEarned])))
     }
@@ -115,9 +116,10 @@ export function TheRoomTab() {
             <p className="mt-0.5 text-sm text-ink-soft [overflow-wrap:anywhere]">
               {freshUnlocks
                 .map((k) => {
-                  const def = roomItemFor(k)
-                  return def ? `${def.emoji} ${def.label}` : k
+                  const def = unlockableMetaFor(k)
+                  return def ? `${def.emoji} ${def.label}` : null
                 })
+                .filter((x): x is string => Boolean(x))
                 .join(' · ')}{' '}
               just appeared!
             </p>

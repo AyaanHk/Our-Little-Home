@@ -110,7 +110,7 @@ describe('ThisOrThatTab', () => {
     await act(async () => {
       nightBtn.click()
     })
-    expect(container.textContent).toContain('waiting for Moonie to choose')
+    expect(container.textContent).toContain('saving your spot until Moonie gets here')
 
     // Add custom pair Sheet
     const addBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('+ Add pair'))!

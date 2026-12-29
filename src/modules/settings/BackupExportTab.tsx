@@ -3,6 +3,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { useToast } from '../../app/Toast'
 import {
   EXPORT_TABLES,
+  ExportError,
   MEMORIES_EXPORT_TABLES,
   getLastExportedAt,
   getLastMemoriesExportedAt,
@@ -13,6 +14,7 @@ import {
   setLastMemoriesExportedAt,
   type ExportManifest,
   type ExportProgress,
+  type ExportSkippedFile,
   type MemoriesExportSummary,
 } from '../../lib/exportZip'
 import { preferredName } from '../../lib/names'
@@ -72,6 +74,12 @@ export function BackupExportTab() {
   const reminderDue = isExportReminderDue(lastExported)
   const busy = busyMode !== null
 
+function splitSkipped(skippedFiles: readonly ExportSkippedFile[], failedMediaCount?: number, expectedExpiredCount?: number) {
+  const unexpected = failedMediaCount ?? skippedFiles.filter((f) => !f.expected).length
+  const expired = expectedExpiredCount ?? skippedFiles.filter((f) => f.expected).length
+  return { unexpected, expired }
+}
+
   async function handleMemoriesExport() {
     if (!profile || busyMode !== null) return
     setBusyMode('memories')
@@ -93,16 +101,37 @@ export function BackupExportTab() {
           role: profile.role,
           displayName: preferredName(profile, profile.display_name),
         },
-        { daysOfUs: currentDays, onProgress: (p) => setMemoriesProgress(p) },
+        { timeZone: tz, daysOfUs: currentDays, onProgress: (p) => setMemoriesProgress(p) },
       )
 
+      const missingTables = Object.keys(result.summary.tableErrors ?? {})
+      const { unexpected } = splitSkipped(
+        result.summary.skippedFiles,
+        result.summary.failedMediaCount,
+        result.summary.expectedExpiredCount,
+      )
+      const isPartial = missingTables.length > 0 || unexpected > 0
+
       triggerBlobDownload(result.blob, result.filename)
-      setLastMemoriesExportedAt(profile.id, result.summary.exportedAt)
-      setLastMemoriesExported(result.summary.exportedAt)
       setMemoriesSummary(result.summary)
-      toast.show({ message: 'Memories ZIP downloaded safely! 💌💗' })
-    } catch {
-      setMemoriesError("Couldn't export your memories right now. Please try again when you're online.")
+      if (!isPartial) {
+        setLastMemoriesExportedAt(profile.id, result.summary.exportedAt)
+        setLastMemoriesExported(result.summary.exportedAt)
+        toast.show({ message: 'Memories ZIP downloaded safely! 💌💗' })
+      } else {
+        toast.show({
+          message:
+            missingTables.length > 0
+              ? `Memories ZIP downloaded with ${missingTables.length} missing section(s) — please try again later.`
+              : `Memories ZIP downloaded, though ${unexpected} photo/voice file(s) could not be saved.`,
+        })
+      }
+    } catch (err) {
+      setMemoriesError(
+        err instanceof ExportError
+          ? err.message
+          : "Couldn't export your memories right now. No ZIP file was downloaded — please try again when you're online.",
+      )
     } finally {
       setBusyMode(null)
     }
@@ -129,16 +158,37 @@ export function BackupExportTab() {
           role: profile.role,
           displayName: preferredName(profile, profile.display_name),
         },
-        { onProgress: (p) => setBackupProgress(p) },
+        { timeZone: tz, onProgress: (p) => setBackupProgress(p) },
       )
 
+      const missingTables = Object.keys(result.manifest.tableErrors ?? {})
+      const { unexpected } = splitSkipped(
+        result.manifest.skippedFiles,
+        result.manifest.failedMediaCount,
+        result.manifest.expectedExpiredCount,
+      )
+      const isPartial = missingTables.length > 0 || unexpected > 0
+
       triggerBlobDownload(result.blob, result.filename)
-      setLastExportedAt(profile.id, result.manifest.exportedAt)
-      setLastExported(result.manifest.exportedAt)
       setManifest(result.manifest)
-      toast.show({ message: 'Backup ZIP downloaded safely! 💾💗' })
-    } catch {
-      setBackupError("Couldn't create the backup right now. Please try again when you're online.")
+      if (!isPartial) {
+        setLastExportedAt(profile.id, result.manifest.exportedAt)
+        setLastExported(result.manifest.exportedAt)
+        toast.show({ message: 'Backup ZIP downloaded safely! 💾💗' })
+      } else {
+        toast.show({
+          message:
+            missingTables.length > 0
+              ? `Backup downloaded with ${missingTables.length} missing table(s) — "Last backed up" was not updated.`
+              : `Backup downloaded, though ${unexpected} photo/voice file(s) could not be saved.`,
+        })
+      }
+    } catch (err) {
+      setBackupError(
+        err instanceof ExportError
+          ? err.message
+          : "Couldn't create the backup right now. No backup file was downloaded — please try again when you're online.",
+      )
     } finally {
       setBusyMode(null)
     }
@@ -220,22 +270,45 @@ export function BackupExportTab() {
             {busyMode === 'memories' ? 'Gathering memories…' : 'Download our memories (.zip)'}
           </button>
 
-          {memoriesSummary && (
-            <div className="flex flex-col gap-2 rounded-2xl bg-done p-3.5 text-xs text-ink">
-              <p className="font-heading text-sm font-semibold">Memories ready ✨</p>
-              <p>
-                Saved <strong>{memoriesSummary.itemsCount.toLocaleString()}</strong> memories across{' '}
-                <strong>{memoriesSummary.sectionsCount}</strong> keepsake file(s) and{' '}
-                <strong>{memoriesSummary.mediaDownloaded}</strong> / {memoriesSummary.mediaCount} media file(s).
-              </p>
-              {memoriesSummary.skippedFiles.length > 0 && (
-                <p className="text-ink-soft">
-                  Skipped {memoriesSummary.skippedFiles.length} unavailable file(s) (for example, expired 24-hour
-                  selfies).
+          {memoriesSummary && (() => {
+            const missingTables = Object.keys(memoriesSummary.tableErrors ?? {})
+            const { unexpected, expired } = splitSkipped(
+              memoriesSummary.skippedFiles,
+              memoriesSummary.failedMediaCount,
+              memoriesSummary.expectedExpiredCount,
+            )
+            const isPartial = missingTables.length > 0 || unexpected > 0
+            return (
+              <div
+                role={isPartial ? 'alert' : 'status'}
+                className={`flex flex-col gap-2 rounded-2xl p-3.5 text-xs text-ink ${isPartial ? 'bg-card2' : 'bg-done'}`}
+              >
+                <p className="font-heading text-sm font-semibold">
+                  {isPartial ? 'Memories exported with warnings' : 'Memories ready ✨'}
                 </p>
-              )}
-            </div>
-          )}
+                <p>
+                  Saved <strong>{memoriesSummary.itemsCount.toLocaleString()}</strong> memories across{' '}
+                  <strong>{memoriesSummary.sectionsCount}</strong> keepsake file(s) and{' '}
+                  <strong>{memoriesSummary.mediaDownloaded}</strong> / {memoriesSummary.mediaCount} media file(s).
+                </p>
+                {missingTables.length > 0 && (
+                  <p className="font-semibold text-primary">
+                    Could not read: {missingTables.join(', ')}. Last exported date was not updated.
+                  </p>
+                )}
+                {unexpected > 0 && (
+                  <p className="font-semibold text-primary">
+                    {unexpected} photo/voice file(s) could not be downloaded.
+                  </p>
+                )}
+                {expired > 0 && (
+                  <p className="text-ink-soft">
+                    Skipped {expired} expired 24-hour selfie(s) (expected).
+                  </p>
+                )}
+              </div>
+            )
+          })()}
         </section>
 
         <section className="card flex flex-col gap-3">
@@ -292,20 +365,44 @@ export function BackupExportTab() {
             {busyMode === 'backup' ? 'Creating backup…' : 'Download full backup (.zip)'}
           </button>
 
-          {manifest && (
-            <div className="flex flex-col gap-2 rounded-2xl bg-done p-3.5 text-xs text-ink">
-              <p className="font-heading text-sm font-semibold">Backup ready ✨</p>
-              <p>
-                Saved <strong>{Object.values(manifest.tableCounts).reduce((a, b) => a + b, 0).toLocaleString()}</strong>{' '}
-                records and <strong>{manifest.mediaDownloaded}</strong> / {manifest.mediaCount} media files.
-              </p>
-              {manifest.skippedFiles.length > 0 && (
-                <p className="text-ink-soft">
-                  Skipped {manifest.skippedFiles.length} unavailable file(s) (for example, expired 24-hour selfies).
+          {manifest && (() => {
+            const missingTables = Object.keys(manifest.tableErrors ?? {})
+            const { unexpected, expired } = splitSkipped(
+              manifest.skippedFiles,
+              manifest.failedMediaCount,
+              manifest.expectedExpiredCount,
+            )
+            const isPartial = missingTables.length > 0 || unexpected > 0
+            return (
+              <div
+                role={isPartial ? 'alert' : 'status'}
+                className={`flex flex-col gap-2 rounded-2xl p-3.5 text-xs text-ink ${isPartial ? 'bg-card2' : 'bg-done'}`}
+              >
+                <p className="font-heading text-sm font-semibold">
+                  {isPartial ? 'Backup downloaded with warnings' : 'Backup ready ✨'}
                 </p>
-              )}
-            </div>
-          )}
+                <p>
+                  Saved <strong>{Object.values(manifest.tableCounts).reduce((a, b) => a + b, 0).toLocaleString()}</strong>{' '}
+                  records and <strong>{manifest.mediaDownloaded}</strong> / {manifest.mediaCount} media files.
+                </p>
+                {missingTables.length > 0 && (
+                  <p className="font-semibold text-primary">
+                    Missing tables: {missingTables.join(', ')}. Last backed up date was not updated.
+                  </p>
+                )}
+                {unexpected > 0 && (
+                  <p className="font-semibold text-primary">
+                    {unexpected} photo/voice file(s) could not be downloaded.
+                  </p>
+                )}
+                {expired > 0 && (
+                  <p className="text-ink-soft">
+                    Skipped {expired} expired 24-hour selfie(s) (expected).
+                  </p>
+                )}
+              </div>
+            )
+          })()}
         </section>
       </div>
 

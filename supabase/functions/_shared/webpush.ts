@@ -62,9 +62,9 @@ export const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {
   adventureWheel: false,
   goalsGarden: true,
   wishlist: true,
-  unlockables: true,
-  surpriseBox: true,
-  badges: true,
+  unlockables: false,
+  surpriseBox: false,
+  badges: false,
 }
 
 const LEGACY_GROUP_FALLBACK: Record<string, string> = {

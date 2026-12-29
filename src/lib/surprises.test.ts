@@ -11,13 +11,11 @@ import {
   groupBadges,
   groupStarReasons,
   isAccentThemeUnlocked,
-  isRoomItemKey,
   isSurpriseOpenedBy,
   labelForStarReason,
   loveNoteFor,
   parseStarBreakdown,
   unlockableMetaFor,
-  unlockedAccentThemes,
 } from './surprises'
 import { ROOM_ITEMS } from './world'
 
@@ -37,10 +35,9 @@ describe('surprises catalog & helpers', () => {
       'lavender',
       'pet_paws',
     ])
-    expect(STAR_LADDER.map((m) => m.stars)).toEqual([200, 1000, 2000, 3500, 6000, 10000])
+    expect(STAR_LADDER.map((m) => m.stars)).toEqual([200, 1000, 2000, 3500, 6000, 7500, 10000])
     expect(ROOM_ITEMS).toHaveLength(10)
     for (const item of ROOM_ITEMS) {
-      expect(isRoomItemKey(item.key)).toBe(true)
       expect(unlockableMetaFor(item.key)).toMatchObject({ label: item.label, kind: 'room' })
     }
     expect(badgeFor('quiz_soulmates')?.title).toBe('Soulmates in Sync')
@@ -88,12 +85,6 @@ describe('surprises catalog & helpers', () => {
     expect(isAccentThemeUnlocked('pet_paws', [])).toBe(false)
     expect(isAccentThemeUnlocked('pet_paws', ['theme_pet_paws'])).toBe(true)
     expect(isAccentThemeUnlocked('peach', ['theme_peach'])).toBe(false)
-    expect(unlockedAccentThemes(['theme_mint', 'theme_pet_paws']).map((t) => t.id)).toEqual([
-      'blush',
-      'berry_milk',
-      'mint',
-      'pet_paws',
-    ])
   })
 
   it('checks daily surprise opened_by array safely', () => {

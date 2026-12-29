@@ -1747,8 +1747,10 @@ begin
       'completed_at and progress must be sticky once bloomed';
     assert exists (select 1 from public.events_feed where type = 'goal_completed' and payload->>'goal_id' = v_goal::text),
       'goal_completed event missing';
-    delete from public.goals where id = v_goal;
+    assert t.fails(format('delete from public.goals where id = %L', v_goal)),
+      'bloomed goal must not be deletable by authenticated user (C5)';
     perform t.logout();
+    delete from public.goals where id = v_goal;
     assert (select count(*) from public.events_feed where type = 'goal_completed' and payload->>'goal_id' = v_goal::text) = 0,
       'deleting goal must clean up goal_completed event';
 
@@ -2179,8 +2181,10 @@ begin
 
     perform t.login('A');
     delete from public.quiz_questions where id = v_cq;
-    delete from public.this_or_that_pairs where id = v_cp;
+    assert t.fails(format('delete from public.this_or_that_pairs where id = %L', v_cp)),
+      'pair answered by partner B must not be deletable by A (C5)';
     perform t.logout();
+    delete from public.this_or_that_pairs where id = v_cp;
     assert (select count(*) from public.events_feed where type = 'quiz_answered' and payload->>'question_id' = v_cq::text) = 0,
       'cascade delete on quiz_questions did not clean up quiz_answered event';
     assert (select count(*) from public.events_feed where type = 'this_or_that_match' and payload->>'pair_id' = v_cp::text) = 0,
@@ -2743,6 +2747,512 @@ begin
     assert t.fails('select public.profiles_accent_theme_guard()'),
       'anon must not call profiles_accent_theme_guard';
     perform t.logout();
+  end;
+
+  -- =========================================================================
+  -- Section 46: Stage 1 Full Audit Hardening (0034_audit_hardening.sql)
+  -- =========================================================================
+  declare
+    v_g46 public.goals%rowtype;
+    v_g46_id uuid;
+    v_req1 uuid := gen_random_uuid();
+    v_req2 uuid := gen_random_uuid();
+    v_past_note uuid;
+    v_draft46 uuid;
+    v_q46_ans uuid;
+    v_q46_empty uuid;
+    v_p46_ans uuid;
+    v_p46_empty uuid;
+    v_g46_bloom uuid;
+    v_g46_active uuid;
+  begin
+    -- 46a. Idempotent water_goal(p_goal_id, p_request_id) + 1-arg compatibility + internal table blocked
+    perform t.login('A');
+    insert into public.goals(title, target) values ('Water idempotency goal', 5) returning id into v_g46_id;
+    select * into v_g46 from public.water_goal(v_g46_id);
+    assert v_g46.progress = 1, '1-arg water_goal must still work';
+    select * into v_g46 from public.water_goal(v_g46_id, v_req1);
+    assert v_g46.progress = 2, 'first call with request_id must increment';
+    select * into v_g46 from public.water_goal(v_g46_id, v_req1);
+    assert v_g46.progress = 2, 'repeat call with same request_id must be a no-op';
+    select * into v_g46 from public.water_goal(v_g46_id, v_req2);
+    assert v_g46.progress = 3, 'call with new request_id must increment';
+    assert t.fails('select count(*) from public.goal_water_requests'),
+      'authenticated must not read internal goal_water_requests';
+    assert t.fails(format('insert into public.goal_water_requests(request_id, goal_id, user_id) values (%L, %L, %L)', gen_random_uuid(), v_g46_id, a)),
+      'authenticated must not insert into internal goal_water_requests';
+    perform t.logout();
+
+    perform t.login('C');
+    assert t.fails(format('select public.water_goal(%L, %L)', v_g46_id, gen_random_uuid())),
+      'stranger must not call water_goal';
+    assert t.fails('select count(*) from public.goal_water_requests'),
+      'stranger must not read goal_water_requests';
+    perform t.logout();
+
+    perform set_config('role', 'anon', true);
+    assert t.fails(format('select public.water_goal(%L, %L)', v_g46_id, gen_random_uuid())),
+      'anon must not call water_goal';
+    perform t.logout();
+
+    -- 46b. notes_guard(): future created_at rejected, past queued allowed, UPDATE change rejected, draft publish works
+    perform t.login('A');
+    assert t.fails(format('insert into public.notes(author_id, kind, body, created_at) values (%L, ''sweet'', ''FUTURE_46'', now() + interval ''1 hour'')', a)),
+      'future note created_at must be rejected';
+    insert into public.notes(author_id, kind, body, created_at)
+      values (a, 'sweet', 'QUEUED_PAST_46', now() - interval '3 hours')
+      returning id into v_past_note;
+    assert (select created_at < now() - interval '2 hours' from public.notes where id = v_past_note),
+      'queued offline note must keep its past written timestamp';
+    assert t.fails(format('update public.notes set created_at = now() - interval ''1 minute'' where id = %L', v_past_note)),
+      'authenticated UPDATE changing note created_at must be rejected';
+    insert into public.notes(author_id, kind, body, tag, is_draft, created_at)
+      values (a, 'wish', 'DRAFT_46', 'tiny', true, now() - interval '2 days')
+      returning id into v_draft46;
+    update public.notes set is_draft = false where id = v_draft46;
+    assert (select is_draft = false and created_at > now() - interval '1 minute' from public.notes where id = v_draft46),
+      'publishing a draft must still reset created_at to now()';
+    perform t.logout();
+
+    -- 46c. C5 delete guards: bloomed goals, partner-answered quiz questions, partner-chosen This or That pairs
+    perform t.login('A');
+    insert into public.goals(title, target) values ('Active deletable goal 46', 2) returning id into v_g46_active;
+    insert into public.goals(title, target) values ('Bloomed forever goal 46', 1) returning id into v_g46_bloom;
+    perform public.water_goal(v_g46_bloom, gen_random_uuid());
+    assert t.fails(format('delete from public.goals where id = %L', v_g46_bloom)),
+      'bloomed goal must not be deletable by creator';
+    delete from public.goals where id = v_g46_active;
+
+    insert into public.quiz_questions(text, category) values ('Answered by B 46?', 'silly') returning id into v_q46_ans;
+    insert into public.quiz_questions(text, category) values ('Empty question 46?', 'silly') returning id into v_q46_empty;
+    insert into public.this_or_that_pairs(option_a, option_b) values ('Tea 46', 'Coffee 46') returning id into v_p46_ans;
+    insert into public.this_or_that_pairs(option_a, option_b) values ('Cat 46', 'Dog 46') returning id into v_p46_empty;
+    perform t.logout();
+
+    -- Partner B answers BEFORE A has answered (hidden under RLS!)
+    perform t.login('B');
+    insert into public.quiz_answers(question_id, about_id, answer) values (v_q46_ans, b, 'Hidden answer');
+    insert into public.this_or_that_choices(pair_id, choice) values (v_p46_ans, 'a');
+    perform t.logout();
+
+    -- A must NOT be able to delete partner-answered question/pair even though B's row is hidden under RLS
+    perform t.login('A');
+    assert t.fails(format('delete from public.quiz_questions where id = %L', v_q46_ans)),
+      'question answered by B must not be deletable by A';
+    assert t.fails(format('delete from public.this_or_that_pairs where id = %L', v_p46_ans)),
+      'pair chosen by B must not be deletable by A';
+    -- Unanswered ones CAN still be deleted by A
+    delete from public.quiz_questions where id = v_q46_empty;
+    delete from public.this_or_that_pairs where id = v_p46_empty;
+    perform t.logout();
+
+    -- Internal guard functions must be revoked from authenticated, stranger C, and anon
+    perform t.login('A');
+    assert t.fails('select public.goals_delete_guard()'), 'authenticated called goals_delete_guard';
+    assert t.fails('select public.quiz_questions_delete_guard()'), 'authenticated called quiz_questions_delete_guard';
+    assert t.fails('select public.this_or_that_pairs_delete_guard()'), 'authenticated called this_or_that_pairs_delete_guard';
+    assert t.fails('select public.sync_daily_surprise_memory_source()'), 'authenticated called sync_daily_surprise_memory_source';
+    assert t.fails('select public.wishlist_revealed_at_guard()'), 'authenticated called wishlist_revealed_at_guard';
+    assert t.fails('select public.profiles_timezone_guard()'), 'authenticated called profiles_timezone_guard';
+    perform t.logout();
+  end;
+
+  -- =========================================================================
+  -- Section 46d-46h: Stage 2 Full Audit Hardening (S2, S11, S18/S10, M3, M8)
+  -- =========================================================================
+  declare
+    v_mem_note_id uuid;
+    v_mem_grat_id uuid;
+    v_surp_day date := d0 + 1;
+    v_surp_row public.daily_surprises%rowtype;
+    v_snap46 jsonb;
+    v_new_note uuid;
+    v_new_prom uuid;
+    v_new_wl uuid;
+    v_streak_json jsonb;
+    v_orig_tz_a text;
+    v_d_base date := '2026-06-01'::date; -- Monday
+    v_k int;
+  begin
+    -- 46d (S2): Deleted memory scrubbed from daily_surprises; undo restores original text
+    insert into public.notes(author_id, kind, body, is_draft)
+      values (a, 'sweet', 'SUNSHINE_MEMORY_46D warm smile', false)
+      returning id into v_mem_note_id;
+    insert into public.gratitude_items(author_id, body, kind)
+      values (a, 'GRAT_MEMORY_46D coffee together', 'gratitude')
+      returning id into v_mem_grat_id;
+
+    delete from public.daily_surprises where day = v_surp_day;
+    insert into public.daily_surprises(day, kind, content)
+      values (
+        v_surp_day,
+        'memory',
+        jsonb_build_object(
+          'title', 'A sweet note from us',
+          'body', 'SUNSHINE_MEMORY_46D warm smile',
+          'emoji', '💗',
+          'source', 'note',
+          'source_table', 'notes',
+          'source_id', v_mem_note_id::text,
+          'source_date', d0::text,
+          'opened_by', jsonb_build_array(a::text)
+        )
+      );
+
+    -- Soft-delete scrubs text while keeping opened_by
+    update public.notes set deleted_at = now() where id = v_mem_note_id;
+    select * into v_surp_row from public.daily_surprises where day = v_surp_day;
+    assert (v_surp_row.content::text) not like '%SUNSHINE_MEMORY_46D%',
+      'soft-deleted note text must be scrubbed from daily_surprises';
+    assert (v_surp_row.content->>'removed')::boolean = true,
+      'scrubbed surprise must mark removed=true';
+    assert (v_surp_row.content->'opened_by') ? a::text,
+      'scrubbed surprise must preserve opened_by';
+
+    -- Undo restores original text
+    update public.notes set deleted_at = null where id = v_mem_note_id;
+    select * into v_surp_row from public.daily_surprises where day = v_surp_day;
+    assert (v_surp_row.content->>'body') like '%SUNSHINE_MEMORY_46D%',
+      'restoring soft-deleted note must restore daily_surprises text';
+    assert not (v_surp_row.content ? 'removed'),
+      'restored surprise must clear removed flag';
+
+    -- Hard-delete of gratitude_items permanently scrubs
+    update public.daily_surprises
+       set content = jsonb_build_object(
+         'title', 'A heart from our gratitude jar',
+         'body', 'GRAT_MEMORY_46D coffee together',
+         'emoji', '💛',
+         'source', 'gratitude',
+         'source_table', 'gratitude_items',
+         'source_id', v_mem_grat_id::text,
+         'source_date', d0::text
+       )
+     where day = v_surp_day;
+    delete from public.gratitude_items where id = v_mem_grat_id;
+    select * into v_surp_row from public.daily_surprises where day = v_surp_day;
+    assert (v_surp_row.content::text) not like '%GRAT_MEMORY_46D%',
+      'hard-deleted gratitude item text must be scrubbed from daily_surprises';
+
+    -- pick_daily_surprise_memory includes source_table + source_id
+    delete from public.notes where id <> v_mem_note_id;
+    delete from public.gratitude_items;
+    delete from public.timeline_events;
+    delete from public.wishlist_items;
+    delete from public.bucket_places;
+    assert (public.pick_daily_surprise_memory(d0, 'UTC')->>'source_table') = 'notes'
+       and (public.pick_daily_surprise_memory(d0, 'UTC')->>'source_id') = v_mem_note_id::text,
+      'pick_daily_surprise_memory must include source_table and source_id';
+
+    -- 46e (S11): quiet_push_queue strictly internal (blocked for authenticated, C, anon)
+    perform t.login('A');
+    assert t.fails('select count(*) from public.quiet_push_queue'),
+      'authenticated must not read quiet_push_queue';
+    assert t.fails(format('insert into public.quiet_push_queue(recipient_id, notif_type) values (%L, ''feelings'')', b)),
+      'authenticated must not insert quiet_push_queue';
+    perform t.logout();
+    perform set_config('role', 'anon', true);
+    assert t.fails('select count(*) from public.quiet_push_queue'),
+      'anon must not read quiet_push_queue';
+    perform t.logout();
+
+    -- 46f (S18 + S10): module_seen owner-only RLS + unread counts + latestPartnerNoteAt
+    insert into public.notes(author_id, kind, body, created_at)
+      values (b, 'sweet', 'UNREAD_NOTE_46F', now() - interval '2 minutes')
+      returning id into v_new_note;
+    insert into public.promises(from_id, to_id, title, created_at)
+      values (b, a, 'UNREAD_PROMISE_46F', now() - interval '2 minutes')
+      returning id into v_new_prom;
+    insert into public.wishlist_items(owner_id, title, revealed, got_it, created_at)
+      values (b, 'UNREAD_WISH_46F', false, false, now() - interval '5 days')
+      returning id into v_new_wl;
+    update public.wishlist_items set revealed = true where id = v_new_wl;
+    assert (select revealed_at > now() - interval '1 minute' from public.wishlist_items where id = v_new_wl),
+      'revealing wishlist item must stamp revealed_at';
+
+    perform t.login('A');
+    assert t.fails(format('insert into public.module_seen(user_id, module_key) values (%L, ''daily_notes'')', b)),
+      'A must not insert module_seen for B';
+    insert into public.module_seen(user_id, module_key, seen_at)
+      values (a, 'daily_notes', now() - interval '10 minutes'),
+             (a, 'promises', now() - interval '10 minutes'),
+             (a, 'wishlist', now() - interval '10 minutes')
+      on conflict (user_id, module_key) do update set seen_at = excluded.seen_at;
+
+    v_snap46 := public.get_corner_snapshot(d0);
+    assert (v_snap46->>'recentNotes')::int >= 1, 'unread note should be counted';
+    assert jsonb_array_length(v_snap46->'promises') >= 1, 'unread promise should be counted';
+    assert (v_snap46->>'revealedWishlistForMe')::int >= 1, 'unread revealed wish should be counted';
+    assert v_snap46 ? 'latestPartnerNoteAt' and (v_snap46->>'latestPartnerNoteAt') is not null,
+      'get_corner_snapshot must return latestPartnerNoteAt';
+
+    -- Mark seen now -> unread counts drop to 0
+    update public.module_seen set seen_at = now() + interval '1 second' where user_id = a;
+    v_snap46 := public.get_corner_snapshot(d0);
+    assert (v_snap46->>'recentNotes')::int = 0, 'seen notes count must drop to 0';
+    assert jsonb_array_length(v_snap46->'promises') = 0, 'seen promises count must drop to 0';
+    assert (v_snap46->>'revealedWishlistForMe')::int = 0, 'seen wishlist count must drop to 0';
+    perform t.logout();
+
+    perform t.login('B');
+    assert t.n('select count(*) from public.module_seen') = 0,
+      'B must not see A module_seen rows';
+    perform t.logout();
+
+    perform t.login('C');
+    assert t.n('select count(*) from public.module_seen') = 0,
+      'stranger must not read any module_seen rows';
+    assert t.fails(format('insert into public.module_seen(user_id, module_key) values (%L, ''daily_notes'')', c)),
+      'stranger must not insert into module_seen';
+    perform t.logout();
+
+    perform set_config('role', 'anon', true);
+    assert t.fails('select count(*) from public.module_seen'),
+      'anon must not read module_seen';
+    perform t.logout();
+
+    -- 46g (M3): profiles.timezone IANA validation
+    select timezone into v_orig_tz_a from public.profiles where id = a;
+    perform t.login('A');
+    assert t.fails(format('update public.profiles set timezone = ''Mars/Olympus'' where id = %L', a)),
+      'invalid IANA timezone must be rejected';
+    update public.profiles set timezone = 'Asia/Karachi' where id = a;
+    assert (select timezone from public.profiles where id = a) = 'Asia/Karachi',
+      'valid IANA timezone must be accepted';
+    update public.profiles set timezone = v_orig_tz_a where id = a;
+    perform t.logout();
+
+    -- 46h (M8): O(n) show_up_streak_summary() edge cases
+    -- Case 1: empty
+    delete from public.selfies;
+    perform t.login('A');
+    v_streak_json := public.show_up_streak_summary();
+    perform t.logout();
+    assert (v_streak_json->>'best')::int = 0 and (v_streak_json->>'current')::int = 0,
+      'empty history must give best=0 current=0';
+
+    -- Case 2: Mon, Wed, Fri (same ISO week -> two gaps in same week -> best=2, NOT 3!)
+    for v_k in 0..4 loop
+      if v_k in (0, 2, 4) then
+        insert into public.selfies(author_id, day, storage_path) values (a, d0 + 1, a || '/m8a.jpg') returning id into sid;
+        update public.selfies set day = v_d_base + v_k, status = 'confirmed', confirmed_by = b, confirmed_at = now() where id = sid;
+        insert into public.selfies(author_id, day, storage_path) values (b, d0 + 1, b || '/m8b.jpg') returning id into sid;
+        update public.selfies set day = v_d_base + v_k, status = 'confirmed', confirmed_by = a, confirmed_at = now() where id = sid;
+      end if;
+    end loop;
+    perform t.login('A');
+    v_streak_json := public.show_up_streak_summary();
+    perform t.logout();
+    assert (v_streak_json->>'best')::int = 2,
+      'Mon+Wed+Fri in same week must give best=2, got ' || (v_streak_json->>'best');
+
+    -- Case 3: Sat (W1), [Sun x, Mon x], Tue (W2), Wed (W2) -> Sun->Mon straddles ISO weeks -> best=3
+    delete from public.selfies;
+    foreach v_k in array array[5, 8, 9] loop -- 2026-06-06 (Sat), 06-09 (Tue), 06-10 (Wed)
+      insert into public.selfies(author_id, day, storage_path) values (a, d0 + 1, a || '/m8c.jpg') returning id into sid;
+      update public.selfies set day = v_d_base + v_k, status = 'confirmed', confirmed_by = b, confirmed_at = now() where id = sid;
+      insert into public.selfies(author_id, day, storage_path) values (b, d0 + 1, b || '/m8d.jpg') returning id into sid;
+      update public.selfies set day = v_d_base + v_k, status = 'confirmed', confirmed_by = a, confirmed_at = now() where id = sid;
+    end loop;
+    perform t.login('A');
+    v_streak_json := public.show_up_streak_summary();
+    perform t.logout();
+    assert (v_streak_json->>'best')::int = 3,
+      'Sat+Tue+Wed across ISO week boundary must give best=3, got ' || (v_streak_json->>'best');
+
+    -- Case 4: Fri (W1), Sun (W1), Tue (W2), Wed (W2) -> 1 grace in W1 + 1 grace in W2 -> best=4
+    delete from public.selfies;
+    foreach v_k in array array[4, 6, 8, 9] loop -- Fri, Sun, Tue, Wed
+      insert into public.selfies(author_id, day, storage_path) values (a, d0 + 1, a || '/m8e.jpg') returning id into sid;
+      update public.selfies set day = v_d_base + v_k, status = 'confirmed', confirmed_by = b, confirmed_at = now() where id = sid;
+      insert into public.selfies(author_id, day, storage_path) values (b, d0 + 1, b || '/m8f.jpg') returning id into sid;
+      update public.selfies set day = v_d_base + v_k, status = 'confirmed', confirmed_by = a, confirmed_at = now() where id = sid;
+    end loop;
+    perform t.login('A');
+    v_streak_json := public.show_up_streak_summary();
+    perform t.logout();
+    assert (v_streak_json->>'best')::int = 4,
+      'Fri+Sun+Tue+Wed across two ISO weeks must give best=4, got ' || (v_streak_json->>'best');
+  end;
+
+  -- =========================================================================
+  -- Section 47: Stage 4 Romantic Upgrades (0035_romantic_upgrades.sql)
+  -- =========================================================================
+  declare
+    v_fn_arr jsonb;
+    v_tuck_a1 public.goodnight_tucks%rowtype;
+    v_tuck_a2 public.goodnight_tucks%rowtype;
+    v_tuck_b public.goodnight_tucks%rowtype;
+    v_snap47 jsonb;
+    v_dare_id uuid;
+    v_fact_id uuid;
+    v_dare_res public.daily_surprises%rowtype;
+    v_recap jsonb;
+    v_tl_a public.timeline_events%rowtype;
+    v_tl_b public.timeline_events%rowtype;
+    v_let_null uuid;
+    v_let_init uuid;
+    v_fm_start date := d0 - 35;
+  begin
+    -- 47a (R1): anniversary_first_notes() returns first surviving non-draft sweet note per member
+    delete from public.notes;
+    insert into public.notes(author_id, kind, body, is_draft, created_at)
+      values (a, 'sweet', 'SECRET_DELETED_47A', false, now() - interval '10 days');
+    update public.notes set deleted_at = now() where body = 'SECRET_DELETED_47A';
+    insert into public.notes(author_id, kind, body, tag, is_draft, created_at)
+      values (a, 'wish', 'SECRET_DRAFT_47A', 'tiny', true, now() - interval '9 days');
+    insert into public.notes(author_id, kind, body, is_draft, created_at)
+      values (a, 'sweet', 'FIRST_A_47A', false, now() - interval '5 days');
+    insert into public.notes(author_id, kind, body, is_draft, created_at)
+      values (a, 'sweet', 'SECOND_A_47A', false, now() - interval '2 days');
+    insert into public.notes(author_id, kind, body, is_draft, created_at)
+      values (b, 'sweet', 'FIRST_B_47A', false, now() - interval '4 days');
+
+    perform t.login('A');
+    v_fn_arr := public.anniversary_first_notes();
+    perform t.logout();
+    assert jsonb_array_length(v_fn_arr) = 2, 'anniversary_first_notes must return 1 note per member';
+    assert v_fn_arr::text like '%FIRST_A_47A%' and v_fn_arr::text like '%FIRST_B_47A%',
+      'anniversary_first_notes must pick earliest surviving sweet note per author';
+    assert v_fn_arr::text not like '%SECRET_%' and v_fn_arr::text not like '%SECOND_A_47A%',
+      'anniversary_first_notes must exclude drafts, deleted notes, and later notes';
+
+    perform t.login('C');
+    assert t.fails('select public.anniversary_first_notes()'), 'stranger called anniversary_first_notes';
+    perform t.logout();
+    perform set_config('role', 'anon', true);
+    assert t.fails('select public.anniversary_first_notes()'), 'anon called anniversary_first_notes';
+    perform t.logout();
+
+    -- 47b (R2): goodnight_tucks direct writes blocked, tuck_partner_in idempotent, snapshot includes it
+    perform t.login('A');
+    assert t.fails(format('insert into public.goodnight_tucks(night_day, from_id, to_id) values (%L::date, %L, %L)', d0, a, b)),
+      'authenticated must not insert goodnight_tucks directly';
+    assert t.fails(format('select public.tuck_partner_in(%L::date)', d0 + 5)),
+      'tuck_partner_in must reject far future date';
+    select * into v_tuck_a1 from public.tuck_partner_in(d0);
+    select * into v_tuck_a2 from public.tuck_partner_in(d0);
+    assert v_tuck_a1.id = v_tuck_a2.id and v_tuck_a1.from_id = a and v_tuck_a1.to_id = b,
+      'repeat tuck_partner_in by A on same night must be idempotent';
+    assert t.fails('delete from public.goodnight_tucks'),
+      'authenticated must not delete goodnight_tucks directly';
+    perform t.logout();
+
+    perform t.login('B');
+    select * into v_tuck_b from public.tuck_partner_in(d0);
+    v_snap47 := public.get_corner_snapshot(d0);
+    perform t.logout();
+    assert v_tuck_b.from_id = b and v_tuck_b.to_id = a, 'B tuck must point to A';
+    assert v_snap47 ? 'goodnightTucks' and jsonb_array_length(v_snap47->'goodnightTucks') >= 2,
+      'get_corner_snapshot must include both goodnightTucks rows';
+
+    perform t.login('C');
+    assert t.n('select count(*) from public.goodnight_tucks') = 0, 'stranger must see 0 goodnight_tucks';
+    assert t.fails(format('select public.tuck_partner_in(%L::date)', d0)), 'stranger called tuck_partner_in';
+    perform t.logout();
+    perform set_config('role', 'anon', true);
+    assert t.fails('select count(*) from public.goodnight_tucks'), 'anon read goodnight_tucks';
+    assert t.fails(format('select public.tuck_partner_in(%L::date)', d0)), 'anon called tuck_partner_in';
+    perform t.logout();
+
+    -- 47c (R5): complete_daily_surprise_dare idempotent & challenge-only
+    delete from public.daily_surprises where day in (d0 + 2, d0 + 3);
+    insert into public.daily_surprises(day, kind, content)
+      values (d0 + 2, 'challenge', jsonb_build_object('title', 'Dare 47C', 'body', 'Blow a kiss', 'emoji', '💌'))
+      returning id into v_dare_id;
+    insert into public.daily_surprises(day, kind, content)
+      values (d0 + 3, 'fact', jsonb_build_object('title', 'Fact 47C', 'body', 'Otters hold hands', 'emoji', '✨'))
+      returning id into v_fact_id;
+
+    perform t.login('A');
+    assert t.fails(format('select public.complete_daily_surprise_dare(%L)', v_fact_id)),
+      'complete_daily_surprise_dare must reject non-challenge surprises';
+    select * into v_dare_res from public.complete_daily_surprise_dare(v_dare_id);
+    assert jsonb_array_length(v_dare_res.content->'completed_by') = 1 and (v_dare_res.content->'completed_by') ? a::text,
+      'A must be added to completed_by';
+    select * into v_dare_res from public.complete_daily_surprise_dare(v_dare_id);
+    assert jsonb_array_length(v_dare_res.content->'completed_by') = 1,
+      'repeat complete_daily_surprise_dare by A must be idempotent';
+    perform t.logout();
+
+    perform t.login('B');
+    select * into v_dare_res from public.complete_daily_surprise_dare(v_dare_id);
+    perform t.logout();
+    assert jsonb_array_length(v_dare_res.content->'completed_by') = 2
+       and (v_dare_res.content->'completed_by') ? a::text
+       and (v_dare_res.content->'completed_by') ? b::text,
+      'both A and B must be recorded in completed_by';
+
+    perform t.login('C');
+    assert t.fails(format('select public.complete_daily_surprise_dare(%L)', v_dare_id)),
+      'stranger called complete_daily_surprise_dare';
+    perform t.logout();
+    perform set_config('role', 'anon', true);
+    assert t.fails(format('select public.complete_daily_surprise_dare(%L)', v_dare_id)),
+      'anon called complete_daily_surprise_dare';
+    perform t.logout();
+
+    -- 47d (R8): first_month_recap DB aggregation & single-entry save_first_month_to_timeline
+    update public.app_settings set start_date = v_fm_start;
+    delete from public.timeline_events where title = 'Our First Month Together';
+    delete from public.feelings where created_at >= (v_fm_start::timestamp at time zone 'UTC') and created_at < ((v_fm_start + interval '1 month')::timestamp at time zone 'UTC');
+    insert into public.feelings(from_id, to_id, type, created_at)
+      values (a, b, 'hug', (v_fm_start + 1)::timestamp at time zone 'UTC'),
+             (b, a, 'kiss', (v_fm_start + 2)::timestamp at time zone 'UTC');
+    delete from public.moods where day >= v_fm_start and day < (v_fm_start + interval '1 month')::date;
+    delete from public.moods where day in (d0, d0 - 1);
+    insert into public.moods(author_id, day, orb_color)
+      values (a, d0, 'rose'),
+             (b, d0, 'rose'),
+             (a, d0 - 1, 'sky');
+    update public.moods set day = v_fm_start where day = d0 and orb_color = 'rose';
+    update public.moods set day = v_fm_start + 1 where day = d0 - 1 and orb_color = 'sky';
+    insert into public.notes(author_id, kind, body, is_draft, created_at)
+      values (a, 'sweet', 'FIRST_MONTH_SWEET_47D', false, (v_fm_start + 3)::timestamp at time zone 'UTC');
+
+    perform t.login('A');
+    v_recap := public.first_month_recap();
+    assert (v_recap->>'hugs_count')::int >= 2, 'first_month_recap must count feelings in month 1';
+    assert (v_recap->>'top_mood') = 'rose', 'first_month_recap must return top mood color';
+    assert (v_recap->'favorite_note'->>'body') = 'FIRST_MONTH_SWEET_47D', 'first_month_recap must pick sweet note';
+    assert (v_recap->>'best_streak')::int >= 3, 'first_month_recap must compute consecutive active streak';
+    select * into v_tl_a from public.save_first_month_to_timeline();
+    perform t.logout();
+
+    perform t.login('B');
+    select * into v_tl_b from public.save_first_month_to_timeline();
+    perform t.logout();
+    assert v_tl_a.id = v_tl_b.id,
+      'save_first_month_to_timeline must create strictly ONE timeline row even if both tap';
+
+    perform t.login('C');
+    assert t.fails('select public.first_month_recap()'), 'stranger called first_month_recap';
+    assert t.fails('select public.save_first_month_to_timeline()'), 'stranger called save_first_month_to_timeline';
+    perform t.logout();
+    perform set_config('role', 'anon', true);
+    assert t.fails('select public.first_month_recap()'), 'anon called first_month_recap';
+    assert t.fails('select public.save_first_month_to_timeline()'), 'anon called save_first_month_to_timeline';
+    perform t.logout();
+
+    -- 47e (R10): letters.seal_initial accepts null, 1-2 chars; rejects empty/3+ chars; preserved on update
+    perform t.login('A');
+    insert into public.letters(to_id, body, deliver_at)
+      values (b, 'Legacy letter no seal', now() - interval '1 minute')
+      returning id into v_let_null;
+    insert into public.letters(to_id, body, deliver_at, seal_initial)
+      values (b, 'Sealed with initial', now() - interval '1 minute', 'A')
+      returning id into v_let_init;
+    assert t.fails(format('insert into public.letters(to_id, body, deliver_at, seal_initial) values (%L, ''Bad'', now() + interval ''1 hour'', ''ABC'')', b)),
+      'seal_initial longer than 2 chars must be rejected';
+    insert into public.letters(to_id, body, deliver_at, seal_initial)
+      values (b, 'Whitespace seal normalizes to null', now() + interval '1 hour', '   ')
+      returning id into v_let_null;
+    perform t.logout();
+
+    assert (select seal_initial is null from public.letters where id = v_let_null),
+      'whitespace-only seal_initial must normalize to null';
+    assert (select seal_initial = 'A' from public.letters where id = v_let_init),
+      'sealed letter must keep seal_initial';
   end;
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';

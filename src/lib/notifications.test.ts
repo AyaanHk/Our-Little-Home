@@ -73,9 +73,9 @@ describe('notification preferences and quiet hours', () => {
     expect(DEFAULT_PUSH_PREFS.adventureWheel).toBe(false)
     expect(DEFAULT_PUSH_PREFS.goalsGarden).toBe(true)
     expect(DEFAULT_PUSH_PREFS.wishlist).toBe(true)
-    expect(DEFAULT_PUSH_PREFS.unlockables).toBe(true)
-    expect(DEFAULT_PUSH_PREFS.surpriseBox).toBe(true)
-    expect(DEFAULT_PUSH_PREFS.badges).toBe(true)
+    expect(DEFAULT_PUSH_PREFS.unlockables).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.surpriseBox).toBe(false)
+    expect(DEFAULT_PUSH_PREFS.badges).toBe(false)
 
     expect(DEFAULT_PUSH_PREFS.selfies).toBe(true)
     expect(DEFAULT_PUSH_PREFS.notes).toBe(true)
@@ -108,6 +108,10 @@ describe('notification preferences and quiet hours', () => {
     expect(parsed.push.pet).toBe(true)
     expect(parsed.push.moodOrb).toBe(false)
     expect(parsed.quietHours).toEqual({ enabled: true, start: '23:00', end: '07:30' })
+    expect(parsed.goodnightHours).toEqual({ start: '23:00', end: '06:00' })
+    expect(
+      parseNotificationPrefs({ goodnightHours: { start: '22:15', end: 'invalid' } }).goodnightHours,
+    ).toEqual({ start: '22:15', end: '06:00' })
   })
 
   it('handles overnight quiet hours across timezones (22:30 -> 07:30)', () => {
@@ -435,5 +439,81 @@ describe('buildNotifications', () => {
       respondWith: (p: Promise<unknown>) => { resolved = p },
     })
     expect(await resolved).toBe(errResponse)
+  })
+
+  it('C6: precaches manifest assets (excluding heic2any) and serves offline fallback when entry script is missing', async () => {
+    const swSource = readFileSync('public/sw.js', 'utf8')
+    const listeners = new Map<string, (ev: unknown) => void>()
+    const store = new Map<string, unknown>()
+    const added: string[] = []
+    const mockSelf = {
+      addEventListener: (type: string, fn: (ev: unknown) => void) => listeners.set(type, fn),
+      skipWaiting: vi.fn(),
+      clients: { claim: vi.fn(), matchAll: vi.fn(async () => []) },
+      registration: { scope: 'https://example.test/our-little-home/' },
+    }
+    const mockCaches = {
+      open: async () => ({
+        addAll: async (urls: string[]) => {
+          added.push(...urls)
+          for (const u of urls) store.set(u, { text: async () => '<script type="module" src="./assets/index-abc.js"></script>', clone: () => ({ text: async () => '<script type="module" src="./assets/index-abc.js"></script>' }) })
+        },
+        put: async (k: string, v: unknown) => { store.set(k, v) },
+        match: async (k: string) => store.get(k),
+      }),
+      keys: async () => ['olc-shell-v0.8.4', 'olc-shell-v0.8.5'],
+      delete: vi.fn(async () => true),
+    }
+    const mockFetch = vi.fn(async (input: unknown) => {
+      if (input === './precache-manifest.json') {
+        return {
+          ok: true,
+          json: async () => ({
+            version: '0.8.5',
+            assets: ['./', './index.html', './assets/index-abc.js', './assets/heic2any-xyz.js'],
+            entryScripts: ['./assets/index-abc.js'],
+          }),
+        }
+      }
+      throw new Error('offline')
+    })
+    class FakeResponse {
+      body: string
+      headers: Record<string, string>
+      constructor(body: string, init: { headers?: Record<string, string> } = {}) {
+        this.body = body
+        this.headers = init.headers ?? {}
+      }
+      async text() { return this.body }
+      static error() { return { type: 'error' } }
+    }
+
+    const runner = new Function('self', 'URL', 'setTimeout', 'caches', 'fetch', 'Response', swSource)
+    runner(mockSelf, URL, (fn: () => void) => { fn(); return 0 }, mockCaches, mockFetch, FakeResponse)
+
+    let installP: Promise<unknown> | undefined
+    listeners.get('install')!({ waitUntil: (p: Promise<unknown>) => { installP = p } })
+    await installP
+    expect(added).toContain('./assets/index-abc.js')
+    expect(added.some((u) => /heic2any/i.test(u))).toBe(false)
+    expect(mockSelf.skipWaiting).toHaveBeenCalledTimes(1)
+
+    // With entry script cached, offline navigate serves cached index.html
+    let navWithScript: Promise<unknown> | undefined
+    listeners.get('fetch')!({
+      request: { method: 'GET', mode: 'navigate', url: 'https://example.test/our-little-home/' },
+      respondWith: (p: Promise<unknown>) => { navWithScript = p },
+    })
+    expect(await navWithScript).toBe(store.get('./index.html'))
+
+    // Without entry script cached, offline navigate serves cozy OFFLINE_HTML (never blank)
+    store.delete('./assets/index-abc.js')
+    let navMissing: Promise<FakeResponse> | undefined
+    listeners.get('fetch')!({
+      request: { method: 'GET', mode: 'navigate', url: 'https://example.test/our-little-home/' },
+      respondWith: (p: Promise<FakeResponse>) => { navMissing = p },
+    })
+    const fallback = await navMissing
+    expect(await fallback!.text()).toContain("You're offline right now")
   })
 })

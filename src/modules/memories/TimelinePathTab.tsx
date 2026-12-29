@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
+import { ModuleHeaderAction } from '../../app/ModuleRoute'
 import { useToast } from '../../app/Toast'
 import { CozyDatePicker } from '../../components/CozyDateTimePicker'
 import { EmptyState } from '../../components/EmptyState'
@@ -350,17 +351,14 @@ export function TimelinePathTab() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="card flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-heading text-xl font-semibold text-ink">✨ Timeline Path</h2>
-          <p className="text-sm text-ink-soft">
-            Our milestones, tiny moments, and auto-appearing anniversaries.
-          </p>
-        </div>
-        <button type="button" className="btn-primary min-h-[44px]" onClick={openAdd}>
+      <ModuleHeaderAction>
+        <button type="button" className="btn-primary min-h-[44px] !px-4 text-sm" onClick={openAdd}>
           Add milestone
         </button>
-      </div>
+      </ModuleHeaderAction>
+      <p className="px-1 text-sm text-ink-soft">
+        Our milestones, tiny moments, and auto-appearing anniversaries.
+      </p>
 
       {years.length > 0 && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter milestones by year">

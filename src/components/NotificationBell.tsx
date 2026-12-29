@@ -60,8 +60,9 @@ function clearKeptCache(profileId: string): void {
 }
 
 export function NotificationBell() {
-  const { profile, other } = useAuth()
+  const { profile, other, settings } = useAuth()
   const { data, refresh } = useCornerData()
+  const petName = data?.pet?.name?.trim() || settings?.pet_name?.trim() || 'Biscuit'
   const { show } = useToast()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -99,8 +100,15 @@ export function NotificationBell() {
       if (item.key.startsWith('notif-promise-') && item.createdAt && Date.parse(item.createdAt) <= seenMs) {
         return { ...item, unread: false }
       }
-      if (item.key.startsWith('notif-notes-') && data?.day && lastOpenedAt.slice(0, 10) >= data.day) {
-        return { ...item, unread: false }
+      if (item.key.startsWith('notif-notes-')) {
+        if (data?.latestPartnerNoteAt) {
+          const latestMs = Date.parse(data.latestPartnerNoteAt)
+          if (Number.isFinite(latestMs) && latestMs <= seenMs) {
+            return { ...item, unread: false }
+          }
+        } else if (data?.day && lastOpenedAt.slice(0, 10) >= data.day) {
+          return { ...item, unread: false }
+        }
       }
       return item
     })
@@ -242,7 +250,7 @@ export function NotificationBell() {
               <button
                 type="button"
                 onClick={clearRemovedKept}
-                className="btn-soft !min-h-[36px] !px-3 text-xs"
+                className="btn-soft !min-h-[44px] !px-3 text-xs"
               >
                 Clear removed
               </button>
@@ -259,7 +267,7 @@ export function NotificationBell() {
           ) : items.length === 0 ? (
             <div className="rounded-2xl bg-bg px-4 py-8 text-center">
               <p className="font-heading text-lg font-semibold">
-                {biscuitEmptyCopy('bell', Number((data?.day ?? '0').slice(-2)) || 0)}
+                {biscuitEmptyCopy('bell', Number((data?.day ?? '0').slice(-2)) || 0, petName)}
               </p>
               <p className="mt-1 text-sm text-ink-soft">
                 New hugs, letters, promises, voice notes, and selfies will show up right here.

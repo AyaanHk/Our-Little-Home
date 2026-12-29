@@ -11,8 +11,10 @@ import { getLastExportedAt, isExportReminderDue } from '../../lib/exportZip'
 import { makeUuid } from '../../lib/id'
 import { ImageError, imageExtensionFor, isHeic, isPhotoFile, prepareSelfie } from '../../lib/image'
 import {
+  DEFAULT_GOODNIGHT_HOURS,
   canPromptInstall,
   isStandalonePwa,
+  parseNotificationPrefs,
   subscribeInstallPrompt,
   triggerInstallPrompt,
 } from '../../lib/notifications'
@@ -289,7 +291,7 @@ export function ProfileTab() {
               disabled={busy || preparingAvatar}
               aria-pressed={avatar === ''}
               onClick={() => void saveAvatar(null)}
-              className={`pill-tab justify-center !min-h-[44px] ${avatar === '' ? 'bg-primary text-on-primary shadow-soft' : 'bg-card2'}`}
+              className={`btn-soft justify-center !min-h-[44px] !px-4 text-sm ${avatar === '' ? 'ring-2 ring-primary' : ''}`}
             >
               Initial only
             </button>
@@ -421,6 +423,47 @@ export function ThemeTab() {
   const [softSounds, setSoftSounds] = useState<boolean>(getSoftSoundsEnabled)
   const [accentMsg, setAccentMsg] = useState('')
   const [savingAccent, setSavingAccent] = useState(false)
+  const initialGoodnight = parseNotificationPrefs(profile?.notification_prefs).goodnightHours
+  const [gnStart, setGnStart] = useState(initialGoodnight.start)
+  const [gnEnd, setGnEnd] = useState(initialGoodnight.end)
+  const [savingGn, setSavingGn] = useState(false)
+  const [gnMsg, setGnMsg] = useState('')
+
+  const rawNotifPrefs = profile?.notification_prefs
+  useEffect(() => {
+    const parsed = parseNotificationPrefs(rawNotifPrefs).goodnightHours
+    setGnStart(parsed.start)
+    setGnEnd(parsed.end)
+  }, [rawNotifPrefs])
+
+  async function saveGoodnightTimes(nextStart = gnStart, nextEnd = gnEnd) {
+    if (!profile) return
+    if (nextStart === nextEnd) {
+      setGnMsg('Start and end time must be different.')
+      return
+    }
+    setSavingGn(true)
+    setGnMsg('')
+    const current = parseNotificationPrefs(profile.notification_prefs)
+    const nextPrefs = {
+      ...current,
+      goodnightHours: { start: nextStart, end: nextEnd },
+    }
+    markLocalProfileWrite()
+    const { error } = await supabase
+      .from('profiles')
+      .update({ notification_prefs: nextPrefs as unknown as Record<string, unknown> })
+      .eq('id', profile.id)
+    setSavingGn(false)
+    if (error) {
+      setGnMsg(SAVE_PROBLEM)
+    } else {
+      setGnStart(nextStart)
+      setGnEnd(nextEnd)
+      setGnMsg('Goodnight times saved 🌙')
+      await refresh()
+    }
+  }
 
   const petName = corner?.pet?.name?.trim() || settings?.pet_name?.trim() || 'Biscuit'
   const unlockedSet = new Set(corner?.unlockedItems ?? [])
@@ -461,20 +504,22 @@ export function ThemeTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <fieldset className="card flex flex-col gap-2">
-        <legend className="mb-1 font-heading text-lg font-semibold">How should it look?</legend>
-        {MODES.map((m) => (
-          <label key={m.id} className="flex min-h-[44px] items-center gap-3">
-            <input type="radio" name="theme" checked={mode === m.id} onChange={() => setMode(m.id)} className="h-5 w-5 accent-[var(--primary)]" />
-            {m.label}
-          </label>
-        ))}
-      </fieldset>
+      <section aria-labelledby="theme-look-heading" className="card flex flex-col gap-2">
+        <h2 id="theme-look-heading" className="mb-1 font-heading text-lg font-semibold">How should it look?</h2>
+        <div role="radiogroup" aria-labelledby="theme-look-heading" className="flex flex-col gap-1">
+          {MODES.map((m) => (
+            <label key={m.id} className="flex min-h-[44px] items-center gap-3">
+              <input type="radio" name="theme" checked={mode === m.id} onChange={() => setMode(m.id)} className="h-5 w-5 accent-[var(--primary)]" />
+              {m.label}
+            </label>
+          ))}
+        </div>
+      </section>
 
       <section className="card flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-heading text-lg font-semibold">Custom Themes</h2>
-          <Link to={PATHS.unlockables} className="text-xs font-semibold text-primary underline">
+          <Link to={PATHS.unlockables} className="inline-flex min-h-[44px] items-center text-xs font-semibold text-primary underline">
             See unlock milestones →
           </Link>
         </div>
@@ -511,7 +556,7 @@ export function ThemeTab() {
                     {displayLabel}
                   </span>
                   <span className="mt-0.5 block text-[11px] font-normal text-ink-soft">
-                    {active ? 'Active' : unlocked ? (t.unlockKey === null ? 'Default' : 'Unlocked') : 'Locked'}
+                    {active ? 'Active' : unlocked ? (t.unlockKey === null ? 'Default' : 'Unlocked') : 'Still ours to find'}
                   </span>
                 </span>
               </button>
@@ -519,6 +564,62 @@ export function ThemeTab() {
           })}
         </div>
         <p role="status" aria-live="polite" className="min-h-[1.25rem] text-xs text-ink-soft">{accentMsg}</p>
+      </section>
+
+      <section className="card flex flex-col gap-3">
+        <div>
+          <h2 className="font-heading text-lg font-semibold">Goodnight mode 🌙</h2>
+          <p className="text-sm text-ink-soft">
+            Dims Home softly and offers the quiet &ldquo;Tuck in&rdquo; card between these hours in your timezone.
+          </p>
+        </div>
+        <div className="grid max-w-md grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="flex flex-col gap-1 text-sm font-semibold">
+            Starts
+            <input
+              type="time"
+              className="field min-h-[44px]"
+              value={gnStart}
+              disabled={savingGn}
+              onChange={(e) => {
+                setGnStart(e.target.value)
+                setGnMsg('')
+              }}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-semibold">
+            Ends
+            <input
+              type="time"
+              className="field min-h-[44px]"
+              value={gnEnd}
+              disabled={savingGn}
+              onChange={(e) => {
+                setGnEnd(e.target.value)
+                setGnMsg('')
+              }}
+            />
+          </label>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={savingGn}
+            onClick={() => void saveGoodnightTimes()}
+            className="btn-primary !min-h-[44px] !px-4 text-sm"
+          >
+            {savingGn ? 'Saving…' : 'Save times'}
+          </button>
+          <button
+            type="button"
+            disabled={savingGn}
+            onClick={() => void saveGoodnightTimes(DEFAULT_GOODNIGHT_HOURS.start, DEFAULT_GOODNIGHT_HOURS.end)}
+            className="btn-soft !min-h-[44px] !px-4 text-sm"
+          >
+            Reset to 11 PM – 6 AM
+          </button>
+        </div>
+        <p role="status" aria-live="polite" className="min-h-[1.25rem] text-xs text-ink-soft">{gnMsg}</p>
       </section>
 
       <section className="card flex flex-col gap-2">
@@ -552,7 +653,7 @@ export function AboutTab() {
   useEffect(() => subscribeInstallPrompt(() => setInstallable(canPromptInstall())), [])
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
       <div className="card flex flex-col gap-2">
         <p className="font-heading text-lg font-semibold">About this corner</p>
         <p className="text-ink-soft">Version {APP_VERSION}</p>
