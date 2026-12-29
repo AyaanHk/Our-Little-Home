@@ -108,13 +108,14 @@ export async function compressImage(file: File, maxEdge = 1600, targetBytes = 30
 
 export const AVATAR_SIZE_PX = 192
 export const AVATAR_TARGET_BYTES = 25 * 1024
+export const AVATAR_MAX_ZOOM = 10
 
 export interface AvatarCropInput {
   /** Horizontal pan offset from center in [-1, 1]. -1 = left edge, 1 = right edge. */
   panX: number
   /** Vertical pan offset from center in [-1, 1]. -1 = top edge, 1 = bottom edge. */
   panY: number
-  /** Zoom factor in [1, 3]. 1 = largest centered square that fits the image. */
+  /** Zoom factor in [1, 10]. 1 = largest centered square that fits the image. */
   zoom: number
 }
 
@@ -141,7 +142,7 @@ export function computeCropRect(
 ): CropRect {
   const w = Math.max(1, imgWidth)
   const h = Math.max(1, imgHeight)
-  const z = clamp(Number.isFinite(zoom) ? zoom : 1, 1, 3)
+  const z = clamp(Number.isFinite(zoom) ? zoom : 1, 1, AVATAR_MAX_ZOOM)
   const side = Math.min(w, h) / z
   const maxOffsetX = Math.max(0, w - side)
   const maxOffsetY = Math.max(0, h - side)

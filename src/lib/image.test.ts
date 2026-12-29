@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import {
+  AVATAR_MAX_ZOOM,
   AVATAR_SIZE_PX,
   compressImage,
   computeCropRect,
@@ -106,6 +107,8 @@ describe('avatar crop & ultra-compact compression', () => {
     expect(computeCropRect(2000, 1000, -1, 0, 1)).toEqual({ sx: 0, sy: 0, sw: 1000, sh: 1000 })
     expect(computeCropRect(2000, 1000, 5, 0, 1)).toEqual({ sx: 1000, sy: 0, sw: 1000, sh: 1000 })
     expect(computeCropRect(1000, 2000, 0, 0, 2)).toEqual({ sx: 250, sy: 750, sw: 500, sh: 500 })
+    expect(computeCropRect(1000, 2000, 0, 0, AVATAR_MAX_ZOOM)).toEqual({ sx: 450, sy: 950, sw: 100, sh: 100 })
+    expect(computeCropRect(1000, 2000, 0, 0, 25)).toEqual({ sx: 450, sy: 950, sw: 100, sh: 100 })
   })
 
   it('crops to 192x192 and compresses to compact WebP', async () => {
