@@ -65,8 +65,9 @@ describe('exportZip', () => {
     expect(Array.from(entries[1].data)).toEqual([1, 2, 3, 4])
   })
 
-  it('collects unique media references across all active buckets and tables', () => {
+  it('collects unique media references across all active buckets and tables including avatar photos', () => {
     const refs = collectMediaRefs({
+      profiles: [{ avatar: 'avatars/a/pic.webp' }, { avatar: '🌸' }, { avatar: null }],
       notes: [{ photo_path: 'notes/a/1.webp' }, { photo_path: 'notes/a/1.webp' }, { photo_path: null }],
       selfies: [{ storage_path: 'a/2026-12-28/s.webp' }],
       capsules: [{ photo_path: 'capsules/a/p.webp', voice_path: 'capsules/a/v.webm' }],
@@ -74,6 +75,7 @@ describe('exportZip', () => {
     })
     expect(refs).toEqual([
       { bucket: 'selfies', path: 'a/2026-12-28/s.webp', table: 'selfies' },
+      { bucket: 'memories', path: 'avatars/a/pic.webp', table: 'profiles' },
       { bucket: 'memories', path: 'notes/a/1.webp', table: 'notes' },
       { bucket: 'memories', path: 'capsules/a/p.webp', table: 'capsules' },
       { bucket: 'voice', path: 'capsules/a/v.webm', table: 'capsules' },

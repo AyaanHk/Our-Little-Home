@@ -6,6 +6,7 @@ import {
   accentThemeFor,
   badgeFor,
   computeNextMilestone,
+  formatLoveNoteBody,
   groupBadges,
   groupStarReasons,
   isAccentThemeUnlocked,
@@ -20,11 +21,12 @@ import {
 import { ROOM_ITEMS } from './world'
 
 describe('surprises catalog & helpers', () => {
-  it('defines 16 romantic/cozy badges, 4 hidden love notes, 6 accent themes, and keeps all 10 ROOM_ITEMS intact', () => {
+  it('defines 16 romantic/cozy badges, 4 pet-voiced hidden notes, 6 full themes, and keeps all 10 ROOM_ITEMS intact', () => {
     expect(BADGES).toHaveLength(16)
     expect(new Set(BADGES.map((b) => b.key)).size).toBe(16)
     expect(LOVE_NOTE_UNLOCKS).toHaveLength(4)
     expect(ACCENT_THEMES).toHaveLength(6)
+    expect(ACCENT_THEMES.map((t) => t.id)).toEqual(['blush', 'lavender', 'mint', 'buttercup', 'berry_milk', 'rose_gold'])
     expect(STAR_LADDER.map((m) => m.stars)).toEqual([50, 100, 250, 500, 1000])
     expect(ROOM_ITEMS).toHaveLength(10)
     for (const item of ROOM_ITEMS) {
@@ -32,11 +34,13 @@ describe('surprises catalog & helpers', () => {
       expect(unlockableMetaFor(item.key)).toMatchObject({ label: item.label, kind: 'room' })
     }
     expect(badgeFor('quiz_soulmates')?.title).toBe('Soulmates in Sync')
-    expect(loveNoteFor('love_note_1')?.title).toBe('For the Spark')
-    expect(accentThemeFor('lavender').id).toBe('lavender')
+    expect(loveNoteFor('love_note_1')?.title).toBe('First Pawprint Note')
+    expect(formatLoveNoteBody(loveNoteFor('love_note_1')!, 'Junie')).toContain('It is Junie!')
+    expect(formatLoveNoteBody(loveNoteFor('love_note_1')!, null)).toContain('It is Biscuit!')
+    expect(accentThemeFor('buttercup').id).toBe('buttercup')
     expect(accentThemeFor('unknown').id).toBe('blush')
-    expect(unlockableMetaFor('love_note_2')).toMatchObject({ kind: 'love_note', label: 'For Showing Up', emoji: '💗' })
-    expect(unlockableMetaFor('theme_mint')).toMatchObject({ kind: 'theme', emoji: '🌿' })
+    expect(unlockableMetaFor('love_note_2')).toMatchObject({ kind: 'love_note', label: 'From Your Favorite Pup', emoji: '💗' })
+    expect(unlockableMetaFor('theme_mint')).toMatchObject({ kind: 'theme', label: 'Soft Mint theme' })
     expect(unlockableMetaFor('nope')).toBeNull()
   })
 
@@ -58,12 +62,18 @@ describe('surprises catalog & helpers', () => {
     expect(computeNextMilestone(1200)).toEqual({ currentStars: 1200, next: null, remaining: 0, pct: 100 })
   })
 
-  it('checks accent theme unlocks with blush always unlocked by default', () => {
+  it('unlocks both blush and lavender themes by default', () => {
     expect(isAccentThemeUnlocked('blush', [])).toBe(true)
-    expect(isAccentThemeUnlocked('lavender', [])).toBe(false)
-    expect(isAccentThemeUnlocked('lavender', ['theme_lavender'])).toBe(true)
-    expect(isAccentThemeUnlocked('nonexistent', ['theme_lavender'])).toBe(false)
-    expect(unlockedAccentThemes(['theme_mint', 'theme_sky']).map((t) => t.id)).toEqual(['blush', 'mint', 'sky'])
+    expect(isAccentThemeUnlocked('lavender', [])).toBe(true)
+    expect(isAccentThemeUnlocked('mint', [])).toBe(false)
+    expect(isAccentThemeUnlocked('mint', ['theme_mint'])).toBe(true)
+    expect(isAccentThemeUnlocked('peach', ['theme_peach'])).toBe(false)
+    expect(unlockedAccentThemes(['theme_mint', 'theme_berry_milk']).map((t) => t.id)).toEqual([
+      'blush',
+      'lavender',
+      'mint',
+      'berry_milk',
+    ])
   })
 
   it('checks daily surprise opened_by array safely', () => {

@@ -105,3 +105,88 @@ export async function compressImage(file: File, maxEdge = 1600, targetBytes = 30
   const ext = realType === 'image/jpeg' ? 'jpg' : realType === 'image/png' ? 'png' : 'webp'
   return new File([blob], source.name.replace(/\.[^.]+$/, '') + `.${ext}`, { type: realType })
 }
+
+export const AVATAR_SIZE_PX = 192
+export const AVATAR_TARGET_BYTES = 25 * 1024
+
+export interface AvatarCropInput {
+  /** Horizontal pan offset from center in [-1, 1]. -1 = left edge, 1 = right edge. */
+  panX: number
+  /** Vertical pan offset from center in [-1, 1]. -1 = top edge, 1 = bottom edge. */
+  panY: number
+  /** Zoom factor in [1, 3]. 1 = largest centered square that fits the image. */
+  zoom: number
+}
+
+export interface CropRect {
+  sx: number
+  sy: number
+  sw: number
+  sh: number
+}
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, n))
+}
+
+/**
+ * Computes a square crop rectangle strictly inside `(imgWidth, imgHeight)` for any aspect ratio.
+ */
+export function computeCropRect(
+  imgWidth: number,
+  imgHeight: number,
+  panX: number,
+  panY: number,
+  zoom: number,
+): CropRect {
+  const w = Math.max(1, imgWidth)
+  const h = Math.max(1, imgHeight)
+  const z = clamp(Number.isFinite(zoom) ? zoom : 1, 1, 3)
+  const side = Math.min(w, h) / z
+  const maxOffsetX = Math.max(0, w - side)
+  const maxOffsetY = Math.max(0, h - side)
+  const px = clamp(Number.isFinite(panX) ? panX : 0, -1, 1)
+  const py = clamp(Number.isFinite(panY) ? panY : 0, -1, 1)
+  const sx = (maxOffsetX / 2) * (1 + px)
+  const sy = (maxOffsetY / 2) * (1 + py)
+  return { sx, sy, sw: side, sh: side }
+}
+
+/**
+ * Crops the user-selected region into a crisp 192x192 square avatar and compresses aggressively
+ * toward <= 25 KB (WebP with automatic JPEG fallback for Safari/iOS).
+ */
+export async function cropAndCompressAvatar(file: File, crop: AvatarCropInput): Promise<File> {
+  if (!isPhotoFile(file)) throw new ImageError('Please pick a photo.')
+  const source = isHeic(file) ? await prepareSelfie(file) : file
+  const bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' })
+  const rect = computeCropRect(bitmap.width, bitmap.height, crop.panX, crop.panY, crop.zoom)
+
+  const canvas = document.createElement('canvas')
+  canvas.width = AVATAR_SIZE_PX
+  canvas.height = AVATAR_SIZE_PX
+  const ctx = canvas.getContext('2d')
+  if (!ctx) {
+    bitmap.close()
+    throw new ImageError("Your browser couldn't prepare that photo.")
+  }
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(bitmap, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, AVATAR_SIZE_PX, AVATAR_SIZE_PX)
+  bitmap.close()
+
+  let blob: Blob | null = null
+  let mime = 'image/webp'
+  for (const quality of [0.78, 0.68, 0.58, 0.48, 0.4]) {
+    blob = await canvasToBlob(canvas, mime, quality)
+    if (blob && mime === 'image/webp' && blob.type !== 'image/webp') {
+      mime = 'image/jpeg'
+      blob = await canvasToBlob(canvas, mime, quality)
+    }
+    if (blob && blob.size <= AVATAR_TARGET_BYTES) break
+  }
+  if (!blob) throw new ImageError("Your browser couldn't prepare that photo.")
+  const realType = blob.type === 'image/jpeg' || blob.type === 'image/png' || blob.type === 'image/webp' ? blob.type : mime
+  const ext = realType === 'image/jpeg' ? 'jpg' : realType === 'image/png' ? 'png' : 'webp'
+  return new File([blob], `avatar.${ext}`, { type: realType })
+}

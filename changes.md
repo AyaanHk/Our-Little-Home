@@ -1,6 +1,10 @@
 # Changes — Version 0.8.0 (Phase 8: Surprises & Rewards, Backup ZIP & PWA Polish)
 
-- **Database & Edge Functions (`0030_surprises_rewards_polish.sql`, `reset_before_launch.sql`, `rls_test.sql` Section 42):**
+- **Pet-Voiced Notes, Full Custom Themes & Custom Profile Photos (`0031_phase8_pet_voice_themes_avatar.sql`):**
+  - Rewrote all 4 hidden Unlockables notes and all pre-written Daily Surprise Box lines (compliments, tiny dares, cozy facts) in the shared pet's own voice using the live pet name (e.g. `Junie`).
+  - Upgraded accent palettes into **6 full custom themes** that transform **both Day (Light) and Night (Dark) modes** (`--bg`, `--card`, `--card2`, `--ink`, `--ink-soft`, `--line`, `--primary`, `--sky-top`, `--sky-bottom`, `--done`), removed Warm Peach & Pastel Sky, added **Buttercup Honey** & **Berry Milkshake**, unlocked **2 themes by default** (`Blush Rose` & `Lavender Dream`), and removed emojis from theme names in both Unlockables and Settings → Theme.
+  - Added **custom profile photo upload** in Settings → Profile with an interactive **circular crop & zoom sheet** (`AvatarCropSheet.tsx` — drag/pan, zoom slider, keyboard nudge/center) and aggressive `192×192` WebP/JPEG compression (`<= 25 KB` target) stored in `memories/avatars/<uid>/*`, rendered via cached signed URLs inside `Avatar`, included in Backup ZIP exports, and swept cleanly by `cleanup-selfies`.
+- **Database & Edge Functions (`0030_surprises_rewards_polish.sql`, `reset_before_launch.sql`, `rls_test.sql` Sections 42–43):**
   - Added `profiles.accent_theme` (`blush`, `lavender`, `mint`, `peach`, `sky`, `rose_gold`) with check constraints and own-row update grant, plus `profiles_avatar_len` and `profiles_timezone_len` checks.
   - Added `public.get_star_breakdown()` (server-side total, per-user totals, local-day earned stars, grouped reason totals, and latest 30 entries) to avoid PostgREST's 1,000-row cap.
   - Added `public.open_daily_surprise(date)` with 4 romantic kinds (`compliment`, safe real `memory`, `challenge`, `fact`), internal `pick_daily_surprise_memory()` strictly excluding drafts, soft-deleted rows, unrevealed wishlist items, and locked capsules/letters, idempotent `content->'opened_by'` tracking for `TodayRibbon`, and once-per-day 5-star awards via `award_stars_capped()`.

@@ -9,6 +9,7 @@
 //   - memories/corkboard/ (corkboard_items.photo_path)
 //   - memories/bucket/ (bucket_places.photo_path)
 //   - memories/adventures/ (adventure_ideas.photo_path)
+//   - memories/avatars/ (profiles.avatar)
 // Runs every hour from the database scheduler (see supabase/cron.sql).
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 
@@ -35,7 +36,8 @@ interface OrphanSource {
     | 'corkboard_items'
     | 'bucket_places'
     | 'adventure_ideas'
-  column: 'storage_path' | 'photo_path' | 'voice_path'
+    | 'profiles'
+  column: 'storage_path' | 'photo_path' | 'voice_path' | 'avatar'
 }
 
 interface OrphanTarget {
@@ -49,6 +51,7 @@ interface OrphanTarget {
     | 'orphanedCorkboardPhotos'
     | 'orphanedBucketPhotos'
     | 'orphanedAdventurePhotos'
+    | 'orphanedAvatarPhotos'
   bucket: 'selfies' | 'memories' | 'voice'
   prefix: string
   sources: readonly OrphanSource[]
@@ -111,6 +114,12 @@ const ORPHAN_TARGETS: readonly OrphanTarget[] = [
     bucket: 'memories',
     prefix: 'adventures',
     sources: [{ table: 'adventure_ideas', column: 'photo_path' }],
+  },
+  {
+    resultKey: 'orphanedAvatarPhotos',
+    bucket: 'memories',
+    prefix: 'avatars',
+    sources: [{ table: 'profiles', column: 'avatar' }],
   },
 ]
 
@@ -256,6 +265,7 @@ Deno.serve(async (req) => {
     orphanedCorkboardPhotos: 0,
     orphanedBucketPhotos: 0,
     orphanedAdventurePhotos: 0,
+    orphanedAvatarPhotos: 0,
   }
 
   for (const target of ORPHAN_TARGETS) {

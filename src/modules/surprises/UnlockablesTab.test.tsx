@@ -16,11 +16,13 @@ vi.mock('../../app/AuthProvider', () => ({
   markLocalProfileWrite: () => undefined,
   useAuth: () => ({
     profile: { id: 'me', display_name: 'Sunny', nickname: null, timezone: 'UTC', avatar: null, role: 'a', accent_theme: 'blush' },
+    settings: { pet_name: 'Junie' },
     refresh: refreshMock,
   }),
 }))
 
 vi.mock('../../app/CornerData', () => ({
+  useCornerData: () => ({ data: { pet: { name: 'Junie' } } }),
   useRealtimeTables: () => undefined,
 }))
 
@@ -67,7 +69,7 @@ describe('UnlockablesTab', () => {
         unlocks: [
           { item_key: 'cozy_rug' },
           { item_key: 'love_note_1' },
-          { item_key: 'theme_lavender' },
+          { item_key: 'theme_mint' },
         ],
       },
       error: null,
@@ -81,17 +83,18 @@ describe('UnlockablesTab', () => {
       )
     })
 
+    expect(container.textContent).toContain('Hidden Notes from Junie')
     expect(container.textContent).toContain('Visit The Room →')
     expect(container.textContent).toContain('Moon lamp')
 
-    // Open unlocked Love Note #1
+    // Open unlocked pet-voiced note #1
     const noteBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('For the Spark'),
+      b.textContent?.includes('First Pawprint Note'),
     )!
     await act(async () => {
       noteBtn.click()
     })
-    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('favorite notification in the whole world')
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('It is Junie!')
 
     // Close dialog
     const closeBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
@@ -101,9 +104,9 @@ describe('UnlockablesTab', () => {
       closeBtn.click()
     })
 
-    // Apply unlocked Lavender Dream palette
+    // Apply default Lavender Dream theme (index 0)
     const applyBtns = Array.from(container.querySelectorAll('button')).filter((b) => b.textContent?.trim() === 'Apply')
-    expect(applyBtns.length).toBeGreaterThanOrEqual(1)
+    expect(applyBtns.length).toBeGreaterThanOrEqual(2)
     await act(async () => {
       applyBtns[0].click()
     })

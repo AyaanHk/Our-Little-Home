@@ -78,55 +78,175 @@
   --done: #2F4A47;
 }
 
-/* Phase 8 unlocked accent palettes (WCAG AA >= 4.5:1 on --bg, --card, --card2, --on-primary) */
+/* Full custom themes (apply across BOTH Light and Night modes, WCAG AA >= 4.5:1) */
 :root[data-accent='lavender'] {
-  --primary: #6A47B5;
-  --line: #B9B4F5;
-  --card: color-mix(in srgb, var(--lavender) 50%, var(--cream));
+  --cream: #F6F2FF;
+  --blush: #E4D7FF;
+  --lavender: #DDD2FF;
+  --sky: #D8E6FF;
+  --bg: #F6F2FF;
+  --card: #ECE4FF;
+  --card2: #E3DBFF;
+  --ink: #3E2D60;
+  --ink-soft: #5C4B80;
+  --line: #B6A4E8;
+  --primary: #5D38AB;
+  --on-primary: #FFFFFF;
+  --sky-top: #C7CEFF;
+  --sky-bottom: #EFE8FF;
+  --done: #D8F0EA;
 }
 :root[data-accent='mint'] {
-  --primary: #1F6E58;
-  --line: #8ECDB4;
-  --card: color-mix(in srgb, var(--mint) 55%, var(--cream));
+  --cream: #F1FBF6;
+  --blush: #CBEFE0;
+  --lavender: #D3ECE9;
+  --sky: #CBEBF2;
+  --bg: #F1FBF6;
+  --card: #DCF5E9;
+  --card2: #D4EEE8;
+  --ink: #1F473B;
+  --ink-soft: #3D6659;
+  --line: #84C7AD;
+  --primary: #18644D;
+  --on-primary: #FFFFFF;
+  --sky-top: #B8EBDC;
+  --sky-bottom: #E8FAF3;
+  --done: #C7EBD9;
 }
-:root[data-accent='peach'] {
-  --primary: #A34422;
-  --line: #F0B490;
-  --card: color-mix(in srgb, var(--peach) 52%, var(--cream));
+:root[data-accent='buttercup'] {
+  --cream: #FFFBF0;
+  --blush: #FFE8B3;
+  --lavender: #FDE7C2;
+  --sky: #FCEFC7;
+  --bg: #FFFBF0;
+  --card: #FFF1CC;
+  --card2: #FBE6BA;
+  --ink: #4F3618;
+  --ink-soft: #6F512E;
+  --line: #DEC078;
+  --primary: #8C4A0B;
+  --on-primary: #FFFFFF;
+  --sky-top: #FFE3A3;
+  --sky-bottom: #FFF7DC;
+  --done: #DCEFD9;
 }
-:root[data-accent='sky'] {
-  --primary: #235D94;
-  --line: #9AC6EE;
-  --card: color-mix(in srgb, var(--sky) 50%, var(--cream));
+:root[data-accent='berry_milk'] {
+  --cream: #FFF4F9;
+  --blush: #FFD1E6;
+  --lavender: #F6D4EC;
+  --sky: #F4D8F0;
+  --bg: #FFF4F9;
+  --card: #FFE2F0;
+  --card2: #F8D6EA;
+  --ink: #542442;
+  --ink-soft: #754061;
+  --line: #E098BE;
+  --primary: #9E2767;
+  --on-primary: #FFFFFF;
+  --sky-top: #FFC2DF;
+  --sky-bottom: #FFEBF4;
+  --done: #D8EFE4;
 }
 :root[data-accent='rose_gold'] {
-  --primary: #943E54;
-  --line: #DF9BA8;
-  --card: color-mix(in srgb, var(--blush) 42%, var(--peach));
+  --cream: #FCF5F3;
+  --blush: #F4D1CC;
+  --lavender: #F2D8D2;
+  --sky: #F5DDD4;
+  --bg: #FCF5F3;
+  --card: #F8E2DD;
+  --card2: #F2D6CE;
+  --ink: #523035;
+  --ink-soft: #734A50;
+  --line: #D49D94;
+  --primary: #8C3548;
+  --on-primary: #FFFFFF;
+  --sky-top: #F2C9C2;
+  --sky-bottom: #FAECE9;
+  --done: #DCEEE5;
 }
 
 :root[data-theme='night'][data-accent='lavender'] {
-  --primary: #C8B4FA;
-  --line: #7B6AA8;
-  --card: #3A2F47;
+  --cream: #1D1831;
+  --blush: #4B3D78;
+  --lavender: #3F3366;
+  --sky: #4D5E96;
+  --bg: #1D1831;
+  --card: #2B2347;
+  --card2: #362C59;
+  --ink: #F1EBFF;
+  --ink-soft: #CBBFE8;
+  --line: #685999;
+  --primary: #CDB8FF;
+  --on-primary: #1D1831;
+  --sky-top: #151029;
+  --sky-bottom: #382C61;
+  --done: #284546;
 }
 :root[data-theme='night'][data-accent='mint'] {
-  --primary: #8FE0C4;
-  --line: #568A79;
-  --card: #3A2F47;
+  --cream: #132421;
+  --blush: #2C574D;
+  --lavender: #274A4D;
+  --sky: #34606E;
+  --bg: #132421;
+  --card: #1D3430;
+  --card2: #25413C;
+  --ink: #E8F7F2;
+  --ink-soft: #B9DCD1;
+  --line: #4C7F74;
+  --primary: #8FE6C8;
+  --on-primary: #132421;
+  --sky-top: #0C1A19;
+  --sky-bottom: #23453E;
+  --done: #264B42;
 }
-:root[data-theme='night'][data-accent='peach'] {
-  --primary: #F5B48E;
-  --line: #9C725D;
-  --card: #3A2F47;
+:root[data-theme='night'][data-accent='buttercup'] {
+  --cream: #292014;
+  --blush: #634926;
+  --lavender: #574124;
+  --sky: #665031;
+  --bg: #292014;
+  --card: #382C1D;
+  --card2: #443522;
+  --ink: #FBF1E1;
+  --ink-soft: #DFCBAE;
+  --line: #876A42;
+  --primary: #F7C97E;
+  --on-primary: #292014;
+  --sky-top: #1E170E;
+  --sky-bottom: #4A3820;
+  --done: #334A34;
 }
-:root[data-theme='night'][data-accent='sky'] {
-  --primary: #96CCF8;
-  --line: #5D7E9E;
-  --card: #3A2F47;
+:root[data-theme='night'][data-accent='berry_milk'] {
+  --cream: #2B1726;
+  --blush: #6B3256;
+  --lavender: #592C50;
+  --sky: #613561;
+  --bg: #2B1726;
+  --card: #3B2135;
+  --card2: #482841;
+  --ink: #FCEAF4;
+  --ink-soft: #E0BCD2;
+  --line: #8E4F7B;
+  --primary: #FA9CD0;
+  --on-primary: #2B1726;
+  --sky-top: #1F0F1C;
+  --sky-bottom: #512548;
+  --done: #2C4A42;
 }
 :root[data-theme='night'][data-accent='rose_gold'] {
-  --primary: #F0A8B8;
-  --line: #9A6674;
-  --card: #3A2F47;
+  --cream: #281C1F;
+  --blush: #663E45;
+  --lavender: #59393E;
+  --sky: #6B4747;
+  --bg: #281C1F;
+  --card: #37272B;
+  --card2: #443035;
+  --ink: #FAECEF;
+  --ink-soft: #DFC0C6;
+  --line: #8F6169;
+  --primary: #F2A8B4;
+  --on-primary: #281C1F;
+  --sky-top: #1E1417;
+  --sky-bottom: #4E3339;
+  --done: #2D4A42;
 }

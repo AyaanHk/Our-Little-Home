@@ -36,6 +36,7 @@ const h = vi.hoisted(() => {
     activeCorkboardPaths: [] as string[],
     activeBucketPaths: [] as string[],
     activeAdventurePaths: [] as string[],
+    activeAvatarPaths: [] as string[],
     activeCapsulePhotoPaths: [] as string[],
     activeCapsuleVoicePaths: [] as string[],
     failCapsuleLookup: false,
@@ -107,7 +108,7 @@ const h = vi.hoisted(() => {
       state.queriedTables.push(table)
       if (table === 'profiles') {
         resolve({
-          data: state.profileRows ?? state.profileIds.map((id) => ({ id })),
+          data: state.profileRows ?? state.profileIds.map((id) => ({ id, avatar: state.activeAvatarPaths[0] ?? null })),
           error: null,
         })
       } else if (table === 'push_subscriptions') {
@@ -295,6 +296,7 @@ beforeEach(async () => {
     activeCorkboardPaths: [],
     activeBucketPaths: [],
     activeAdventurePaths: [],
+    activeAvatarPaths: [],
     activeCapsulePhotoPaths: [],
     activeCapsuleVoicePaths: [],
     failCapsuleLookup: false,
@@ -385,6 +387,7 @@ describe('cleanup-selfies', () => {
       orphanedCorkboardPhotos: 0,
       orphanedBucketPhotos: 0,
       orphanedAdventurePhotos: 0,
+      orphanedAvatarPhotos: 0,
     })
     expect(h.state.removed).toEqual([])
     expect(h.state.rpcCalls).toContain('purge_deleted_notes')
@@ -407,6 +410,7 @@ describe('cleanup-selfies', () => {
       orphanedCorkboardPhotos: 0,
       orphanedBucketPhotos: 0,
       orphanedAdventurePhotos: 0,
+      orphanedAvatarPhotos: 0,
     })
     expect(h.state.removed).toEqual([{ bucket: 'selfies', paths: ['A/d/a.jpg', 'B/d/b.jpg'] }])
     const pending = h.state.updates.find((u) => u.ids.includes('1'))!
@@ -461,6 +465,7 @@ describe('cleanup-selfies', () => {
       orphanedCorkboardPhotos: 0,
       orphanedBucketPhotos: 0,
       orphanedAdventurePhotos: 0,
+      orphanedAvatarPhotos: 0,
     })
     expect(h.state.removed).toEqual([
       { bucket: 'voice', paths: ['capsules/A/orphan-cap-voice.webm'] },
@@ -487,6 +492,7 @@ describe('cleanup-selfies', () => {
     h.state.activeCorkboardPaths = ['corkboard/A/kept-pin.webp']
     h.state.activeBucketPaths = ['bucket/A/kept-place.webp']
     h.state.activeAdventurePaths = ['adventures/A/kept-adv.webp']
+    h.state.activeAvatarPaths = ['avatars/A/kept-av.webp']
     h.state.bucketTree = {
       selfies: {
         '': [{ id: null, name: 'A' }],
@@ -533,6 +539,12 @@ describe('cleanup-selfies', () => {
           { id: 'a2', name: 'orphan-adv.webp', created_at: oldIso },
           { id: 'a3', name: 'fresh-adv.webp', created_at: freshIso },
         ],
+        avatars: [{ id: null, name: 'A' }],
+        'avatars/A': [
+          { id: 'av1', name: 'kept-av.webp', created_at: oldIso },
+          { id: 'av2', name: 'orphan-av.webp', created_at: oldIso },
+          { id: 'av3', name: 'fresh-av.webp', created_at: freshIso },
+        ],
       },
       voice: {
         '': [{ id: null, name: 'A' }],
@@ -555,6 +567,7 @@ describe('cleanup-selfies', () => {
       orphanedCorkboardPhotos: 1,
       orphanedBucketPhotos: 1,
       orphanedAdventurePhotos: 1,
+      orphanedAvatarPhotos: 1,
     })
     expect(h.state.removed).toEqual([
       { bucket: 'selfies', paths: ['A/2026-12-10/orphan-old.jpg'] },
@@ -565,6 +578,7 @@ describe('cleanup-selfies', () => {
       { bucket: 'memories', paths: ['corkboard/A/orphan-pin.webp'] },
       { bucket: 'memories', paths: ['bucket/A/orphan-place.webp'] },
       { bucket: 'memories', paths: ['adventures/A/orphan-adv.webp'] },
+      { bucket: 'memories', paths: ['avatars/A/orphan-av.webp'] },
     ])
   })
 })

@@ -2437,8 +2437,8 @@ begin
     end loop;
     assert exists (select 1 from public.room_unlocks where item_key = 'love_note_1'),
       'Phase 8 love_note_1 should unlock once thresholds met';
-    assert exists (select 1 from public.room_unlocks where item_key = 'theme_lavender'),
-      'Phase 8 theme_lavender should unlock once thresholds met';
+    assert exists (select 1 from public.room_unlocks where item_key = 'theme_mint'),
+      'Phase 8 theme_mint should unlock once thresholds met';
 
     -- 42c. get_star_breakdown(): accurate totals, byReason, recent <= 30
     perform t.login('A');
@@ -2504,6 +2504,72 @@ begin
     assert t.fails(format('select public.snapshot_surprises(%L, %L::date, now())', a, d0)), 'anon called snapshot_surprises';
     assert t.fails(format('select public.pick_daily_surprise_memory(%L::date, ''UTC'')', d0)), 'anon called pick_daily_surprise_memory';
     perform t.logout();
+  end;
+
+  -- =========================================================================
+  -- Section 43: Phase 8 polish — pet voice, full themes & avatar photos (0031)
+  -- =========================================================================
+  declare
+    v_av_path text;
+    v_junie_surp public.daily_surprises;
+  begin
+    -- 43a. Updated theme check (accepts buttercup & berry_milk; rejects removed peach & sky)
+    perform t.login('A');
+    assert t.fails(format('update public.profiles set accent_theme = ''peach'' where id = %L', a)),
+      'removed peach theme must be rejected';
+    assert t.fails(format('update public.profiles set accent_theme = ''sky'' where id = %L', a)),
+      'removed sky theme must be rejected';
+    update public.profiles set accent_theme = 'buttercup' where id = a;
+    update public.profiles set accent_theme = 'berry_milk' where id = a;
+    assert (select accent_theme from public.profiles where id = a) = 'berry_milk',
+      'valid berry_milk theme update must succeed';
+    update public.profiles set accent_theme = 'lavender' where id = a;
+
+    -- 43b. Avatar storage path length check & RLS (memories/avatars/<uid>/*)
+    v_av_path := 'avatars/' || a || '/00000000-0000-0000-0000-000000000001.webp';
+    assert t.fails(format('insert into storage.objects(bucket_id, name, owner_id) values (''memories'', %L, %L)', 'avatars/' || b || '/hijack.webp', a)),
+      'A uploaded avatar into B folder';
+    insert into storage.objects(bucket_id, name, owner_id) values ('memories', v_av_path, a);
+    update public.profiles set avatar = v_av_path where id = a;
+    assert (select avatar from public.profiles where id = a) = v_av_path,
+      'A avatar path must save cleanly';
+    perform t.logout();
+
+    perform t.login('B');
+    assert t.n(format('select count(*) from storage.objects where bucket_id = ''memories'' and name = %L', v_av_path)) = 1,
+      'B could not open A referenced avatar photo';
+    delete from storage.objects where bucket_id = 'memories' and name = v_av_path;
+    assert exists (select 1 from storage.objects where bucket_id = 'memories' and name = v_av_path),
+      'B deleted A avatar photo';
+    perform t.logout();
+
+    perform t.login('A');
+    delete from storage.objects where bucket_id = 'memories' and name = v_av_path;
+    assert not exists (select 1 from storage.objects where bucket_id = 'memories' and name = v_av_path),
+      'A could not remove own avatar photo';
+    update public.profiles set avatar = null where id = a;
+    perform t.logout();
+
+    -- 43c. Pet-voiced open_daily_surprise uses live pet name (e.g. Junie)
+    update public.app_settings set pet_name = 'Junie';
+    delete from public.notes;
+    delete from public.timeline_events;
+    delete from public.wishlist_items;
+    delete from public.bucket_places;
+    delete from public.daily_surprises where day = d0 + 1;
+    perform t.login('A');
+    select * into v_junie_surp from public.open_daily_surprise(d0 + 1);
+    assert (v_junie_surp.content::text) like '%Junie%',
+      'fresh daily surprise must speak in live pet name voice (Junie), got ' || coalesce(v_junie_surp.content::text, 'null');
+    assert t.fails('select public.evaluate_room_unlocks()'),
+      'evaluate_room_unlocks must remain revoked from authenticated';
+    perform t.logout();
+
+    -- 43d. evaluate_room_unlocks unlocks new theme keys (mint, buttercup, berry_milk, rose_gold)
+    assert exists (select 1 from public.room_unlocks where item_key = 'theme_mint'), 'theme_mint missing';
+    assert exists (select 1 from public.room_unlocks where item_key = 'theme_buttercup'), 'theme_buttercup missing';
+    assert exists (select 1 from public.room_unlocks where item_key = 'theme_berry_milk'), 'theme_berry_milk missing';
+    assert exists (select 1 from public.room_unlocks where item_key = 'theme_rose_gold'), 'theme_rose_gold missing';
   end;
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';

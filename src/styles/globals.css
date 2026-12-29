@@ -2355,3 +2355,24 @@ textarea {
     padding: 1rem;
   }
 }
+
+.avatar-crop-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--card2);
+  border: 1.5px solid var(--line);
+  touch-action: none;
+  cursor: grab;
+}
+.avatar-crop-stage:active {
+  cursor: grabbing;
+}
+.avatar-crop-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  box-shadow: 0 0 0 999px color-mix(in srgb, var(--ink) 45%, transparent);
+  border: 2.5px solid var(--on-primary);
+}

@@ -261,6 +261,11 @@ export function collectMediaRefs(tables: Record<string, Record<string, unknown>[
   }
 
   for (const row of tables.selfies ?? []) add('selfies', row.storage_path, 'selfies')
+  for (const row of tables.profiles ?? []) {
+    if (typeof row.avatar === 'string' && row.avatar.startsWith('avatars/')) {
+      add('memories', row.avatar, 'profiles')
+    }
+  }
   for (const row of tables.notes ?? []) add('memories', row.photo_path, 'notes')
   for (const row of tables.letters ?? []) add('memories', row.photo_path, 'letters')
   for (const row of tables.timeline_events ?? []) add('memories', row.photo_path, 'timeline_events')

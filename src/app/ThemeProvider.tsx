@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ACCENT_THEMES, type AccentThemeId } from '../lib/surprises'
+import { ACCENT_THEMES, accentThemeFor, type AccentThemeId } from '../lib/surprises'
 
 export type ThemeMode = 'auto' | 'light' | 'night'
 interface ThemeValue {
@@ -53,16 +53,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.dataset.theme = resolved
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolved === 'night' ? '#2B2234' : '#FFF8F0')
-  }, [resolved])
-
-  useEffect(() => {
     if (accent === 'blush') {
       delete document.documentElement.dataset.accent
     } else {
       document.documentElement.dataset.accent = accent
     }
-  }, [accent])
+    const def = accentThemeFor(accent)
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', resolved === 'night' ? def.darkBg : def.lightBg)
+  }, [resolved, accent])
 
   const value = useMemo<ThemeValue>(
     () => ({

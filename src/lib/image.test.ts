@@ -1,5 +1,16 @@
 import { vi } from 'vitest'
-import { compressImage, fitWithin, imageExtensionFor, ImageError, isPhotoFile, prepareSelfie, SELFIE_MAX_BYTES } from './image'
+import {
+  AVATAR_SIZE_PX,
+  compressImage,
+  computeCropRect,
+  cropAndCompressAvatar,
+  fitWithin,
+  imageExtensionFor,
+  ImageError,
+  isPhotoFile,
+  prepareSelfie,
+  SELFIE_MAX_BYTES,
+} from './image'
 
 vi.mock('heic2any', () => ({
   default: vi.fn(async () => new Blob(['converted'], { type: 'image/jpeg' })),
@@ -81,6 +92,48 @@ describe('photo helpers and C6 Safari WebP->PNG fallback', () => {
       expect(requestedMimes[1]).toBe('image/jpeg')
       expect(out.type).toBe('image/jpeg')
       expect(out.name).toBe('holiday.jpg')
+    } finally {
+      globalThis.createImageBitmap = origCreateImageBitmap
+      HTMLCanvasElement.prototype.getContext = origGetContext
+      HTMLCanvasElement.prototype.toBlob = origToBlob
+    }
+  })
+})
+
+describe('avatar crop & ultra-compact compression', () => {
+  it('computes a square crop strictly inside wide, tall, zoomed, and edge-clamped images', () => {
+    expect(computeCropRect(2000, 1000, 0, 0, 1)).toEqual({ sx: 500, sy: 0, sw: 1000, sh: 1000 })
+    expect(computeCropRect(2000, 1000, -1, 0, 1)).toEqual({ sx: 0, sy: 0, sw: 1000, sh: 1000 })
+    expect(computeCropRect(2000, 1000, 5, 0, 1)).toEqual({ sx: 1000, sy: 0, sw: 1000, sh: 1000 })
+    expect(computeCropRect(1000, 2000, 0, 0, 2)).toEqual({ sx: 250, sy: 750, sw: 500, sh: 500 })
+  })
+
+  it('crops to 192x192 and compresses to compact WebP', async () => {
+    const drawImage = vi.fn()
+    const origCreateImageBitmap = globalThis.createImageBitmap
+    const origGetContext = HTMLCanvasElement.prototype.getContext
+    const origToBlob = HTMLCanvasElement.prototype.toBlob
+
+    globalThis.createImageBitmap = vi.fn(async () => ({
+      width: 2400,
+      height: 1200,
+      close: vi.fn(),
+    })) as unknown as typeof createImageBitmap
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
+      drawImage,
+      imageSmoothingEnabled: false,
+      imageSmoothingQuality: 'low',
+    })) as unknown as typeof HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.toBlob = function (cb: BlobCallback, type?: string) {
+      if (type === 'image/webp') cb(new Blob(['webp'], { type: 'image/webp' }))
+      else cb(new Blob(['jpg'], { type: 'image/jpeg' }))
+    }
+
+    try {
+      const out = await cropAndCompressAvatar(file('portrait.png', 'image/png', 2000), { panX: -1, panY: 0, zoom: 1 })
+      expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 1200, 1200, 0, 0, AVATAR_SIZE_PX, AVATAR_SIZE_PX)
+      expect(out.type).toBe('image/webp')
+      expect(out.name).toBe('avatar.webp')
     } finally {
       globalThis.createImageBitmap = origCreateImageBitmap
       HTMLCanvasElement.prototype.getContext = origGetContext

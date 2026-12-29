@@ -160,102 +160,116 @@ export interface LoveNoteUnlockDef {
 }
 
 /**
- * 4 hidden romantic love notes unlocked automatically via `evaluate_room_unlocks()` in `0030`.
+ * 4 hidden notes written by the shared pet (e.g. Junie) in their own cute words,
+ * unlocked automatically via `evaluate_room_unlocks()` in `0030`/`0031`.
+ * Use `formatLoveNoteBody(note, petName)` when displaying so the live pet name appears.
  */
 export const LOVE_NOTE_UNLOCKS: readonly LoveNoteUnlockDef[] = [
   {
     key: 'love_note_1',
     emoji: '💌',
-    title: 'For the Spark',
+    title: 'First Pawprint Note',
     milestoneText: '50 stars or 2 confirmed selfies',
-    body: 'We started this little home just to stay close in the small moments. Already, your smiles and tiny check-ins are my favorite notification in the whole world. Thank you for showing up with your whole warm heart.',
+    body: 'Woof! It is {pet}! I tucked this little note under my cozy rug just to say how happy my tail gets whenever you two show up for each other. Every tiny hello makes this whole little home glow warmer!',
   },
   {
     key: 'love_note_2',
     emoji: '💗',
-    title: 'For Showing Up',
+    title: 'From Your Favorite Pup',
     milestoneText: '150 stars or a 7-day streak',
-    body: 'A hundred and fifty stars of laughter, sleepy hellos, and choosing each other on purpose. Every time I open this corner, I fall a little softer for the cozy rhythm we are building together.',
+    body: 'A hundred and fifty stars already? I did three happy zoomies around the table! Thank you two for leaving so many sweet notes and smiles here—you are officially my favorite cozy duo in the whole universe. — {pet}',
   },
   {
     key: 'love_note_3',
     emoji: '🌙',
     title: 'Under the Same Moon',
     milestoneText: '350 stars or 30 days of us',
-    body: 'No matter how loud the day gets or how many miles sit between us, this little page is proof that my favorite place on earth will always be wherever you are.',
+    body: 'Whenever I peek out the window at night, I know you two are looking up at the very same moon. I promise to keep guarding your memories, napping by your door, and cheering for every hug until I am an old sleepy pup. Love, {pet}',
   },
   {
     key: 'love_note_4',
     emoji: '💖',
-    title: 'Forever Keepsake',
+    title: 'Forever Keepsake from Me',
     milestoneText: '750 stars or 100 days of us',
-    body: 'Look at everything we saved here—hundreds of stars, sweet notes, whispered wishes, and tiny adventures. If I could choose a thousand lifetimes, I would still build this little home with you in every single one.',
+    body: 'Look at everything we built together—hundreds of stars, little notes, whispered wishes, and happy days. I am just a tiny furry mascot, but my pawprint heart knows a forever love when I see one. Big wet nose boops to both of you! — {pet}',
   },
 ]
 
-export type AccentThemeId = 'blush' | 'lavender' | 'mint' | 'peach' | 'sky' | 'rose_gold'
+export function formatLoveNoteBody(note: Pick<LoveNoteUnlockDef, 'body'>, petName?: string | null): string {
+  const safeName = petName?.trim() || 'Biscuit'
+  return note.body.replaceAll('{pet}', safeName)
+}
+
+export type AccentThemeId = 'blush' | 'lavender' | 'mint' | 'buttercup' | 'berry_milk' | 'rose_gold'
 
 export interface AccentThemeDef {
   id: AccentThemeId
   label: string
-  emoji: string
   unlockKey: string | null
   milestoneText: string
   swatch: string
+  lightBg: string
+  darkBg: string
 }
 
 /**
- * Accent palettes matching `profiles_accent_theme_valid` & `evaluate_room_unlocks()` in `0030`.
- * `'blush'` is unlocked by default for everyone.
+ * Full custom themes matching `profiles_accent_theme_valid` & `evaluate_room_unlocks()` in `0031`.
+ * `'blush'` and `'lavender'` are unlocked by default for everyone (2 default themes).
  */
 export const ACCENT_THEMES: readonly AccentThemeDef[] = [
   {
     id: 'blush',
     label: 'Blush Rose',
-    emoji: '🌸',
     unlockKey: null,
-    milestoneText: 'Always unlocked',
+    milestoneText: 'Unlocked by default',
     swatch: '#B34065',
+    lightBg: '#FFF8F0',
+    darkBg: '#2B2234',
   },
   {
     id: 'lavender',
     label: 'Lavender Dream',
-    emoji: '💜',
-    unlockKey: 'theme_lavender',
-    milestoneText: '50 stars or pet level 2',
-    swatch: '#6A47B5',
+    unlockKey: null,
+    milestoneText: 'Unlocked by default',
+    swatch: '#5D38AB',
+    lightBg: '#F6F2FF',
+    darkBg: '#1D1831',
   },
   {
     id: 'mint',
     label: 'Soft Mint',
-    emoji: '🌿',
     unlockKey: 'theme_mint',
-    milestoneText: '100 stars or 3-day streak',
-    swatch: '#1F6E58',
+    milestoneText: '50 stars or 3-day streak',
+    swatch: '#18644D',
+    lightBg: '#F1FBF6',
+    darkBg: '#132421',
   },
   {
-    id: 'peach',
-    label: 'Warm Peach',
-    emoji: '🍑',
-    unlockKey: 'theme_peach',
-    milestoneText: '200 stars or pet level 4',
-    swatch: '#A34422',
+    id: 'buttercup',
+    label: 'Buttercup Honey',
+    unlockKey: 'theme_buttercup',
+    milestoneText: '100 stars or pet level 3',
+    swatch: '#8C4A0B',
+    lightBg: '#FFFBF0',
+    darkBg: '#292014',
   },
   {
-    id: 'sky',
-    label: 'Pastel Sky',
-    emoji: '☁️',
-    unlockKey: 'theme_sky',
-    milestoneText: '350 stars or 7-day streak',
-    swatch: '#235D94',
+    id: 'berry_milk',
+    label: 'Berry Milkshake',
+    unlockKey: 'theme_berry_milk',
+    milestoneText: '250 stars or 7-day streak',
+    swatch: '#9E2767',
+    lightBg: '#FFF4F9',
+    darkBg: '#2B1726',
   },
   {
     id: 'rose_gold',
     label: 'Rose Gold',
-    emoji: '✨',
     unlockKey: 'theme_rose_gold',
-    milestoneText: '600 stars or 100 days of us',
-    swatch: '#943E54',
+    milestoneText: '500 stars or 100 days of us',
+    swatch: '#8C3548',
+    lightBg: '#FCF5F3',
+    darkBg: '#281C1F',
   },
 ]
 
@@ -270,10 +284,10 @@ export interface StarMilestone {
  * Milestone ladder (NO shop, NO spending — stars only drive levels and automatic unlocks).
  */
 export const STAR_LADDER: readonly StarMilestone[] = [
-  { stars: 50, label: 'Twinkling Start', rewardHint: 'Fairy lights, Love Note #1 & Lavender Dream', emoji: '✨' },
-  { stars: 100, label: 'Warm Glow', rewardHint: 'Window plant & Soft Mint palette', emoji: '🪴' },
-  { stars: 250, label: 'Starry Keepsake', rewardHint: 'Cloud mobile & Stargazers badge', emoji: '☁️' },
-  { stars: 500, label: 'Golden Constellation', rewardHint: 'Tiny scarf for Biscuit', emoji: '🧣' },
+  { stars: 50, label: 'Twinkling Start', rewardHint: 'Fairy lights, Pawprint Note #1 & Soft Mint theme', emoji: '✨' },
+  { stars: 100, label: 'Warm Glow', rewardHint: 'Window plant & Buttercup Honey theme', emoji: '🪴' },
+  { stars: 250, label: 'Starry Keepsake', rewardHint: 'Cloud mobile, Berry Milkshake theme & Stargazers badge', emoji: '☁️' },
+  { stars: 500, label: 'Golden Constellation', rewardHint: 'Tiny scarf for your pup & Rose Gold theme', emoji: '🧣' },
   { stars: 1000, label: 'Moonlight Home', rewardHint: 'Moon lamp for the room', emoji: '🌙' },
 ]
 
@@ -350,7 +364,7 @@ export function unlockableMetaFor(key: string): { label: string; emoji: string; 
   const note = loveNoteFor(key)
   if (note) return { label: note.title, emoji: note.emoji, kind: 'love_note' }
   const theme = accentThemeByUnlockKey(key)
-  if (theme) return { label: `${theme.label} palette`, emoji: theme.emoji, kind: 'theme' }
+  if (theme) return { label: `${theme.label} theme`, emoji: '🎨', kind: 'theme' }
   return null
 }
 

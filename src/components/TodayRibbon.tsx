@@ -40,8 +40,8 @@ export function TodayRibbon({ layout = 'ribbon' }: { layout?: 'ribbon' | 'cards'
                 </span>
                 {chip.people ? (
                   <span className="flex gap-1.5">
-                    <Avatar name={myName} role={profile.role} done={chip.people.me} size={cards ? 32 : 26} />
-                    {other && <Avatar name={otherName} role={other.role} done={chip.people.other === true} unknown={chip.people.other === null} size={cards ? 32 : 26} />}
+                    <Avatar name={myName} role={profile.role} avatar={profile.avatar} done={chip.people.me} size={cards ? 32 : 26} />
+                    {other && <Avatar name={otherName} role={other.role} avatar={other.avatar} done={chip.people.other === true} unknown={chip.people.other === null} size={cards ? 32 : 26} />}
                   </span>
                 ) : (
                   <span aria-hidden="true" className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ${chip.done ? 'bg-primary text-on-primary' : 'border-2 border-dashed border-line'}`}>

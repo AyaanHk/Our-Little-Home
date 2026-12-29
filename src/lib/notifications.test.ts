@@ -284,14 +284,14 @@ describe('buildNotifications', () => {
       events: [
         { id: 'e-bdg', type: 'badge_earned', actor_id: 'other', payload: { badge_key: 'first_selfie' }, created_at: NOW.toISOString() },
         { id: 'e-ln', type: 'room_unlock', actor_id: 'other', payload: { item_key: 'love_note_1' }, created_at: NOW.toISOString() },
-        { id: 'e-th', type: 'room_unlock', actor_id: 'other', payload: { item_key: 'theme_lavender' }, created_at: NOW.toISOString() },
+        { id: 'e-th', type: 'room_unlock', actor_id: 'other', payload: { item_key: 'theme_mint' }, created_at: NOW.toISOString() },
       ],
     })
     const list = buildNotifications(corner, names, 'me', 'UTC', NOW)
     expect(list.some((i) => i.key === 'notif-surprise-box-2026-12-16' && i.unread && i.to === PATHS.surprise)).toBe(true)
     expect(list.some((i) => i.key === 'notif-badge-first_selfie' && i.to === PATHS.badges)).toBe(true)
     expect(list.some((i) => i.key === 'notif-unlock-love_note_1' && i.to === PATHS.unlockables)).toBe(true)
-    expect(list.some((i) => i.key === 'notif-unlock-theme_lavender' && i.to === PATHS.unlockables)).toBe(true)
+    expect(list.some((i) => i.key === 'notif-unlock-theme_mint' && i.to === PATHS.unlockables)).toBe(true)
   })
 
   it('persists per-device bell last-opened timestamp and generates spoiler-free push titles', () => {

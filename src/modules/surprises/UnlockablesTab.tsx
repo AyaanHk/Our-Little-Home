@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { markLocalProfileWrite, useAuth } from '../../app/AuthProvider'
-import { useRealtimeTables } from '../../app/CornerData'
+import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useTheme } from '../../app/ThemeProvider'
 import { useToast } from '../../app/Toast'
 import { LoadError } from '../../components/LoadError'
@@ -12,6 +12,7 @@ import { supabase } from '../../lib/supabase'
 import {
   ACCENT_THEMES,
   LOVE_NOTE_UNLOCKS,
+  formatLoveNoteBody,
   type AccentThemeId,
   type LoveNoteUnlockDef,
 } from '../../lib/surprises'
@@ -38,11 +39,14 @@ async function fetchUnlocks(): Promise<string[]> {
 }
 
 export function UnlockablesTab() {
-  const { profile, refresh } = useAuth()
-  const { accent, setAccent } = useTheme()
+  const { profile, settings, refresh } = useAuth()
+  const { data: corner } = useCornerData()
+  const { accent, resolved, setAccent } = useTheme()
   const toast = useToast()
   const [openNote, setOpenNote] = useState<LoveNoteUnlockDef | null>(null)
   const [savingTheme, setSavingTheme] = useState<AccentThemeId | null>(null)
+
+  const petName = corner?.pet?.name?.trim() || settings?.pet_name?.trim() || 'Biscuit'
 
   const load = useLoad(
     useCallback(() => fetchUnlocks(), []),
@@ -53,7 +57,7 @@ export function UnlockablesTab() {
   const unlockedSet = new Set(load.data ?? [])
   const currentAccent = accent
 
-  async function applyAccent(themeId: AccentThemeId) {
+  async function applyTheme(themeId: AccentThemeId) {
     if (!profile) return
     setSavingTheme(themeId)
     setAccent(themeId)
@@ -71,7 +75,7 @@ export function UnlockablesTab() {
     softHaptic()
     await refresh()
     const label = ACCENT_THEMES.find((t) => t.id === themeId)?.label ?? themeId
-    toast.show({ message: `Palette switched to ${label} ✨` })
+    toast.show({ message: `Theme switched to ${label}` })
   }
 
   if (load.loading && !load.data) {
@@ -95,8 +99,10 @@ export function UnlockablesTab() {
       <section className="card flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-heading text-xl font-semibold">Hidden Love Notes</h2>
-            <p className="text-sm text-ink-soft">Sealed romantic envelopes that open automatically as we reach milestones.</p>
+            <h2 className="font-heading text-xl font-semibold">Hidden Notes from {petName}</h2>
+            <p className="text-sm text-ink-soft">
+              Secret little envelopes {petName} tucked away for you two as you reach milestones.
+            </p>
           </div>
           <span className="rounded-full bg-card2 px-3 py-1 text-xs font-bold text-ink">
             {noteUnlockedCount} / {LOVE_NOTE_UNLOCKS.length}
@@ -132,7 +138,7 @@ export function UnlockablesTab() {
                 <div>
                   <p className="font-heading text-base font-semibold text-ink">{note.title}</p>
                   <p className="text-xs text-ink-soft">
-                    {unlocked ? 'Unlocked for both of you 💗' : note.milestoneText}
+                    {unlocked ? `Written by ${petName} for both of you` : note.milestoneText}
                   </p>
                 </div>
               </button>
@@ -143,14 +149,17 @@ export function UnlockablesTab() {
 
       <section className="card flex flex-col gap-3">
         <div>
-          <h2 className="font-heading text-xl font-semibold">Bonus Accent Palettes</h2>
-          <p className="text-sm text-ink-soft">Pastel color themes unlocked by stars, streaks, and days of us — no shopping needed.</p>
+          <h2 className="font-heading text-xl font-semibold">Custom Themes</h2>
+          <p className="text-sm text-ink-soft">
+            Full color themes that transform the whole app in both Day and Night mode — no shopping needed.
+          </p>
         </div>
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
           {ACCENT_THEMES.map((theme) => {
             const unlocked = theme.unlockKey === null || unlockedSet.has(theme.unlockKey)
             const active = currentAccent === theme.id
+            const bgPreview = resolved === 'night' ? theme.darkBg : theme.lightBg
             return (
               <div
                 key={theme.id}
@@ -161,15 +170,20 @@ export function UnlockablesTab() {
                 <div className="flex items-center gap-2.5">
                   <span
                     className="accent-swatch-dot shrink-0"
-                    style={{ backgroundColor: theme.swatch }}
+                    style={{
+                      background: `linear-gradient(135deg, ${theme.swatch} 55%, ${bgPreview} 55%)`,
+                    }}
                     aria-hidden="true"
                   />
                   <div className="min-w-0">
-                    <p className="truncate font-heading text-sm font-semibold text-ink">
-                      <span aria-hidden="true" className="mr-1">{theme.emoji}</span>
-                      {theme.label}
+                    <p className="truncate font-heading text-sm font-semibold text-ink">{theme.label}</p>
+                    <p className="text-xs text-ink-soft">
+                      {unlocked
+                        ? theme.unlockKey === null
+                          ? 'Unlocked by default'
+                          : 'Unlocked'
+                        : theme.milestoneText}
                     </p>
-                    <p className="text-xs text-ink-soft">{unlocked ? 'Unlocked' : theme.milestoneText}</p>
                   </div>
                 </div>
                 {unlocked ? (
@@ -177,14 +191,14 @@ export function UnlockablesTab() {
                     type="button"
                     aria-pressed={active}
                     disabled={savingTheme === theme.id || active}
-                    onClick={() => void applyAccent(theme.id)}
+                    onClick={() => void applyTheme(theme.id)}
                     className={`${active ? 'btn-primary' : 'btn-soft'} w-full !min-h-[44px] !px-3 text-sm`}
                   >
                     {active ? 'Active ✓' : savingTheme === theme.id ? 'Applying…' : 'Apply'}
                   </button>
                 ) : (
                   <span className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-card px-3 text-xs font-semibold text-ink-soft">
-                    🔒 Locked
+                    Locked
                   </span>
                 )}
               </div>
@@ -237,9 +251,13 @@ export function UnlockablesTab() {
         {openNote && (
           <div className="flex flex-col gap-4">
             <div className="love-note-envelope p-5">
-              <p className="font-hand text-2xl leading-relaxed text-ink">{openNote.body}</p>
+              <p className="font-hand text-2xl leading-relaxed text-ink">
+                {formatLoveNoteBody(openNote, petName)}
+              </p>
             </div>
-            <p className="text-xs text-ink-soft">Unlocked by: {openNote.milestoneText}</p>
+            <p className="text-xs text-ink-soft">
+              Signed by {petName} · Unlocked by: {openNote.milestoneText}
+            </p>
             <button type="button" onClick={() => setOpenNote(null)} className="btn-primary self-end">
               Keep close 💗
             </button>

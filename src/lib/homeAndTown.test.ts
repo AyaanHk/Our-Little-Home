@@ -312,14 +312,14 @@ describe('"Today" feed', () => {
         { id: 's1', type: 'surprise_opened', actor_id: OTHER, payload: { kind: 'compliment' }, created_at: NOW.toISOString() },
         { id: 'b1', type: 'badge_earned', actor_id: ME, payload: { badge_key: 'first_selfie' }, created_at: NOW.toISOString() },
         { id: 'u1', type: 'room_unlock', actor_id: ME, payload: { item_key: 'love_note_1' }, created_at: NOW.toISOString() },
-        { id: 'u2', type: 'room_unlock', actor_id: ME, payload: { item_key: 'theme_lavender' }, created_at: NOW.toISOString() },
+        { id: 'u2', type: 'room_unlock', actor_id: ME, payload: { item_key: 'theme_mint' }, created_at: NOW.toISOString() },
       ],
     })
     expect(buildFeed(d, names, ME, 'UTC', NOW)).toEqual([
       { key: 'event-s1', emoji: '🎁', text: "Moonie opened today's Daily Surprise Box", to: PATHS.surprise },
       { key: 'event-b1', emoji: '📸', text: 'Earned badge: First Smile Together!', to: PATHS.badges },
-      { key: 'event-u1', emoji: '💌', text: 'Unlocked love note: For the Spark!', to: PATHS.unlockables },
-      { key: 'event-u2', emoji: '💜', text: 'Unlocked Lavender Dream palette!', to: PATHS.unlockables },
+      { key: 'event-u1', emoji: '💌', text: 'Unlocked love note: First Pawprint Note!', to: PATHS.unlockables },
+      { key: 'event-u2', emoji: '🎨', text: 'Unlocked Soft Mint theme!', to: PATHS.unlockables },
     ])
   })
 })

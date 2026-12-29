@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { markLocalProfileWrite, useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useTheme, type ThemeMode } from '../../app/ThemeProvider'
+import { Avatar, isAvatarPhotoPath } from '../../components/Avatar'
+import { AvatarCropSheet } from '../../components/AvatarCropSheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { getLastExportedAt, isExportReminderDue } from '../../lib/exportZip'
+import { makeUuid } from '../../lib/id'
+import { imageExtensionFor, isPhotoFile } from '../../lib/image'
 import {
   canPromptInstall,
   isStandalonePwa,
@@ -13,6 +17,7 @@ import {
 } from '../../lib/notifications'
 import { PATHS } from '../../lib/paths'
 import { getSoftSoundsEnabled, playSoftSound, setSoftSoundsEnabled } from '../../lib/sound'
+import { uploadWithRollback } from '../../lib/storage'
 import { supabase } from '../../lib/supabase'
 import { ACCENT_THEMES, type AccentThemeId } from '../../lib/surprises'
 import { formatShortDate } from '../../lib/time'
@@ -42,6 +47,8 @@ export function ProfileTab() {
   const [name, setName] = useState(profile?.display_name ?? '')
   const [nick, setNick] = useState(other?.nickname ?? '')
   const [avatar, setAvatar] = useState<string>(profile?.avatar ?? '')
+  const [cropFile, setCropFile] = useState<File | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [timezone, setTimezone] = useState<string>(profile?.timezone ?? 'UTC')
   const [skipPose, setSkipPose] = useState(Boolean(profile?.skip_pose_prompt))
   const [nameMessage, setNameMessage] = useState('')
@@ -111,6 +118,7 @@ export function ProfileTab() {
 
   async function saveAvatar(nextAvatar: string | null) {
     if (!profile) return
+    const previousAvatar = profile.avatar
     setAvatar(nextAvatar ?? '')
     setBusy(true)
     setAvatarMessage('')
@@ -120,11 +128,63 @@ export function ProfileTab() {
       .update({ avatar: nextAvatar })
       .eq('id', profile.id)
     if (error) {
-      setAvatar(profile.avatar ?? '')
+      setAvatar(previousAvatar ?? '')
       setAvatarMessage(SAVE_PROBLEM)
     } else {
+      if (previousAvatar && isAvatarPhotoPath(previousAvatar) && previousAvatar !== nextAvatar) {
+        await supabase.storage.from('memories').remove([previousAvatar]).catch(() => undefined)
+      }
       await refresh()
       setAvatarMessage('Avatar saved ☁️')
+    }
+    setBusy(false)
+  }
+
+  function handleAvatarFilePick(e: ChangeEvent<HTMLInputElement>) {
+    const picked = e.target.files?.[0] ?? null
+    e.target.value = ''
+    if (!picked) return
+    if (!isPhotoFile(picked)) {
+      setAvatarMessage('Please pick a photo (JPEG, PNG, WebP, or HEIC).')
+      return
+    }
+    setAvatarMessage('')
+    setCropFile(picked)
+  }
+
+  async function handleAvatarCropSave(cropped: File) {
+    if (!profile) return
+    const previousAvatar = profile.avatar
+    const ext = imageExtensionFor(cropped)
+    const path = `avatars/${profile.id}/${makeUuid()}.${ext}`
+    setBusy(true)
+    setAvatarMessage('')
+    markLocalProfileWrite()
+
+    const uploaded = await uploadWithRollback({
+      bucket: 'memories',
+      path,
+      file: cropped,
+      contentType: cropped.type || 'image/webp',
+      insertRow: async () => {
+        const { error } = await supabase
+          .from('profiles')
+          .update({ avatar: path })
+          .eq('id', profile.id)
+        return { error }
+      },
+    })
+
+    if (uploaded.error) {
+      setAvatarMessage(SAVE_PROBLEM)
+    } else {
+      if (previousAvatar && isAvatarPhotoPath(previousAvatar) && previousAvatar !== path) {
+        await supabase.storage.from('memories').remove([previousAvatar]).catch(() => undefined)
+      }
+      setAvatar(path)
+      setCropFile(null)
+      await refresh()
+      setAvatarMessage(`Profile photo saved (${Math.max(1, Math.round(cropped.size / 1024))} KB)`)
     }
     setBusy(false)
   }
@@ -179,17 +239,42 @@ export function ProfileTab() {
       </form>
 
       <section className="card flex flex-col gap-3">
-        <h2 className="text-xl font-semibold">Avatar emoji</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Avatar name={name || profile.display_name} role={profile.role} avatar={avatar || null} size={60} />
+            <div>
+              <h2 className="text-xl font-semibold">Avatar</h2>
+              <p className="text-xs text-ink-soft">Upload &amp; crop a tiny photo, pick an emoji, or keep your initial.</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,.heic,.heif"
+              className="hidden"
+              onChange={handleAvatarFilePick}
+            />
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => fileInputRef.current?.click()}
+              className="btn-primary !min-h-[44px] !px-4 text-sm"
+            >
+              Upload photo
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              aria-pressed={avatar === ''}
+              onClick={() => void saveAvatar(null)}
+              className={`pill-tab !min-h-[44px] ${avatar === '' ? 'bg-primary text-on-primary shadow-soft' : 'bg-card2'}`}
+            >
+              Initial only
+            </button>
+          </div>
+        </div>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Pick an avatar emoji">
-          <button
-            type="button"
-            disabled={busy}
-            aria-pressed={avatar === ''}
-            onClick={() => void saveAvatar(null)}
-            className={`pill-tab !min-h-[44px] ${avatar === '' ? 'bg-primary text-on-primary shadow-soft' : 'bg-card2'}`}
-          >
-            Initial only
-          </button>
           {AVATAR_EMOJIS.map((em) => {
             const active = avatar === em
             return (
@@ -211,6 +296,12 @@ export function ProfileTab() {
         </div>
         <p role="status" aria-live="polite" className="min-h-[1.25rem] text-sm text-ink-soft">{avatarMessage}</p>
       </section>
+
+      <AvatarCropSheet
+        file={cropFile}
+        onClose={() => setCropFile(null)}
+        onSave={handleAvatarCropSave}
+      />
 
       <form onSubmit={saveTimezone} className="card flex flex-col gap-3">
         <label className="flex flex-col gap-1 text-sm font-semibold">
@@ -275,7 +366,7 @@ const MODES: { id: ThemeMode; label: string }[] = [
 ]
 
 export function ThemeTab() {
-  const { mode, setMode, accent, setAccent } = useTheme()
+  const { mode, setMode, accent, resolved, setAccent } = useTheme()
   const { profile, refresh } = useAuth()
   const { data: corner } = useCornerData()
   const [softSounds, setSoftSounds] = useState<boolean>(getSoftSoundsEnabled)
@@ -284,7 +375,7 @@ export function ThemeTab() {
 
   const unlockedSet = new Set(corner?.unlockedItems ?? [])
 
-  async function pickAccent(id: AccentThemeId) {
+  async function pickTheme(id: AccentThemeId) {
     setAccent(id)
     setAccentMsg('')
     if (!profile) return
@@ -300,7 +391,7 @@ export function ThemeTab() {
     } else {
       playSoftSound('chime')
       await refresh()
-      setAccentMsg('Palette saved ✨')
+      setAccentMsg('Theme saved')
     }
   }
 
@@ -324,7 +415,7 @@ export function ThemeTab() {
 
       <section className="card flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-heading text-lg font-semibold">Accent palette</h2>
+          <h2 className="font-heading text-lg font-semibold">Custom Themes</h2>
           <Link to={PATHS.unlockables} className="text-xs font-semibold text-primary underline">
             See unlock milestones →
           </Link>
@@ -333,14 +424,15 @@ export function ThemeTab() {
           {ACCENT_THEMES.map((t) => {
             const unlocked = t.unlockKey === null || unlockedSet.has(t.unlockKey)
             const active = accent === t.id
+            const bgPreview = resolved === 'night' ? t.darkBg : t.lightBg
             return (
               <button
                 key={t.id}
                 type="button"
                 disabled={!unlocked || savingAccent}
                 aria-pressed={active}
-                onClick={() => void pickAccent(t.id)}
-                className={`flex min-h-[48px] items-center gap-2 rounded-2xl px-3 py-2 text-left text-sm font-semibold ${
+                onClick={() => void pickTheme(t.id)}
+                className={`flex min-h-[52px] items-center gap-2.5 rounded-2xl px-3 py-2 text-left text-sm font-semibold ${
                   active
                     ? 'bg-card2 ring-2 ring-primary'
                     : unlocked
@@ -350,11 +442,16 @@ export function ThemeTab() {
               >
                 <span
                   className="accent-swatch-dot shrink-0"
-                  style={{ backgroundColor: t.swatch }}
+                  style={{
+                    background: `linear-gradient(135deg, ${t.swatch} 55%, ${bgPreview} 55%)`,
+                  }}
                   aria-hidden="true"
                 />
-                <span className="truncate text-ink">
-                  {unlocked ? t.label : `🔒 ${t.label}`}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-ink">{t.label}</span>
+                  <span className="block text-[11px] font-normal text-ink-soft">
+                    {active ? 'Active' : unlocked ? (t.unlockKey === null ? 'Default' : 'Unlocked') : 'Locked'}
+                  </span>
                 </span>
               </button>
             )
