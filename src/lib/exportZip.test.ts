@@ -324,6 +324,7 @@ describe('exportZip', () => {
       { id: 'uid-a', role: 'a', displayName: 'Sunny' },
       {
         now: new Date('2026-12-28T02:00:00Z'),
+        daysOfUs: 7,
         fetchImpl: async () => new Response(new Uint8Array([1, 2, 3]), { status: 200 }),
       },
     )
@@ -370,7 +371,8 @@ describe('exportZip', () => {
     expect(entryNames).toContain('voice-notes/capsules/hello.webm')
     expect(entryNames).toContain('voice-notes/drawer/goodnight.webm')
 
-    // Expired selfie skip is documented in README.txt
+    // Expired selfie skip & Day milestone are documented in README.txt
     expect(readText('README.txt')).toContain('Expired selfie')
+    expect(readText('README.txt')).toContain('Milestone: Day 7 of us')
   })
 })

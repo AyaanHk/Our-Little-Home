@@ -19,7 +19,7 @@ import { buildBadges } from '../lib/badges'
 import { resolveSiteName } from '../lib/brand'
 import { daysOfUs, greetingEmojiFor, greetingFor } from '../lib/time'
 import { preferredName } from '../lib/names'
-import type { AccentThemeId } from '../lib/surprises'
+import { isAccentThemeUnlocked, type AccentThemeId } from '../lib/surprises'
 
 const NAV = [
   { to: '/', label: 'Home', emoji: '☁️', end: true },
@@ -29,6 +29,7 @@ const NAV = [
 ]
 
 const DESKTOP_PRIMARY_IDS = new Set(['daily-notes', 'show-up', 'reach-out', 'memories'])
+const MOBILE_PRIMARY_IDS = new Set(['reach-out', 'memories'])
 
 function Shell() {
   const { settings, profile } = useAuth()
@@ -41,10 +42,14 @@ function Shell() {
   const location = useLocation()
 
   useEffect(() => {
-    if (profile?.accent_theme) {
-      setAccent(profile.accent_theme as AccentThemeId)
+    if (!profile?.accent_theme) return
+    const next = profile.accent_theme as AccentThemeId
+    if (data && !isAccentThemeUnlocked(next, data.unlockedItems)) {
+      setAccent('blush')
+      return
     }
-  }, [profile?.accent_theme, setAccent])
+    setAccent(next)
+  }, [profile?.accent_theme, data, setAccent])
 
   useEffect(() => {
     setMoreOpen(false)
@@ -91,6 +96,10 @@ function Shell() {
   const secondaryActive = desktopSecondary.some(
     (m) => location.pathname === m.path || location.pathname.startsWith(`${m.path}/`),
   )
+  const mobileMoreBadgeTotal = MODULES.reduce(
+    (sum, m) => sum + (MOBILE_PRIMARY_IDS.has(m.id) ? 0 : (badges[m.id] ?? 0)),
+    0,
+  )
 
   const days = settings?.start_date && profile ? daysOfUs(settings.start_date, profile.timezone) : null
 
@@ -122,13 +131,21 @@ function Shell() {
         <nav aria-label="All places" className="app-desktop-nav mx-auto hidden max-w-5xl items-center gap-2 px-4 pb-2.5 md:flex">
           {desktopPrimary.map((m) => (
             <NavLink key={m.path} to={m.path} end={m.path === '/'} className="pill-tab shrink-0 whitespace-nowrap bg-card2">
-              <span aria-hidden="true" className="mr-1">{m.emoji}</span>
-              {m.name}
-              {badges[m.id] ? (
-                <span className="ml-1.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-on-primary">
-                  {badges[m.id]}
-                </span>
-              ) : null}
+              {({ isActive }) => (
+                <>
+                  <span aria-hidden="true" className="mr-1">{m.emoji}</span>
+                  {m.name}
+                  {badges[m.id] ? (
+                    <span
+                      className={`ml-1.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-bold ${
+                        isActive ? 'nav-badge-active' : 'bg-primary text-on-primary'
+                      }`}
+                    >
+                      {badges[m.id]}
+                    </span>
+                  ) : null}
+                </>
+              )}
             </NavLink>
           ))}
           <div ref={desktopMoreRef} className="relative shrink-0">
@@ -141,7 +158,11 @@ function Shell() {
             >
               <span>More places</span>
               {secondaryBadgeTotal > 0 && (
-                <span className="ml-1.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-on-primary">
+                <span
+                  className={`ml-1.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-bold ${
+                    secondaryActive ? 'nav-badge-active' : 'bg-primary text-on-primary'
+                  }`}
+                >
                   {secondaryBadgeTotal}
                 </span>
               )}
@@ -160,15 +181,23 @@ function Shell() {
                       }`
                     }
                   >
-                    <span className="flex items-center gap-2">
-                      <span aria-hidden="true">{m.emoji}</span>
-                      <span>{m.name}</span>
-                    </span>
-                    {badges[m.id] ? (
-                      <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-on-primary">
-                        {badges[m.id]}
-                      </span>
-                    ) : null}
+                    {({ isActive }) => (
+                      <>
+                        <span className="flex items-center gap-2">
+                          <span aria-hidden="true">{m.emoji}</span>
+                          <span>{m.name}</span>
+                        </span>
+                        {badges[m.id] ? (
+                          <span
+                            className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-bold ${
+                              isActive ? 'nav-badge-active' : 'bg-primary text-on-primary'
+                            }`}
+                          >
+                            {badges[m.id]}
+                          </span>
+                        ) : null}
+                      </>
+                    )}
                   </NavLink>
                 ))}
               </div>
@@ -203,10 +232,19 @@ function Shell() {
         <button
           type="button"
           onClick={() => setMoreOpen(true)}
-          className="app-bottom-nav-item flex min-h-[50px] min-w-0 flex-1 flex-col items-center justify-center rounded-full px-1 text-[11px] font-semibold leading-tight sm:min-h-[52px] sm:text-xs"
+          aria-label={mobileMoreBadgeTotal > 0 ? `More (${mobileMoreBadgeTotal} waiting)` : 'More'}
+          className="app-bottom-nav-item relative flex min-h-[50px] min-w-0 flex-1 flex-col items-center justify-center rounded-full px-1 text-[11px] font-semibold leading-tight sm:min-h-[52px] sm:text-xs"
         >
           <span aria-hidden="true" className="text-base leading-none sm:text-lg">✨</span>
           <span className="truncate">More</span>
+          {mobileMoreBadgeTotal > 0 && (
+            <span
+              aria-hidden="true"
+              className="absolute right-1.5 top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-on-primary"
+            >
+              {mobileMoreBadgeTotal > 9 ? '9+' : mobileMoreBadgeTotal}
+            </span>
+          )}
         </button>
       </nav>
 
@@ -214,9 +252,14 @@ function Shell() {
         <ul className="grid grid-cols-2 gap-2">
           {MODULES.map((m) => (
             <li key={m.id}>
-              <Link to={m.path} className="card2 flex min-h-[64px] items-center gap-2 rounded-2xl bg-card2 px-3 py-2 text-sm font-semibold">
+              <Link to={m.path} className="card2 relative flex min-h-[64px] items-center gap-2 rounded-2xl bg-card2 px-3 py-2 text-sm font-semibold">
                 <span aria-hidden="true" className="text-xl">{m.emoji}</span>
-                {m.name}
+                <span className="min-w-0 flex-1 leading-tight">{m.name}</span>
+                {badges[m.id] ? (
+                  <span className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-on-primary">
+                    {badges[m.id]}
+                  </span>
+                ) : null}
               </Link>
             </li>
           ))}

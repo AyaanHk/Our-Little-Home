@@ -2,26 +2,7 @@
 
 A cozy, private web app & installable phone PWA built for two. React + Vite + TypeScript + Tailwind CSS on the frontend, Supabase for sign-in, Postgres, Row Level Security, Realtime, Storage & Edge Functions, and GitHub Pages for hosting — everything runs on free plans.
 
-> **Current release:** version 0.8.3 (Phase 8 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, 8-bloom flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), Play Together (Know-Me Quiz, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), Surprises & Rewards (Stars, Unlockables, Daily Surprise Box, Badges), Settings Backup & Memories Export (.zip), offline PWA app shell, live Realtime + Presence, and optional Web Push notifications.
-
----
-
-## Screenshots
-
-### Desktop
-
-| Home Town (Day) | Reach Out | Our Little World |
-| :---: | :---: | :---: |
-| ![Desktop Home Town](docs/screenshots/desktop-home.png)![Desktop Home Town](docs/screenshots/desktop-home2.png) | ![Desktop Reach Out](docs/screenshots/desktop-reach-out.png)![Desktop Reach Out](docs/screenshots/desktop-reach-out2.png)  | ![Desktop Our Little World](docs/screenshots/desktop-world.png)![Desktop Our Little World](docs/screenshots/desktop-world2.png) |
-
-
-
-### Mobile
-
-| Home & Sky Header | Today's Selfie Booth | Reach Out & Flowers | Night Mode |
-| :---: | :---: | :---: | :---: |
-| ![Mobile Home](docs/screenshots/mobile-home.png) | ![Mobile Today's Booth](docs/screenshots/mobile-booth.png) | ![Mobile Reach Out](docs/screenshots/mobile-reach-out.png) | ![Mobile Night Mode](docs/screenshots/mobile-night.png) |
-
+> **Current release:** version 0.8.4 (Phase 8 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, 8-bloom flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), Play Together (Know-Me Quiz, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), Surprises & Rewards (Stars, Unlockables, Daily Surprise Box, Badges), Settings Backup & Memories Export (.zip), offline write queue & PWA app shell, live Realtime + Presence, and optional Web Push notifications.
 
 ---
 
@@ -130,6 +111,7 @@ Open **Supabase Dashboard → SQL Editor → New query**. Copy and paste each fi
 30. `supabase/migrations/0030_surprises_rewards_polish.sql` — Phase 8 Surprises & Rewards: adds `profiles.accent_theme`, `get_star_breakdown()`, safe `pick_daily_surprise_memory()`, `open_daily_surprise(date)`, updates `evaluate_room_unlocks()` (preserving all 10 `ROOM_ITEMS` + 4 love notes + 5 accent palettes), adds `sync_rewards()` (16 badges), adds `snapshot_surprises()` inside `get_corner_snapshot()`, and adds `daily_surprises` & `badges_earned` to `supabase_realtime`
 31. `supabase/migrations/0031_phase8_pet_voice_themes_avatar.sql` — Phase 8 polish: switches pre-written Daily Surprise lines to the shared pet's voice (e.g. Junie), upgrades custom themes to 2 defaults (`Blush Rose`, `Lavender Dream`) + 4 unlockable full themes (`Soft Mint`, `Buttercup Honey`, `Berry Milkshake`, `Rose Gold`), widens `profiles.avatar`, and adds `memories/avatars/<uid>/*` storage RLS policies
 32. `supabase/migrations/0032_progressive_unlocks_and_themes.sql` — Progressive long-term unlocks & new themes: switches default themes to `Blush Rose` & `Berry Milkshake`, adds `Cotton Candy` and pet-inspired `Pawprint Cozy` (Pet Level 15 only), scales pet XP to `250 XP/level`, and paces room items, accessories, hidden notes, themes, and badges for long-term shared use
+33. `supabase/migrations/0033_phase8_audit_hardening.sql` — Phase 8 audit hardening: enforces unlocked custom themes via BEFORE UPDATE trigger on `profiles` (resetting stale locked themes to `'blush'`), restricts `pick_daily_surprise_memory()` to `kind = 'sweet'` notes + `gratitude_items`, adds empty-timezone safety to `evaluate_room_unlocks()`/`sync_rewards()`, and prevents timing hints from partner's sealed future capsules
 
 ---
 
@@ -192,7 +174,8 @@ In **Supabase Dashboard → Edge Functions → Secrets**:
    - **Note if upgrading from v0.6.5:** Run migrations **`0023` through `0029`** in order in **SQL Editor → New query** (choose **Run with RLS**), then redeploy **`cleanup-selfies`** (**Verify JWT OFF**) and **`send-push`** (**Verify JWT ON**). Push notifications for Phase 7 modules start **opt-in (OFF)** by default in Settings → Notifications.
    - **Note if upgrading from v0.7.9:** Run **`supabase/migrations/0029_phase7_audit_hardening.sql`** in **SQL Editor → New query** (choose **Run with RLS**). No Edge Function code changed in `0.7.10` (redeploy `cleanup-selfies` and `send-push` only if you haven't redeployed them since `0023`/`0028`).
    - **Note if upgrading from v0.7.10:** Run **`supabase/migrations/0030_surprises_rewards_polish.sql`**, **`supabase/migrations/0031_phase8_pet_voice_themes_avatar.sql`**, and **`supabase/migrations/0032_progressive_unlocks_and_themes.sql`** in order in **SQL Editor → New query** (choose **Run with RLS**). If you use Web Push notifications or automated cleanup, also redeploy **`send-push`** (**Verify JWT ON**) and **`cleanup-selfies`** (**Verify JWT OFF**, now sweeping unused `memories/avatars/` photos) so the new `surprise|badge|unlock` tags and updated default push settings match your app (Push defaults **ON** for all Memories, Know-Me Quiz & Us Trivia, Adventures except Adventure Wheel, and all Surprises & Rewards; `This or That` and `Adventure Wheel` remain optional).
-   - **Note if upgrading from v0.8.2:** Run **`supabase/migrations/0032_progressive_unlocks_and_themes.sql`** in **SQL Editor → New query** (choose **Run with RLS**). No Edge Function changes are needed for `0.8.3`.
+   - **Note if upgrading from v0.8.2:** Run **`supabase/migrations/0032_progressive_unlocks_and_themes.sql`** and **`supabase/migrations/0033_phase8_audit_hardening.sql`** in order in **SQL Editor → New query** (choose **Run with RLS**). No Edge Function changes are needed for `0.8.3`–`0.8.4`.
+   - **Note if upgrading from v0.8.3:** Run **`supabase/migrations/0033_phase8_audit_hardening.sql`** in **SQL Editor → New query** (choose **Run with RLS**). No Edge Function changes are needed for `0.8.4`.
 
 ---
 
@@ -245,6 +228,15 @@ Open **Settings → Backup & Export** for two separate ZIP options:
 4. **To restore:** Unzip your full backup archive (`our-little-home-backup-YYYY-MM-DD.zip`), import any needed `data/*.json` rows via Supabase Table Editor or SQL, and upload the files from `media/` back into their matching private Storage buckets (`selfies`, `memories`, `voice`).
 
 > **Reminder when zipping this project folder:** Always exclude `.env`, `.env.local`, `*.personal.*`, `_test_tools/`, `dist/`, `node_modules/`, `.git/`, and `*.zip` so secrets never leak.
+
+---
+
+## Troubleshooting
+- **Supabase paused after inactivity / GitHub Actions 60-day schedule pause:** The included `.github/workflows/keepalive.yml` pings Supabase every 3 days, **but GitHub automatically pauses scheduled workflows after 60 days with no commits.** To prevent pausing:
+  1. Either make a tiny commit or click **Actions → Keep Supabase awake → Run workflow** once every ~60 days, **or**
+  2. Set up a free external cron monitor (such as Cron-job.org or UptimeRobot) sending `POST $SUPABASE_URL/rest/v1/rpc/ping` with your `apikey: $SUPABASE_ANON_KEY` header every few days.
+- **Can't sign in or forgot password:** Use the built-in **Settings → Security → Password help** flow from the other person's account, or reset the password in **Supabase Dashboard → Authentication → Users**.
+- **Photos not uploading (especially iPhone HEIC):** Photos are converted to JPEG/WebP in your browser automatically. If a photo fails, check your internet connection, confirm it's under 25 MB, and ensure Storage policies from migrations `0001`–`0033` are applied.
 
 ---
 

@@ -20,6 +20,7 @@ import {
   type JarItem,
   type Note,
 } from '../../lib/notes'
+import { enqueueOfflineAction, isLikelyOfflineError } from '../../lib/offlineQueue'
 import { rand } from '../../lib/rand'
 import { scrollPanelIntoView } from '../../lib/scrollIntoView'
 import { supabase } from '../../lib/supabase'
@@ -72,7 +73,17 @@ export function isLongJarNote(body: string): boolean {
   return body.trim().length > 120 || body.split('\n').length > 3
 }
 
-function JarEntryForm({ kind, senderName, onAdded }: { kind: GratitudeKind; senderName: string; onAdded: () => Promise<void> }) {
+function JarEntryForm({
+  kind,
+  meId,
+  senderName,
+  onAdded,
+}: {
+  kind: GratitudeKind
+  meId: string
+  senderName: string
+  onAdded: () => Promise<void>
+}) {
   const { show } = useToast()
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
@@ -82,10 +93,23 @@ function JarEntryForm({ kind, senderName, onAdded }: { kind: GratitudeKind; send
     e.preventDefault()
     const trimmed = body.trim()
     if (!trimmed || busy) return
+    const queueJar = () => {
+      enqueueOfflineAction(meId, { kind: 'gratitude', body: trimmed, gratitudeKind: kind })
+      setBody('')
+      show({ message: "Saved offline — will drop into the jar when you're back ✨" })
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      queueJar()
+      return
+    }
     setBusy(true)
     const { error } = await supabase.from('gratitude_items').insert({ body: trimmed, kind })
     setBusy(false)
     if (error) {
+      if (isLikelyOfflineError(error)) {
+        queueJar()
+        return
+      }
       show({ message: SAVE_PROBLEM })
       return
     }
@@ -423,8 +447,8 @@ export function JarTab() {
         <EmptyState title="The jar is waiting">Drop a little thank-you or a sweet love note in the jar 💮</EmptyState>
       )}
 
-      <JarEntryForm kind="gratitude" senderName={preferredName(profile, 'Someone')} onAdded={loaded.reload} />
-      <JarEntryForm kind="love" senderName={preferredName(profile, 'Someone')} onAdded={loaded.reload} />
+      <JarEntryForm kind="gratitude" meId={meId} senderName={preferredName(profile, 'Someone')} onAdded={loaded.reload} />
+      <JarEntryForm kind="love" meId={meId} senderName={preferredName(profile, 'Someone')} onAdded={loaded.reload} />
 
       <Sheet
         open={detailOpen && Boolean(picked)}

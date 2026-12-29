@@ -157,7 +157,7 @@ export function AvatarCropSheet({ file, onClose, onSave }: AvatarCropSheetProps)
             type="button"
             aria-label="Move photo left"
             className="btn-soft !min-h-[44px] !min-w-[44px] !px-2 text-sm"
-            onClick={() => setPanX((v) => clamp(v - NUDGE_STEP, -1, 1))}
+            onClick={() => setPanX((v) => clamp(v + NUDGE_STEP, -1, 1))}
           >
             ←
           </button>
@@ -165,7 +165,7 @@ export function AvatarCropSheet({ file, onClose, onSave }: AvatarCropSheetProps)
             type="button"
             aria-label="Move photo up"
             className="btn-soft !min-h-[44px] !min-w-[44px] !px-2 text-sm"
-            onClick={() => setPanY((v) => clamp(v - NUDGE_STEP, -1, 1))}
+            onClick={() => setPanY((v) => clamp(v + NUDGE_STEP, -1, 1))}
           >
             ↑
           </button>
@@ -184,7 +184,7 @@ export function AvatarCropSheet({ file, onClose, onSave }: AvatarCropSheetProps)
             type="button"
             aria-label="Move photo down"
             className="btn-soft !min-h-[44px] !min-w-[44px] !px-2 text-sm"
-            onClick={() => setPanY((v) => clamp(v + NUDGE_STEP, -1, 1))}
+            onClick={() => setPanY((v) => clamp(v - NUDGE_STEP, -1, 1))}
           >
             ↓
           </button>
@@ -192,7 +192,7 @@ export function AvatarCropSheet({ file, onClose, onSave }: AvatarCropSheetProps)
             type="button"
             aria-label="Move photo right"
             className="btn-soft !min-h-[44px] !min-w-[44px] !px-2 text-sm"
-            onClick={() => setPanX((v) => clamp(v + NUDGE_STEP, -1, 1))}
+            onClick={() => setPanX((v) => clamp(v - NUDGE_STEP, -1, 1))}
           >
             →
           </button>

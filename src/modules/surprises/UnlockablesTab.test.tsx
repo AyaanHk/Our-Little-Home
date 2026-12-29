@@ -4,9 +4,10 @@ import { MemoryRouter } from 'react-router-dom'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { rpcMock, updateMock, setAccentMock, toastShowMock, refreshMock } = vi.hoisted(() => ({
+const { rpcMock, updateMock, updateErrState, setAccentMock, toastShowMock, refreshMock } = vi.hoisted(() => ({
   rpcMock: vi.fn(),
-  updateMock: vi.fn(() => ({ eq: async () => ({ error: null }) })),
+  updateErrState: { error: null as { message: string } | null },
+  updateMock: vi.fn(() => ({ eq: async () => ({ error: updateErrState.error }) })),
   setAccentMock: vi.fn(),
   toastShowMock: vi.fn(),
   refreshMock: vi.fn(async () => undefined),
@@ -49,6 +50,7 @@ describe('UnlockablesTab', () => {
 
   beforeEach(() => {
     rpcMock.mockReset()
+    updateErrState.error = null
     updateMock.mockClear()
     setAccentMock.mockClear()
     toastShowMock.mockClear()
@@ -99,7 +101,8 @@ describe('UnlockablesTab', () => {
     })
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('It is Junie!')
 
-    // Close dialog
+    // Close dialog (after checking stationery paper & pawprint signature)
+    expect(document.body.querySelector('.love-note-paper')?.textContent).toContain('— Junie')
     const closeBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Keep close'),
     )!
@@ -116,5 +119,39 @@ describe('UnlockablesTab', () => {
     expect(setAccentMock).toHaveBeenCalledWith('berry_milk')
     expect(updateMock).toHaveBeenCalledWith({ accent_theme: 'berry_milk' })
     expect(refreshMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('rolls back optimistic theme change when Supabase update fails and shows pet-voiced toast for pet_paws', async () => {
+    rpcMock.mockResolvedValue({
+      data: { unlocks: [{ item_key: 'theme_pet_paws' }] },
+      error: null,
+    })
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <UnlockablesTab />
+        </MemoryRouter>,
+      )
+    })
+
+    // Failure rolls back to previous accent ('blush')
+    updateErrState.error = { message: 'boom' }
+    const applyBtns = Array.from(container.querySelectorAll('button')).filter((b) => b.textContent?.trim() === 'Apply')
+    await act(async () => {
+      applyBtns[0].click()
+    })
+    expect(setAccentMock).toHaveBeenNthCalledWith(1, 'berry_milk')
+    expect(setAccentMock).toHaveBeenNthCalledWith(2, 'blush')
+
+    // Pet theme shows pet-voiced toast on success
+    updateErrState.error = null
+    toastShowMock.mockClear()
+    await act(async () => {
+      applyBtns[applyBtns.length - 1].click()
+    })
+    expect(toastShowMock).toHaveBeenCalledWith({
+      message: 'Woof! Junie curled up in your background! 🐾💗',
+    })
   })
 })

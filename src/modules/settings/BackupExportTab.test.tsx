@@ -12,6 +12,7 @@ const { exportMock, memoriesExportMock, toastShowMock } = vi.hoisted(() => ({
 vi.mock('../../app/AuthProvider', () => ({
   useAuth: () => ({
     profile: { id: 'me', display_name: 'Sunny', nickname: null, timezone: 'UTC', avatar: null, role: 'a' },
+    settings: { start_date: '2026-12-22' },
   }),
 }))
 
@@ -78,7 +79,7 @@ describe('BackupExportTab', () => {
 
     expect(container.textContent).toContain('Export our memories & media (.zip)')
     expect(container.textContent).toContain('without any website settings')
-    expect(container.textContent).toContain('haven’t downloaded a backup yet')
+    expect(container.textContent).toContain('monthly keepsake snapshot')
 
     const btn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Download our memories'),
@@ -93,7 +94,7 @@ describe('BackupExportTab', () => {
     expect(container.textContent).toContain('9')
     expect(container.textContent).toContain('4 keepsake file(s)')
     expect(container.textContent).toContain('Skipped 1 unavailable file')
-    expect(container.textContent).toContain('haven’t downloaded a backup yet')
+    expect(container.textContent).toContain('monthly keepsake snapshot')
     expect(toastShowMock).toHaveBeenCalled()
   })
 
@@ -119,8 +120,8 @@ describe('BackupExportTab', () => {
       root.render(<BackupExportTab />)
     })
 
-    expect(container.textContent).toContain('haven’t downloaded a backup yet')
-    expect(container.textContent).toContain('Sealed future letters/capsules and hidden partner')
+    expect(container.textContent).toContain('monthly keepsake snapshot')
+    expect(container.textContent).toContain('sealed future letters/capsules')
     expect(container.textContent).toContain('How to restore from a backup')
 
     const btn = Array.from(container.querySelectorAll('button')).find((b) =>

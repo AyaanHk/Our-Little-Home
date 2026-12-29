@@ -402,4 +402,38 @@ describe('buildNotifications', () => {
     expect(orig.close).toHaveBeenCalledTimes(1)
     expect(takenBack.close).not.toHaveBeenCalled()
   })
+
+  it('returns Response.error() for uncached static assets when offline instead of undefined', async () => {
+    const swSource = readFileSync('public/sw.js', 'utf8')
+    const listeners = new Map<string, (ev: unknown) => void>()
+    const mockSelf = {
+      addEventListener: (type: string, fn: (ev: unknown) => void) => listeners.set(type, fn),
+      skipWaiting: vi.fn(),
+      clients: { claim: vi.fn(), matchAll: vi.fn(async () => []) },
+      registration: { scope: 'https://example.test/our-little-home/' },
+    }
+    const mockCaches = {
+      open: async () => ({
+        match: async () => undefined,
+        put: async () => undefined,
+      }),
+    }
+    const mockFetch = vi.fn(async () => {
+      throw new Error('offline')
+    })
+    const errResponse = { type: 'error', status: 0 }
+    const mockResponse = { error: () => errResponse }
+
+    const runner = new Function('self', 'URL', 'setTimeout', 'caches', 'fetch', 'Response', swSource)
+    runner(mockSelf, URL, (fn: () => void) => { fn(); return 0 }, mockCaches, mockFetch, mockResponse)
+
+    const fetchHandler = listeners.get('fetch')
+    expect(fetchHandler).toBeTypeOf('function')
+    let resolved: unknown
+    fetchHandler!({
+      request: { method: 'GET', mode: 'cors', url: 'https://example.test/our-little-home/assets/lazy.js' },
+      respondWith: (p: Promise<unknown>) => { resolved = p },
+    })
+    expect(await resolved).toBe(errResponse)
+  })
 })

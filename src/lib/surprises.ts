@@ -314,7 +314,7 @@ export interface StarMilestone {
 export const STAR_LADDER: readonly StarMilestone[] = [
   { stars: 200, label: 'Twinkling Start', rewardHint: 'Fairy lights & Pawprint Note #1', emoji: '✨' },
   { stars: 1000, label: 'Warm Glow', rewardHint: 'Window plant, Rose Gold theme & Pawprint Note #2', emoji: '🪴' },
-  { stars: 2800, label: 'Starry Keepsake', rewardHint: 'Soft Mint theme & Pawprint Note #3 soon', emoji: '☁️' },
+  { stars: 2000, label: 'Starry Keepsake', rewardHint: 'Soft Mint theme unlocked ✨', emoji: '☁️' },
   { stars: 3500, label: 'Best Friends Forever', rewardHint: "Pet Level 15, Cotton Candy & your pet's Cozy Paws theme", emoji: '🐾' },
   { stars: 6000, label: 'Golden Constellation', rewardHint: 'Tiny scarf for your pup & Buttercup Honey theme', emoji: '🧣' },
   { stars: 10000, label: 'Moonlight Home', rewardHint: 'Moon lamp for the room & Lavender Dream theme', emoji: '🌙' },

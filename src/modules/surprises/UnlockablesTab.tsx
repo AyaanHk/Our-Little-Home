@@ -60,6 +60,7 @@ export function UnlockablesTab() {
 
   async function applyTheme(themeId: AccentThemeId) {
     if (!profile) return
+    const prevAccent = accent
     setSavingTheme(themeId)
     setAccent(themeId)
     markLocalProfileWrite()
@@ -69,15 +70,20 @@ export function UnlockablesTab() {
       .eq('id', profile.id)
     setSavingTheme(null)
     if (error) {
+      setAccent(prevAccent)
       toast.show({ message: SAVE_PROBLEM })
       return
     }
     playSoftSound('chime')
     softHaptic()
     await refresh()
-    const found = ACCENT_THEMES.find((t) => t.id === themeId)
-    const label = found ? formatAccentThemeLabel(found, petName) : themeId
-    toast.show({ message: `Theme switched to ${label}` })
+    if (themeId === 'pet_paws') {
+      toast.show({ message: `Woof! ${petName} curled up in your background! 🐾💗` })
+    } else {
+      const found = ACCENT_THEMES.find((t) => t.id === themeId)
+      const label = found ? formatAccentThemeLabel(found, petName) : themeId
+      toast.show({ message: `Theme switched to ${label}` })
+    }
   }
 
   if (load.loading && !load.data) {
@@ -157,7 +163,7 @@ export function UnlockablesTab() {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 md:grid-cols-3">
           {ACCENT_THEMES.map((theme) => {
             const unlocked = theme.unlockKey === null || unlockedSet.has(theme.unlockKey)
             const active = currentAccent === theme.id
@@ -166,13 +172,13 @@ export function UnlockablesTab() {
             return (
               <div
                 key={theme.id}
-                className={`flex flex-col justify-between gap-3 rounded-2xl p-3 sm:p-3.5 ${
+                className={`flex h-full flex-col justify-between gap-3 rounded-2xl p-3 sm:p-3.5 ${
                   active ? 'bg-card2 ring-2 ring-primary' : unlocked ? 'bg-bg' : 'bg-card2 opacity-75'
                 }`}
               >
-                <div className="flex items-start gap-2 sm:gap-2.5">
+                <div className="flex items-center gap-2 sm:gap-2.5">
                   <span
-                    className="accent-swatch-dot mt-0.5 shrink-0"
+                    className="accent-swatch-dot shrink-0"
                     style={{
                       background: `linear-gradient(135deg, ${theme.swatch} 55%, ${bgPreview} 55%)`,
                     }}
@@ -185,7 +191,7 @@ export function UnlockablesTab() {
                     <p className="mt-0.5 text-xs text-ink-soft">
                       {unlocked
                         ? theme.hasPetBackdrop
-                          ? `Unlocked · ${petName} peeks in background`
+                          ? 'Unlocked · Pet peeks in'
                           : theme.unlockKey === null
                             ? 'Unlocked by default'
                             : 'Unlocked'
@@ -257,13 +263,17 @@ export function UnlockablesTab() {
       >
         {openNote && (
           <div className="flex flex-col gap-4">
-            <div className="love-note-envelope p-5">
+            <div className="love-note-paper rounded-2xl p-5">
               <p className="font-hand text-2xl leading-relaxed text-ink">
                 {formatLoveNoteBody(openNote, petName)}
               </p>
+              <p className="mt-3 flex items-center justify-end gap-1.5 font-hand text-xl text-primary">
+                <span aria-hidden="true">🐾</span>
+                <span>— {petName}</span>
+              </p>
             </div>
             <p className="text-xs text-ink-soft">
-              Signed by {petName} · Unlocked by: {openNote.milestoneText}
+              Unlocked by: {openNote.milestoneText}
             </p>
             <button type="button" onClick={() => setOpenNote(null)} className="btn-primary self-end">
               Keep close 💗

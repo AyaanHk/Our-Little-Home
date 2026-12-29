@@ -49,7 +49,7 @@ export function PetThemeBackdrop() {
       <span className="absolute left-6 bottom-28 -rotate-6 text-sm opacity-25 md:bottom-12 md:left-8">💗</span>
       <PawIcon className="hidden md:block absolute right-10 top-52 rotate-12 text-line opacity-20" />
 
-      <div className="pet-backdrop-pup absolute bottom-20 left-2 w-16 opacity-35 md:bottom-4 md:left-auto md:right-5 md:w-24 md:opacity-45">
+      <div className="pet-backdrop-pup absolute bottom-20 left-2 w-16 opacity-20 md:bottom-4 md:left-auto md:right-5 md:w-24 md:opacity-25 xl:opacity-45">
         <Pup size={96} sleepy={sleepy} accessories={accessories} className="h-auto w-full" />
       </div>
     </div>

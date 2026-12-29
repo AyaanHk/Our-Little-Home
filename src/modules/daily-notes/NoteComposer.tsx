@@ -7,6 +7,7 @@ import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { formatPushTitle, sendPushNotice } from '../../lib/notifications'
 import { TAG_LABEL, type Note, type NoteKind, type WishTag } from '../../lib/notes'
+import { enqueueOfflineAction, isLikelyOfflineError } from '../../lib/offlineQueue'
 import { PATHS } from '../../lib/paths'
 import { supabase } from '../../lib/supabase'
 
@@ -78,6 +79,27 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
       return
     }
 
+    const canQueueOffline = !file && !(isWish && isDraft)
+    const queueNote = () => {
+      enqueueOfflineAction(profile.id, {
+        kind: 'note',
+        noteKind: kind,
+        body: trimmed,
+        tag: isWish ? tag : null,
+      })
+      setBody('')
+      setIsDraft(false)
+      setTag('tiny')
+      show({ message: "Saved offline — will sync when you're back 💗" })
+      onDone()
+    }
+
+    if (canQueueOffline && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setBusy(false)
+      queueNote()
+      return
+    }
+
     let uploadedPath: string | null = null
     if (file) {
       try {
@@ -121,6 +143,10 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
         await supabase.storage.from('memories').remove([uploadedPath])
       }
       setBusy(false)
+      if (canQueueOffline && isLikelyOfflineError(error)) {
+        queueNote()
+        return
+      }
       show({ message: SAVE_PROBLEM })
       return
     }

@@ -1,12 +1,14 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { rpcMock, refreshMock, toastShowMock, state } = vi.hoisted(() => ({
+const { rpcMock, refreshMock, toastShowMock, sendPushMock, state } = vi.hoisted(() => ({
   rpcMock: vi.fn(),
   refreshMock: vi.fn(async () => undefined),
   toastShowMock: vi.fn(),
+  sendPushMock: vi.fn(async () => undefined),
   state: { rows: [] as Array<Record<string, unknown>> },
 }))
 
@@ -24,6 +26,10 @@ vi.mock('../../app/CornerData', () => ({
 
 vi.mock('../../app/Toast', () => ({
   useToast: () => ({ show: toastShowMock }),
+}))
+
+vi.mock('../../lib/notifications', () => ({
+  sendPushNotice: sendPushMock,
 }))
 
 vi.mock('../../lib/supabase', () => ({
@@ -51,6 +57,7 @@ describe('DailySurpriseBoxTab', () => {
     rpcMock.mockReset()
     refreshMock.mockClear()
     toastShowMock.mockClear()
+    sendPushMock.mockClear()
     state.rows = []
     container = document.createElement('div')
     document.body.appendChild(container)
@@ -63,7 +70,7 @@ describe('DailySurpriseBoxTab', () => {
     vi.useRealTimers()
   })
 
-  it('unwraps today box via open_daily_surprise RPC, shows partner status, and keeps archive spoiler-free', async () => {
+  it('unwraps today box via open_daily_surprise RPC, shows together pill + hug shortcut, sends push, and keeps archive spoiler-free', async () => {
     const today = todayIn('UTC')
     state.rows = [
       {
@@ -75,8 +82,8 @@ describe('DailySurpriseBoxTab', () => {
       {
         id: 'today-1',
         day: today,
-        kind: 'compliment',
-        content: { title: 'Secret today', body: 'HIDDEN UNTIL UNWRAPPED', emoji: '💗', opened_by: ['other'] },
+        kind: 'challenge',
+        content: { title: 'Secret today', body: 'HIDDEN UNTIL UNWRAPPED', emoji: '💌', opened_by: ['other'] },
       },
     ]
 
@@ -86,7 +93,7 @@ describe('DailySurpriseBoxTab', () => {
           state.rows[0],
           {
             ...state.rows[1],
-            content: { title: 'Secret today', body: 'UNWRAPPED SWEETNESS', emoji: '💗', opened_by: ['other', 'me'] },
+            content: { title: 'Secret today', body: 'UNWRAPPED SWEETNESS', emoji: '💌', opened_by: ['other', 'me'] },
           },
         ]
         return { data: state.rows[1], error: null }
@@ -95,7 +102,11 @@ describe('DailySurpriseBoxTab', () => {
     })
 
     await act(async () => {
-      root.render(<DailySurpriseBoxTab />)
+      root.render(
+        <MemoryRouter>
+          <DailySurpriseBoxTab />
+        </MemoryRouter>,
+      )
     })
 
     expect(container.textContent).toContain('Tap to unwrap!')
@@ -111,7 +122,9 @@ describe('DailySurpriseBoxTab', () => {
 
     expect(rpcMock).toHaveBeenCalledWith('open_daily_surprise', { p_day: today })
     expect(container.textContent).toContain('UNWRAPPED SWEETNESS')
-    expect(container.textContent).toContain('Moonie opened theirs too 💞')
+    expect(container.textContent).toContain('Unwrapped together today 💞')
+    expect(container.textContent).toContain('Send a hug about this 🤗')
+    expect(sendPushMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'surpriseBox' }))
     expect(toastShowMock).toHaveBeenCalledWith({ message: "+5 ⭐ Today's surprise unwrapped! 🎁" })
   })
 })

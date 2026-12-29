@@ -37,7 +37,7 @@ describe('surprises catalog & helpers', () => {
       'lavender',
       'pet_paws',
     ])
-    expect(STAR_LADDER.map((m) => m.stars)).toEqual([200, 1000, 2800, 3500, 6000, 10000])
+    expect(STAR_LADDER.map((m) => m.stars)).toEqual([200, 1000, 2000, 3500, 6000, 10000])
     expect(ROOM_ITEMS).toHaveLength(10)
     for (const item of ROOM_ITEMS) {
       expect(isRoomItemKey(item.key)).toBe(true)
@@ -74,7 +74,7 @@ describe('surprises catalog & helpers', () => {
   it('computes star ladder milestones accurately', () => {
     expect(computeNextMilestone(0)).toMatchObject({ next: { stars: 200 }, remaining: 200, pct: 0 })
     expect(computeNextMilestone(100)).toMatchObject({ next: { stars: 200 }, remaining: 100, pct: 50 })
-    expect(computeNextMilestone(1000)).toMatchObject({ next: { stars: 2800 }, remaining: 1800, pct: 0 })
+    expect(computeNextMilestone(1000)).toMatchObject({ next: { stars: 2000 }, remaining: 1000, pct: 0 })
     expect(computeNextMilestone(12000)).toEqual({ currentStars: 12000, next: null, remaining: 0, pct: 100 })
   })
 

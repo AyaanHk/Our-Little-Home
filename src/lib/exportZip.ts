@@ -740,6 +740,7 @@ export function buildMemoriesKeepsakeFiles(
   pathLookup: Map<string, string>,
   meta: {
     exportedAt: string
+    daysOfUs?: number | null
     mediaCount: number
     mediaDownloaded: number
     skippedFiles: ExportSkippedFile[]
@@ -1147,6 +1148,7 @@ export function buildMemoriesKeepsakeFiles(
     '====================================================',
     `Exported on: ${fmtDate(meta.exportedAt)} (${meta.exportedAt})`,
     `Exported by: ${me.displayName}`,
+    ...(meta.daysOfUs && meta.daysOfUs > 0 ? [`Milestone: Day ${meta.daysOfUs} of us`] : []),
     '',
     'This archive contains only your shared memories, notes, keepsakes,',
     'voice notes, and attached photos — without website settings or database JSON.',
@@ -1195,6 +1197,7 @@ export async function runMemoriesExport(
   me: { id: string; role: 'a' | 'b'; displayName: string },
   opts: {
     now?: Date
+    daysOfUs?: number | null
     fetchImpl?: typeof fetch
     onProgress?: (progress: ExportProgress) => void
   } = {},
@@ -1315,6 +1318,7 @@ export async function runMemoriesExport(
     pathLookup,
     {
       exportedAt,
+      daysOfUs: opts.daysOfUs ?? null,
       mediaCount: mediaRefs.length,
       mediaDownloaded: mediaEntries.length,
       skippedFiles,

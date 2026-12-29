@@ -9,6 +9,7 @@ import { GOAL_PLANTS, computeGoalStage, type GoalPlantType, type GoalRow } from 
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
+import { enqueueOfflineAction, isLikelyOfflineError } from '../../lib/offlineQueue'
 import { PATHS } from '../../lib/paths'
 import { supabase } from '../../lib/supabase'
 import { formatShortDate } from '../../lib/time'
@@ -166,6 +167,15 @@ export function GoalsGardenTab() {
 
   async function waterGoal(goal: GoalRow) {
     if (wateringId) return
+    const queueWater = () => {
+      enqueueOfflineAction(meId, { kind: 'goal_water', goalId: goal.id })
+      softHaptic()
+      show({ message: `Saved offline — will water "${goal.title}" when you're back 🌱` })
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      queueWater()
+      return
+    }
     setWateringId(goal.id)
     try {
       const { data, error } = await supabase.rpc('water_goal', { p_goal_id: goal.id })
@@ -192,7 +202,11 @@ export function GoalsGardenTab() {
         })
       }
       await Promise.all([loaded.reload(), refresh()])
-    } catch {
+    } catch (err) {
+      if (isLikelyOfflineError(err)) {
+        queueWater()
+        return
+      }
       show({ message: SAVE_PROBLEM })
     } finally {
       setWateringId(null)

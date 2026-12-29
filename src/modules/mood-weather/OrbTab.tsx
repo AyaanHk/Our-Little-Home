@@ -9,6 +9,7 @@ import { orbShape, type OrbShape } from '../../lib/orb'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
+import { enqueueOfflineAction, isLikelyOfflineError } from '../../lib/offlineQueue'
 import { PATHS } from '../../lib/paths'
 import { saveMood } from '../../lib/moodApi'
 
@@ -38,14 +39,36 @@ export function OrbTab() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     if (!profile || !data || !color) return
+    const trimmedNote = note.trim() || null
+    const queueOrb = () => {
+      enqueueOfflineAction(profile.id, {
+        kind: 'mood_orb',
+        day: data.day,
+        orb_color: color,
+        orb_shape: shape,
+        note: trimmedNote,
+      })
+      setDraftColor(undefined)
+      setDraftShape(undefined)
+      setDraftNote(undefined)
+      show({ message: "Saved offline — your orb will sync when you're back ☁️💗" })
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      queueOrb()
+      return
+    }
     setBusy(true)
     const ok = await saveMood(profile.id, data.day, {
       orb_color: color,
       orb_shape: shape,
-      note: note.trim() || null,
+      note: trimmedNote,
     })
     if (!ok) {
       setBusy(false)
+      if (isLikelyOfflineError()) {
+        queueOrb()
+        return
+      }
       show({ message: SAVE_PROBLEM })
       return
     }

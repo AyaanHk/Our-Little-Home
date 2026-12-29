@@ -17,7 +17,7 @@ import {
 } from '../../lib/exportZip'
 import { preferredName } from '../../lib/names'
 import { supabase } from '../../lib/supabase'
-import { formatShortDate } from '../../lib/time'
+import { daysOfUs, formatShortDate } from '../../lib/time'
 
 type BusyMode = null | 'memories' | 'backup'
 
@@ -47,10 +47,11 @@ function getProgressPercent(progress: ExportProgress | null, fallbackTotal: numb
 }
 
 export function BackupExportTab() {
-  const { profile } = useAuth()
+  const { profile, settings } = useAuth()
   const toast = useToast()
   const meId = profile?.id ?? ''
   const tz = profile?.timezone ?? 'UTC'
+  const currentDays = settings?.start_date && profile ? daysOfUs(settings.start_date, tz) : null
 
   const [lastMemoriesExported, setLastMemoriesExported] = useState<string | null>(() =>
     meId ? getLastMemoriesExportedAt(meId) : null,
@@ -92,7 +93,7 @@ export function BackupExportTab() {
           role: profile.role,
           displayName: preferredName(profile, profile.display_name),
         },
-        { onProgress: (p) => setMemoriesProgress(p) },
+        { daysOfUs: currentDays, onProgress: (p) => setMemoriesProgress(p) },
       )
 
       triggerBlobDownload(result.blob, result.filename)
@@ -152,163 +153,161 @@ export function BackupExportTab() {
         <section role="status" className="offline-banner-pill">
           <p className="text-sm font-semibold">
             {lastExported
-              ? `It's been over 30 days since your last backup (${formatShortDate(lastExported, tz)}).`
-              : 'You haven’t downloaded a backup yet — saving a copy once a month keeps every memory extra safe! 💾'}
+              ? `Time for our monthly keepsake snapshot 💌 — tuck this month's notes, photos & voice hugs safely onto your device (last backup: ${formatShortDate(lastExported, tz)}).`
+              : "Time for our monthly keepsake snapshot 💌 — tuck this month's notes, photos & voice hugs safely onto your device."}
           </p>
         </section>
       )}
 
-      <section className="card flex flex-col gap-3">
-        <div>
-          <h2 className="font-heading text-xl font-semibold">Export our memories &amp; media (.zip)</h2>
-          <p className="text-sm text-ink-soft">
-            Download your notes, letters, capsules, voice notes, photos, and memories as readable keepsake files —
-            without any website settings or database JSON.
-          </p>
-        </div>
+      <p className="rounded-2xl bg-card2 px-4 py-3 text-xs leading-relaxed text-ink-soft">
+        <strong className="text-ink">Privacy protected:</strong> Both downloads run with your own signed-in permissions —
+        sealed future letters/capsules, private drafts, and hidden partner wishes stay private and are excluded until
+        they unlock or reveal.
+      </p>
 
-        <p className="rounded-2xl bg-card2 px-3.5 py-2.5 text-xs leading-relaxed text-ink-soft">
-          <strong className="text-ink">Privacy protected:</strong> Sealed future letters/capsules, private drafts, and
-          hidden partner wishes stay private and are excluded until they unlock/reveal.
-        </p>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-soft">
-          <span>
-            Last exported:{' '}
-            <strong className="text-ink">
-              {lastMemoriesExported ? formatShortDate(lastMemoriesExported, tz) : 'Never on this device'}
-            </strong>
-          </span>
-        </div>
-
-        {memoriesProgress && busyMode === 'memories' && (
-          <div className="flex flex-col gap-1.5" role="status" aria-live="polite">
-            <div className="flex items-center justify-between text-xs font-semibold text-ink-soft">
-              <span>
-                {memoriesProgress.phase === 'tables'
-                  ? `Gathering memories (${memoriesProgress.tablesDone}/${memoriesProgress.tablesTotal})…`
-                  : memoriesProgress.phase === 'media'
-                    ? `Downloading photos & voice notes (${memoriesProgress.mediaDone}/${memoriesProgress.mediaTotal})…`
-                    : 'Organizing your keepsake ZIP…'}
-              </span>
-              <span>{memoriesPct}%</span>
-            </div>
-            <div className="pet-meter-track h-2.5 w-full overflow-hidden rounded-full">
-              <div
-                className="h-full rounded-full bg-primary transition-all duration-200"
-                style={{ width: `${memoriesPct}%` }}
-              />
-            </div>
-          </div>
-        )}
-
-        {memoriesError && (
-          <p role="alert" className="text-sm font-semibold text-primary">
-            {memoriesError}
-          </p>
-        )}
-
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void handleMemoriesExport()}
-          className="btn-primary self-start !min-h-[48px]"
-        >
-          {busyMode === 'memories' ? 'Gathering memories…' : 'Download our memories (.zip)'}
-        </button>
-
-        {memoriesSummary && (
-          <div className="flex flex-col gap-2 rounded-2xl bg-done p-3.5 text-xs text-ink">
-            <p className="font-heading text-sm font-semibold">Memories ready ✨</p>
-            <p>
-              Saved <strong>{memoriesSummary.itemsCount.toLocaleString()}</strong> memories across{' '}
-              <strong>{memoriesSummary.sectionsCount}</strong> keepsake file(s) and{' '}
-              <strong>{memoriesSummary.mediaDownloaded}</strong> / {memoriesSummary.mediaCount} media file(s).
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-stretch">
+        <section className="card flex flex-col gap-3">
+          <div>
+            <h2 className="font-heading text-xl font-semibold">Export our memories &amp; media (.zip)</h2>
+            <p className="text-sm text-ink-soft">
+              Download your notes, letters, capsules, voice notes, photos, and memories as readable keepsake files —
+              without any website settings or database JSON.
             </p>
-            {memoriesSummary.skippedFiles.length > 0 && (
-              <p className="text-ink-soft">
-                Skipped {memoriesSummary.skippedFiles.length} unavailable file(s) (for example, expired 24-hour
-                selfies).
-              </p>
-            )}
           </div>
-        )}
-      </section>
 
-      <section className="card flex flex-col gap-3">
-        <div>
-          <h2 className="font-heading text-xl font-semibold">Full app backup (.zip)</h2>
-          <p className="text-sm text-ink-soft">
-            Download a neat ZIP containing JSON copies of your tables, a <code>manifest.json</code> summary, and your
-            photos &amp; voice notes.
-          </p>
-        </div>
-
-        <p className="rounded-2xl bg-card2 px-3.5 py-2.5 text-xs leading-relaxed text-ink-soft">
-          <strong className="text-ink">Privacy protected:</strong> Sealed future letters/capsules and hidden partner
-          wishes stay private and are excluded until they unlock/reveal.
-        </p>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-soft">
-          <span>
-            Last backed up:{' '}
-            <strong className="text-ink">
-              {lastExported ? formatShortDate(lastExported, tz) : 'Never on this device'}
-            </strong>
-          </span>
-        </div>
-
-        {backupProgress && busyMode === 'backup' && (
-          <div className="flex flex-col gap-1.5" role="status" aria-live="polite">
-            <div className="flex items-center justify-between text-xs font-semibold text-ink-soft">
-              <span>
-                {backupProgress.phase === 'tables'
-                  ? `Reading tables (${backupProgress.tablesDone}/${backupProgress.tablesTotal})…`
-                  : backupProgress.phase === 'media'
-                    ? `Downloading photos & voice notes (${backupProgress.mediaDone}/${backupProgress.mediaTotal})…`
-                    : 'Packaging your ZIP file…'}
-              </span>
-              <span>{backupPct}%</span>
-            </div>
-            <div className="pet-meter-track h-2.5 w-full overflow-hidden rounded-full">
-              <div
-                className="h-full rounded-full bg-primary transition-all duration-200"
-                style={{ width: `${backupPct}%` }}
-              />
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-soft">
+            <span>
+              Last exported:{' '}
+              <strong className="text-ink">
+                {lastMemoriesExported ? formatShortDate(lastMemoriesExported, tz) : 'Never on this device'}
+              </strong>
+            </span>
           </div>
-        )}
 
-        {backupError && (
-          <p role="alert" className="text-sm font-semibold text-primary">
-            {backupError}
-          </p>
-        )}
+          {memoriesProgress && busyMode === 'memories' && (
+            <div className="flex flex-col gap-1.5" role="status" aria-live="polite">
+              <div className="flex items-center justify-between text-xs font-semibold text-ink-soft">
+                <span>
+                  {memoriesProgress.phase === 'tables'
+                    ? `Gathering memories (${memoriesProgress.tablesDone}/${memoriesProgress.tablesTotal})…`
+                    : memoriesProgress.phase === 'media'
+                      ? `Downloading photos & voice notes (${memoriesProgress.mediaDone}/${memoriesProgress.mediaTotal})…`
+                      : 'Organizing your keepsake ZIP…'}
+                </span>
+                <span>{memoriesPct}%</span>
+              </div>
+              <div className="pet-meter-track h-2.5 w-full overflow-hidden rounded-full">
+                <div
+                  className="h-full rounded-full bg-primary transition-all duration-200"
+                  style={{ width: `${memoriesPct}%` }}
+                />
+              </div>
+            </div>
+          )}
 
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void handleFullBackup()}
-          className="btn-primary self-start !min-h-[48px]"
-        >
-          {busyMode === 'backup' ? 'Creating backup…' : 'Download full backup (.zip)'}
-        </button>
-
-        {manifest && (
-          <div className="flex flex-col gap-2 rounded-2xl bg-done p-3.5 text-xs text-ink">
-            <p className="font-heading text-sm font-semibold">Backup ready ✨</p>
-            <p>
-              Saved <strong>{Object.values(manifest.tableCounts).reduce((a, b) => a + b, 0).toLocaleString()}</strong>{' '}
-              records and <strong>{manifest.mediaDownloaded}</strong> / {manifest.mediaCount} media files.
+          {memoriesError && (
+            <p role="alert" className="text-sm font-semibold text-primary">
+              {memoriesError}
             </p>
-            {manifest.skippedFiles.length > 0 && (
-              <p className="text-ink-soft">
-                Skipped {manifest.skippedFiles.length} unavailable file(s) (for example, expired 24-hour selfies).
+          )}
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleMemoriesExport()}
+            className="btn-primary mt-auto self-start !min-h-[48px]"
+          >
+            {busyMode === 'memories' ? 'Gathering memories…' : 'Download our memories (.zip)'}
+          </button>
+
+          {memoriesSummary && (
+            <div className="flex flex-col gap-2 rounded-2xl bg-done p-3.5 text-xs text-ink">
+              <p className="font-heading text-sm font-semibold">Memories ready ✨</p>
+              <p>
+                Saved <strong>{memoriesSummary.itemsCount.toLocaleString()}</strong> memories across{' '}
+                <strong>{memoriesSummary.sectionsCount}</strong> keepsake file(s) and{' '}
+                <strong>{memoriesSummary.mediaDownloaded}</strong> / {memoriesSummary.mediaCount} media file(s).
               </p>
-            )}
+              {memoriesSummary.skippedFiles.length > 0 && (
+                <p className="text-ink-soft">
+                  Skipped {memoriesSummary.skippedFiles.length} unavailable file(s) (for example, expired 24-hour
+                  selfies).
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+
+        <section className="card flex flex-col gap-3">
+          <div>
+            <h2 className="font-heading text-xl font-semibold">Full app backup (.zip)</h2>
+            <p className="text-sm text-ink-soft">
+              Download a neat ZIP containing JSON copies of your tables, a <code>manifest.json</code> summary, and your
+              photos &amp; voice notes.
+            </p>
           </div>
-        )}
-      </section>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-soft">
+            <span>
+              Last backed up:{' '}
+              <strong className="text-ink">
+                {lastExported ? formatShortDate(lastExported, tz) : 'Never on this device'}
+              </strong>
+            </span>
+          </div>
+
+          {backupProgress && busyMode === 'backup' && (
+            <div className="flex flex-col gap-1.5" role="status" aria-live="polite">
+              <div className="flex items-center justify-between text-xs font-semibold text-ink-soft">
+                <span>
+                  {backupProgress.phase === 'tables'
+                    ? `Reading tables (${backupProgress.tablesDone}/${backupProgress.tablesTotal})…`
+                    : backupProgress.phase === 'media'
+                      ? `Downloading photos & voice notes (${backupProgress.mediaDone}/${backupProgress.mediaTotal})…`
+                      : 'Packaging your ZIP file…'}
+                </span>
+                <span>{backupPct}%</span>
+              </div>
+              <div className="pet-meter-track h-2.5 w-full overflow-hidden rounded-full">
+                <div
+                  className="h-full rounded-full bg-primary transition-all duration-200"
+                  style={{ width: `${backupPct}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {backupError && (
+            <p role="alert" className="text-sm font-semibold text-primary">
+              {backupError}
+            </p>
+          )}
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleFullBackup()}
+            className="btn-primary mt-auto self-start !min-h-[48px]"
+          >
+            {busyMode === 'backup' ? 'Creating backup…' : 'Download full backup (.zip)'}
+          </button>
+
+          {manifest && (
+            <div className="flex flex-col gap-2 rounded-2xl bg-done p-3.5 text-xs text-ink">
+              <p className="font-heading text-sm font-semibold">Backup ready ✨</p>
+              <p>
+                Saved <strong>{Object.values(manifest.tableCounts).reduce((a, b) => a + b, 0).toLocaleString()}</strong>{' '}
+                records and <strong>{manifest.mediaDownloaded}</strong> / {manifest.mediaCount} media files.
+              </p>
+              {manifest.skippedFiles.length > 0 && (
+                <p className="text-ink-soft">
+                  Skipped {manifest.skippedFiles.length} unavailable file(s) (for example, expired 24-hour selfies).
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
 
       <details className="card group">
         <summary className="cursor-pointer font-heading text-base font-semibold text-ink">

@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { EmptyState } from '../../components/EmptyState'
@@ -32,6 +32,7 @@ export function StarsTab() {
   const meName = preferredName(profile, 'You')
   const otherName = preferredName(other, 'Your love')
   const petName = corner?.pet?.name?.trim() || 'Biscuit'
+  const [showAllRecent, setShowAllRecent] = useState(false)
 
   const load = useLoad(
     useCallback(() => fetchStarBreakdown(), []),
@@ -60,45 +61,49 @@ export function StarsTab() {
   const groups = groupStarReasons(bd.byReason)
   const maxGroupStars = Math.max(1, ...groups.map((g) => g.total))
 
+  const visibleRecent = showAllRecent ? bd.recent : bd.recent.slice(0, 10)
+
   return (
     <div className="flex flex-col gap-4">
-      <section className="card surprise-star-hero flex flex-col gap-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wide text-ink-soft">Our shared star jar</p>
-            <h2 className="mt-1 flex items-baseline gap-2 font-heading text-4xl font-bold text-ink">
-              <span aria-hidden="true">⭐</span>
-              <span>{bd.total.toLocaleString()}</span>
-            </h2>
-            <p className="mt-1 text-sm text-ink-soft">
-              +{bd.todayEarned} earned today together · stars only grow {petName} and unlock sweet keepsakes automatically.
-            </p>
+      <section className="card surprise-star-hero grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr] lg:items-center">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-ink-soft">Our shared star jar</p>
+              <h2 className="mt-1 flex items-baseline gap-2 font-heading text-4xl font-bold text-ink">
+                <span aria-hidden="true">⭐</span>
+                <span>{bd.total.toLocaleString()}</span>
+              </h2>
+              <p className="mt-1 text-sm text-ink-soft">
+                +{bd.todayEarned} earned today together · stars only grow {petName} and unlock sweet keepsakes automatically.
+              </p>
+            </div>
+            <span className="pet-star-pill rounded-full px-3 py-1.5 font-heading text-xs font-semibold">
+              Pet Level {xp.level}
+            </span>
           </div>
-          <span className="pet-star-pill rounded-full px-3 py-1.5 font-heading text-xs font-semibold">
-            Pet Level {xp.level}
-          </span>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between text-xs font-semibold text-ink-soft">
+              <span>{petName}&apos;s XP progress</span>
+              <span>
+                {xp.currentInLevel} / {XP_PER_LEVEL} XP to Level {xp.level + 1}
+              </span>
+            </div>
+            <div className="pet-meter-track h-2.5 w-full overflow-hidden rounded-full" role="progressbar" aria-valuenow={xp.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Pet XP progress">
+              <div className="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${xp.pct}%` }} />
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-bg p-3">
+          <div className="rounded-2xl bg-bg p-3.5">
             <p className="text-xs font-semibold text-ink-soft">{meName}</p>
-            <p className="font-heading text-xl font-semibold text-ink">{bd.myTotal.toLocaleString()} ⭐</p>
+            <p className="mt-0.5 font-heading text-xl font-semibold text-ink">{bd.myTotal.toLocaleString()} ⭐</p>
           </div>
-          <div className="rounded-2xl bg-bg p-3">
+          <div className="rounded-2xl bg-bg p-3.5">
             <p className="text-xs font-semibold text-ink-soft">{otherName}</p>
-            <p className="font-heading text-xl font-semibold text-ink">{bd.otherTotal.toLocaleString()} ⭐</p>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between text-xs font-semibold text-ink-soft">
-            <span>{petName}&apos;s XP progress</span>
-            <span>
-              {xp.currentInLevel} / {XP_PER_LEVEL} XP to Level {xp.level + 1}
-            </span>
-          </div>
-          <div className="pet-meter-track h-2.5 w-full overflow-hidden rounded-full" role="progressbar" aria-valuenow={xp.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Pet XP progress">
-            <div className="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${xp.pct}%` }} />
+            <p className="mt-0.5 font-heading text-xl font-semibold text-ink">{bd.otherTotal.toLocaleString()} ⭐</p>
           </div>
         </div>
       </section>
@@ -173,16 +178,27 @@ export function StarsTab() {
       </div>
 
       <section className="card flex flex-col gap-3">
-        <h3 className="font-heading text-lg font-semibold">Recent star moments</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-heading text-lg font-semibold">Recent star moments</h3>
+          {bd.recent.length > 10 && (
+            <button
+              type="button"
+              className="btn-soft !min-h-[36px] !px-3 text-xs"
+              onClick={() => setShowAllRecent((v) => !v)}
+            >
+              {showAllRecent ? 'Show fewer' : `Show all ${bd.recent.length}`}
+            </button>
+          )}
+        </div>
         {bd.recent.length === 0 ? (
           <p className="text-sm text-ink-soft">Your latest star sparkles will show up right here.</p>
         ) : (
-          <ul className="flex flex-col divide-y divide-line">
-            {bd.recent.map((row) => {
+          <ul className="grid grid-cols-1 gap-x-6 divide-y divide-line lg:grid-cols-2 lg:divide-y-0">
+            {visibleRecent.map((row) => {
               const meta = labelForStarReason(row.reason)
               const who = row.user_id === profile?.id ? meName : otherName
               return (
-                <li key={row.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                <li key={row.id} className="flex items-center justify-between gap-3 py-2.5 text-sm lg:border-b lg:border-line">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span aria-hidden="true" className="text-lg">{meta.emoji}</span>
                     <div className="min-w-0">

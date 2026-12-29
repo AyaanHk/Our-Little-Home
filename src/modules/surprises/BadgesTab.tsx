@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
-import { useRealtimeTables } from '../../app/CornerData'
+import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { playSoftSound } from '../../lib/sound'
@@ -16,15 +16,17 @@ import { useLoad } from '../../lib/useLoad'
 
 type FilterId = 'all' | 'earned' | 'locked'
 
-async function fetchBadges(): Promise<BadgeEarnedRow[]> {
-  try {
-    const sync = await supabase.rpc('sync_rewards')
-    if (!sync.error && sync.data && typeof sync.data === 'object') {
-      const raw = (sync.data as { badges?: unknown }).badges
-      if (Array.isArray(raw)) return raw as BadgeEarnedRow[]
+async function fetchBadges(runSync: boolean): Promise<BadgeEarnedRow[]> {
+  if (runSync) {
+    try {
+      const sync = await supabase.rpc('sync_rewards')
+      if (!sync.error && sync.data && typeof sync.data === 'object') {
+        const raw = (sync.data as { badges?: unknown }).badges
+        if (Array.isArray(raw)) return raw as BadgeEarnedRow[]
+      }
+    } catch {
+      // Fall back to direct SELECT on badges_earned if sync_rewards is not deployed yet.
     }
-  } catch {
-    // Fall back to direct SELECT on badges_earned if sync_rewards is not deployed yet.
   }
   const { data, error } = await supabase
     .from('badges_earned')
@@ -36,15 +38,31 @@ async function fetchBadges(): Promise<BadgeEarnedRow[]> {
 
 export function BadgesTab() {
   const { profile } = useAuth()
+  const { refresh: refreshCorner } = useCornerData()
   const tz = profile?.timezone ?? 'UTC'
   const [filter, setFilter] = useState<FilterId>('all')
   const [selected, setSelected] = useState<(BadgeDef & { earnedAt?: string }) | null>(null)
+  const syncedOnceRef = useRef(false)
+  const prevEarnedCountRef = useRef<number | null>(null)
 
   const load = useLoad(
-    useCallback(() => fetchBadges(), []),
+    useCallback(() => {
+      const shouldSync = !syncedOnceRef.current
+      syncedOnceRef.current = true
+      return fetchBadges(shouldSync)
+    }, []),
     `badges|${profile?.id ?? ''}`,
   )
   useRealtimeTables(['badges_earned'], load.reload)
+
+  const earnedCount = load.data ? groupBadges(load.data).earned.length : null
+  useEffect(() => {
+    if (earnedCount === null) return
+    if (prevEarnedCountRef.current !== null && earnedCount > prevEarnedCountRef.current) {
+      void refreshCorner()
+    }
+    prevEarnedCountRef.current = earnedCount
+  }, [earnedCount, refreshCorner])
 
   if (load.loading && !load.data) {
     return (
@@ -86,7 +104,7 @@ export function BadgesTab() {
         <div className="pet-meter-track h-2.5 w-full overflow-hidden rounded-full" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Badges earned progress">
           <div className="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${pct}%` }} />
         </div>
-        <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter badges">
+        <div className="flex gap-1.5 overflow-x-auto pb-1 sm:gap-2" role="group" aria-label="Filter badges">
           {(
             [
               { id: 'all', label: `All (${BADGES.length})` },
@@ -99,7 +117,7 @@ export function BadgesTab() {
               type="button"
               aria-pressed={filter === item.id}
               onClick={() => setFilter(item.id)}
-              className={`pill-tab shrink-0 !min-h-[44px] ${
+              className={`pill-tab shrink-0 !min-h-[44px] !px-3 sm:!px-4 ${
                 filter === item.id ? 'bg-primary text-on-primary shadow-soft' : 'bg-card2'
               }`}
             >
@@ -120,14 +138,14 @@ export function BadgesTab() {
           {visible.map((badge) => {
             const isEarned = Boolean(badge.earnedAt)
             return (
-              <li key={badge.key}>
+              <li key={badge.key} className="flex">
                 <button
                   type="button"
                   onClick={() => {
                     playSoftSound('pop')
                     setSelected(badge)
                   }}
-                  className={`badge-medallion w-full ${
+                  className={`badge-medallion h-full w-full justify-between ${
                     isEarned ? 'badge-medallion-earned' : 'badge-medallion-locked'
                   }`}
                 >
@@ -146,17 +164,20 @@ export function BadgesTab() {
       <Sheet
         open={selected !== null}
         onClose={() => setSelected(null)}
-        title={selected ? `${selected.earnedAt ? selected.emoji : '🔒'} ${selected.title}` : ''}
+        title={selected ? selected.title : ''}
         placement="center"
         autoFocusField={false}
       >
         {selected && (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <div className={selected.earnedAt ? 'badge-earned-halo' : 'inline-flex h-16 w-16 items-center justify-center rounded-full bg-card2'}>
+              <span aria-hidden="true" className="text-4xl">{selected.earnedAt ? selected.emoji : '🔒'}</span>
+            </div>
             <p className="text-sm leading-relaxed text-ink">{selected.description}</p>
-            <div className={`rounded-2xl p-3 text-sm ${selected.earnedAt ? 'bg-done' : 'bg-card2'}`}>
+            <div className={`w-full rounded-2xl p-3 text-sm ${selected.earnedAt ? 'bg-done' : 'bg-card2'}`}>
               {selected.earnedAt ? (
-                <p className="font-semibold text-ink">
-                  Earned on {formatShortDate(selected.earnedAt, tz)} ✨
+                <p className="font-hand text-2xl text-ink">
+                  Earned together on {formatShortDate(selected.earnedAt, tz)} ✨
                 </p>
               ) : (
                 <p className="text-ink-soft">

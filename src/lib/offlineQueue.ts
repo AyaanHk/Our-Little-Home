@@ -8,10 +8,10 @@ import { makeUuid } from './id'
 export type OfflineActionKind = 'mood_orb' | 'mood_note' | 'note' | 'gratitude' | 'feeling' | 'goal_water'
 
 export type OfflineActionPayload =
-  | { kind: 'mood_orb'; day: string; orb_color: string; orb_shape: string }
+  | { kind: 'mood_orb'; day: string; orb_color: string; orb_shape: string; note?: string | null }
   | { kind: 'mood_note'; day: string; note: string }
   | { kind: 'note'; noteKind: 'sweet' | 'wish'; body: string; tag?: 'tiny' | 'medium' | 'lets_talk' | null }
-  | { kind: 'gratitude'; body: string }
+  | { kind: 'gratitude'; body: string; gratitudeKind?: 'gratitude' | 'love' }
   | { kind: 'feeling'; to_id: string; feelingType: string; item?: string | null; note?: string | null }
   | { kind: 'goal_water'; goalId: string }
 
@@ -21,7 +21,20 @@ export type OfflineQueueItem = OfflineActionPayload & {
 }
 
 const KEY_PREFIX = 'olc-offline-queue|'
+export const OFFLINE_QUEUE_EVENT = 'olc-offline-queue'
 export const MAX_OFFLINE_QUEUE = 50
+
+export function isLikelyOfflineError(err?: unknown): boolean {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true
+  if (!err) return false
+  const msg =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'object' && 'message' in err && typeof (err as { message?: unknown }).message === 'string'
+        ? String((err as { message?: unknown }).message)
+        : String(err)
+  return /failed to fetch|network|offline|load failed|fetch failed|timeout/i.test(msg)
+}
 
 function storageKey(userId: string): string {
   return `${KEY_PREFIX}${userId}`
@@ -61,6 +74,9 @@ function writeRaw(userId: string, items: OfflineQueueItem[]): void {
     else localStorage.setItem(storageKey(userId), JSON.stringify(items))
   } catch {
     // Ignore storage quota or private browsing errors.
+  }
+  if (typeof window !== 'undefined' && typeof Event !== 'undefined') {
+    window.dispatchEvent(new Event(OFFLINE_QUEUE_EVENT))
   }
 }
 

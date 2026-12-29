@@ -71,7 +71,7 @@ describe('AvatarCropSheet', () => {
       saveBtn.click()
     })
 
-    expect(cropMock).toHaveBeenCalledWith(file, expect.objectContaining({ panX: 0.16, panY: 0, zoom: 1.5 }))
+    expect(cropMock).toHaveBeenCalledWith(file, expect.objectContaining({ panX: -0.16, panY: 0, zoom: 1.5 }))
     expect(onSave).toHaveBeenCalledTimes(1)
   })
 })

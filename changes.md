@@ -1,3 +1,20 @@
+# Changes — Version 0.8.4 (Phase 8 Audit Hardening & Polish)
+
+- **Database & RLS Hardening (`0033_phase8_audit_hardening.sql`, `reset_before_launch.sql`, `rls_test.sql` Section 45):**
+  - Added `profiles_accent_theme_guard()` BEFORE UPDATE trigger on `public.profiles` enforcing that non-default themes exist in `public.room_unlocks`, plus one-time cleanup resetting any stale locked themes (such as prior `lavender`) to `'blush'`.
+  - Updated `public.pick_daily_surprise_memory()` to filter `notes` strictly to `kind = 'sweet'` (never surfacing unresolved `wish` notes) and union `public.gratitude_items`.
+  - Added null/empty `timezone` guards (`coalesce(nullif(btrim(p.timezone), ''), 'UTC')`) in `evaluate_room_unlocks()` and `sync_rewards()`, and excluded partner's still-sealed future capsules from `v_capsules` so `capsule_dreamer` gives no timing hints.
+- **Offline Write Queue, Service Worker & Bug Fixes:**
+  - Wired `enqueueOfflineAction()` into all 5 safe offline write paths (`OrbTab`, `NoteComposer`, `JarTab`, `SendFeelingTab`, `GoalsGardenTab`), added `OFFLINE_QUEUE_EVENT` live banner updates, passed UUID `id` for server-side duplicate protection (`23505`), and fired `sendPushNotice()` after successful reconnect syncs.
+  - Fixed `public/sw.js` static-asset offline fetch handler to return `Response.error()` instead of `undefined`, and added a cozy inline SVG heart/paw icon to `OFFLINE_HTML`.
+  - Fixed `DayMilestoneBanner.tsx` (live pet name + async hydration honoring prior dismissal), theme save rollback on error in `UnlockablesTab.tsx` & `SettingsTabs.tsx`, HEIC pre-conversion & inverted nudge arrows in `AvatarCropSheet.tsx` / `ProfileTab`, `name`/`nick` sync in `ProfileTab`, redundant `sync_rewards()` avoidance + `CornerData.refresh()` in `BadgesTab.tsx`, unmount timer cleanup & push notice in `DailySurpriseBoxTab.tsx`, and `STAR_LADDER` step 3 aligned to `2,000` stars.
+- **Desktop & Mobile UI Polish + Romantic Upgrades:**
+  - Fixed invisible active badge pills in Desktop Nav (`.nav-badge-active`), surfaced unread badges on the mobile `More` button and inside the `All our little places` sheet, and softened `PetThemeBackdrop` opacity (`opacity-20 md:opacity-25 xl:opacity-45`).
+  - Refined `StarsTab` (2-column desktop hero + latest 10 recent entries toggle), `BackupExportTab` (shared privacy banner, side-by-side desktop cards, cozy monthly keepsake snapshot reminder, and `Day N of us` in Memories ZIP `README.txt`), `DailySurpriseBoxTab` (`max-w-2xl` centered stage, stacked mobile reveal, `"Unwrapped together today 💞"` shimmer pill, and `"Send a hug about this 🤗"` shortcut), `UnlockablesTab` (`grid-cols-1 min-[360px]:grid-cols-2`, wax-seal hover tilt, lined stationery paper + pawprint signature, and pet-voiced toast), `BadgesTab` (equal-height medallions, `.badge-earned-halo`, and handwritten `"Earned together on {date} ✨"`), and `ProfileTab` (2-column desktop layout, 6×2 mobile emoji grid, and 2-col mobile avatar actions).
+- **Cleanup & Docs:** Removed stale pre-v0.7.10 screenshots from `docs/screenshots/` and `README.md`, added a Troubleshooting section noting GitHub Actions' 60-day schedule auto-pause, corrected the v0.8.3 Cotton Candy note below (`3,500 stars or 45-day streak`), and synced version `0.8.4` across all 5 tracked files.
+
+---
+
 # Changes — Version 0.8.3 (Progressive Unlocks, Cotton Candy & Pawprint Cozy Pet Theme)
 
 - **Migration `0032_progressive_unlocks_and_themes.sql` (plus `reset_before_launch.sql` & `rls_test.sql` Section 44):**
@@ -6,7 +23,7 @@
   - Scaled shared pet XP from `50` → **`250` XP per level** (`award_stars()` + existing `pet_state.level` recalculation) so Pet Level 15 lands around **1.2–1.5 months** of almost-daily shared use.
   - Rebalanced `evaluate_room_unlocks()` and `sync_rewards()` so the first 2–3 items unlock early while room treasures, pet accessories, hidden pet notes, custom themes, the star ladder (`200` → `10,000`), and badges grow progressively over months.
 - **2 New Full Day & Night Themes (`src/styles/tokens.css`, `src/styles/globals.css`, `src/components/PetThemeBackdrop.tsx`):**
-  - **Cotton Candy** (`cotton_candy`, unlocked at 2,800 stars or 21-day streak): dreamy pastel blue & blush-pink palette in both Day and Night modes.
+  - **Cotton Candy** (`cotton_candy`, unlocked at 3,500 stars or 45-day streak): dreamy pastel blue & blush-pink palette in both Day and Night modes.
   - **Pawprint Cozy** (`pet_paws`, unlocked strictly at **Pet Level 15**): warm caramel-cream palette with subtle repeating pawprint/heart background pattern and a decorative corner `<Pup>` wearing the pet's real equipped accessories (`aria-hidden`, `pointer-events-none`, reduced-motion safe).
 - **UI & Tests:** Updated `world.ts`, `surprises.ts`, `StarsTab.tsx` (uses `XP_PER_LEVEL`), `UnlockablesTab.tsx` (pet backdrop hint), `Layout.tsx` (mounts `PetThemeBackdrop`), `PetThemeBackdrop.test.tsx`, `world.test.ts`, `surprises.test.ts`, `UnlockablesTab.test.tsx`, and `StarsTab.test.tsx`.
 - **Version sync:** Bumped to `0.8.3` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.

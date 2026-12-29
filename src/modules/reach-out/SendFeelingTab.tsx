@@ -8,6 +8,7 @@ import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { formatPushTitle, sendPushNotice } from '../../lib/notifications'
+import { enqueueOfflineAction, isLikelyOfflineError } from '../../lib/offlineQueue'
 import { PATHS } from '../../lib/paths'
 import {
   FEELING_BUTTONS,
@@ -81,9 +82,24 @@ export function SendFeelingTab() {
   const flowerMeta = feelingMetaFor('flower')
 
   async function sendFeeling(item: FeelingButtonMeta, opts?: { bigHug?: boolean; flower?: FlowerOption }) {
-    if (!other || busy) return
+    if (!profile || !other || busy) return
     const bigHug = Boolean(opts?.bigHug)
     const flower = opts?.flower ?? null
+    const queueFeeling = () => {
+      enqueueOfflineAction(profile.id, {
+        kind: 'feeling',
+        to_id: other.id,
+        feelingType: item.type,
+        item: flower ? flower.id : bigHug ? 'big-hug' : null,
+      })
+      softHaptic()
+      playSoftSound('send')
+      show({ message: `Saved offline — will send to ${otherName} when you're back 💗` })
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      queueFeeling()
+      return
+    }
     setBusy(true)
     const { error } = await supabase.from('feelings').insert({
       to_id: other.id,
@@ -92,6 +108,10 @@ export function SendFeelingTab() {
     })
     setBusy(false)
     if (error) {
+      if (isLikelyOfflineError(error)) {
+        queueFeeling()
+        return
+      }
       show({ message: SAVE_PROBLEM })
       return
     }

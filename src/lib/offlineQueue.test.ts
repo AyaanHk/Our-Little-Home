@@ -1,9 +1,11 @@
 import {
   MAX_OFFLINE_QUEUE,
+  OFFLINE_QUEUE_EVENT,
   clearOfflineQueue,
   countOfflineQueue,
   enqueueOfflineAction,
   flushOfflineQueue,
+  isLikelyOfflineError,
   listOfflineQueue,
   removeOfflineAction,
 } from './offlineQueue'
@@ -79,5 +81,19 @@ describe('offlineQueue', () => {
       ]),
     )
     expect(listOfflineQueue('user-a').map((i) => i.clientId)).toEqual(['good'])
+  })
+
+  it('dispatches OFFLINE_QUEUE_EVENT on mutations and detects offline errors', () => {
+    const events: string[] = []
+    const onEvt = () => events.push(OFFLINE_QUEUE_EVENT)
+    window.addEventListener(OFFLINE_QUEUE_EVENT, onEvt)
+    enqueueOfflineAction('user-a', { kind: 'gratitude', body: 'hi', gratitudeKind: 'love' }, { clientId: 'evt-1' })
+    removeOfflineAction('user-a', 'evt-1')
+    window.removeEventListener(OFFLINE_QUEUE_EVENT, onEvt)
+    expect(events).toHaveLength(2)
+
+    expect(isLikelyOfflineError(new Error('TypeError: Failed to fetch'))).toBe(true)
+    expect(isLikelyOfflineError({ message: 'NetworkError when attempting to fetch resource' })).toBe(true)
+    expect(isLikelyOfflineError({ message: 'row-level security policy violation' })).toBe(false)
   })
 })

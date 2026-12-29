@@ -2248,6 +2248,84 @@ textarea {
   color: var(--on-primary);
   font-size: 1.25rem;
   box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 30%, transparent);
+  transition: transform 0.2s ease;
+}
+.love-note-envelope:not(.love-note-sealed):hover .love-note-seal,
+.love-note-envelope:not(.love-note-sealed):focus-visible .love-note-seal {
+  transform: rotate(-10deg) scale(1.06);
+}
+.love-note-paper {
+  background-color: color-mix(in srgb, var(--cream) 90%, var(--card));
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 31px,
+    color-mix(in srgb, var(--line) 28%, transparent) 32px
+  );
+  border: 1.5px solid color-mix(in srgb, var(--line) 75%, transparent);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--plum) 10%, transparent);
+}
+:root[data-theme='night'] .love-note-paper {
+  background-color: color-mix(in srgb, var(--card2) 92%, var(--bg));
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 31px,
+    color-mix(in srgb, var(--line) 32%, transparent) 32px
+  );
+}
+
+.nav-badge-active {
+  background: var(--card);
+  color: var(--primary);
+}
+
+@keyframes surprise-shimmer {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+.surprise-together-pill {
+  background: linear-gradient(
+    120deg,
+    var(--done) 0%,
+    color-mix(in srgb, var(--blush) 55%, var(--done)) 50%,
+    var(--done) 100%
+  );
+  background-size: 200% 200%;
+  border: 1.5px solid color-mix(in srgb, var(--primary) 30%, var(--line));
+  animation: surprise-shimmer 3.2s ease-in-out infinite;
+}
+:root[data-theme='night'] .surprise-together-pill {
+  background: linear-gradient(
+    120deg,
+    var(--done) 0%,
+    color-mix(in srgb, var(--primary) 26%, var(--done)) 50%,
+    var(--done) 100%
+  );
+  background-size: 200% 200%;
+}
+
+.badge-earned-halo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 78px;
+  height: 78px;
+  border-radius: 999px;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--butter) 82%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 18%, transparent) 58%,
+    transparent 74%
+  );
+}
+:root[data-theme='night'] .badge-earned-halo {
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--primary) 42%, transparent) 0%,
+    color-mix(in srgb, var(--butter) 18%, transparent) 58%,
+    transparent 74%
+  );
 }
 
 .badge-medallion {
@@ -2343,9 +2421,11 @@ textarea {
   .surprise-box-unwrapping,
   .surprise-box-unwrapping .surprise-box-lid,
   .surprise-box-sparkles,
-  .milestone-sparkle-dot {
+  .milestone-sparkle-dot,
+  .surprise-together-pill {
     animation: none !important;
   }
+  .love-note-seal { transition: none !important; }
   .surprise-box-sparkles { display: none; }
 }
 

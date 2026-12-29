@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
@@ -7,6 +8,8 @@ import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
+import { sendPushNotice } from '../../lib/notifications'
+import { PATHS } from '../../lib/paths'
 import { playSoftSound } from '../../lib/sound'
 import { supabase } from '../../lib/supabase'
 import { isSurpriseOpenedBy } from '../../lib/surprises'
@@ -51,9 +54,19 @@ export function DailySurpriseBoxTab() {
   const toast = useToast()
   const [unwrapping, setUnwrapping] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const unwrapTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (unwrapTimerRef.current !== null) {
+        window.clearTimeout(unwrapTimerRef.current)
+      }
+    }
+  }, [])
 
   const meId = profile?.id ?? ''
   const otherId = other?.id ?? null
+  const myName = preferredName(profile, 'Someone')
   const otherName = preferredName(other, 'Your love')
   const tz = profile?.timezone ?? 'UTC'
   const today = todayIn(tz)
@@ -86,17 +99,28 @@ export function DailySurpriseBoxTab() {
       }
       await Promise.all([load.reload(), refresh()])
       toast.show({ message: "+5 ⭐ Today's surprise unwrapped! 🎁" })
+      void sendPushNotice({
+        type: 'surpriseBox',
+        tag: `surprise-${today}`,
+        title: `${myName} unwrapped today's surprise box! 🎁`,
+        body: 'Open Daily Surprise Box to unwrap yours too.',
+        url: PATHS.surprise,
+      })
     } catch {
       setErrorMsg(SAVE_PROBLEM)
     } finally {
-      window.setTimeout(() => setUnwrapping(false), 700)
+      if (unwrapTimerRef.current !== null) window.clearTimeout(unwrapTimerRef.current)
+      unwrapTimerRef.current = window.setTimeout(() => {
+        unwrapTimerRef.current = null
+        setUnwrapping(false)
+      }, 700)
     }
   }
 
   if (load.loading && !load.data) {
     return (
       <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading daily surprise">
-        <div className="skeleton-pulse h-56 rounded-card bg-card" />
+        <div className="skeleton-pulse mx-auto h-56 w-full max-w-2xl rounded-card bg-card" />
         <div className="skeleton-pulse h-28 rounded-card bg-card" />
       </div>
     )
@@ -107,11 +131,12 @@ export function DailySurpriseBoxTab() {
   }
 
   const meta = todayRow ? (KIND_META[todayRow.kind] ?? { label: 'Daily Surprise', emoji: '🎁' }) : null
+  const showHugShortcut = todayRow?.kind === 'memory' || todayRow?.kind === 'challenge'
 
   return (
     <div className="flex flex-col gap-5">
       {!openedByMe ? (
-        <section className="surprise-box-stage gap-4 text-center">
+        <section className="surprise-box-stage mx-auto w-full max-w-2xl gap-4 text-center">
           <div className={`relative inline-flex items-center justify-center ${unwrapping ? 'surprise-box-unwrapping' : ''}`}>
             {unwrapping && (
               <div className="surprise-box-sparkles" aria-hidden="true">
@@ -158,31 +183,47 @@ export function DailySurpriseBoxTab() {
           )}
         </section>
       ) : (
-        <section className="card reveal flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <section className="card reveal mx-auto flex w-full max-w-2xl flex-col gap-4">
+          <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-card2 px-3 py-1 text-xs font-bold text-ink">
               <span aria-hidden="true">{meta?.emoji}</span>
               <span>{meta?.label}</span>
             </span>
-            <span className="rounded-full bg-done px-3 py-1 text-xs font-semibold text-ink">
-              {openedByOther ? `${otherName} opened theirs too 💞` : `Waiting for ${otherName} to unwrap theirs 🎁`}
-            </span>
+            {todayRow?.kind === 'memory' && todayRow.content?.source_date && (
+              <span className="text-xs text-ink-soft">
+                From {formatShortDate(todayRow.content.source_date, tz)}
+              </span>
+            )}
           </div>
-          <div className="flex items-start gap-3">
-            <span aria-hidden="true" className="text-4xl">{todayRow?.content?.emoji || meta?.emoji || '🎁'}</span>
+
+          <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:items-start sm:text-left">
+            <span aria-hidden="true" className="text-5xl sm:text-4xl">{todayRow?.content?.emoji || meta?.emoji || '🎁'}</span>
             <div className="min-w-0 flex-1">
               <h2 className="font-heading text-xl font-semibold text-ink">
                 {todayRow?.content?.title || "Today's little treat"}
               </h2>
-              <p className="mt-1 font-hand text-2xl leading-relaxed text-ink">
+              <p className="mt-1.5 font-hand text-2xl leading-relaxed text-ink">
                 <LinkedText text={todayRow?.content?.body || 'You are deeply loved, today and every tomorrow.'} />
               </p>
-              {todayRow?.kind === 'memory' && todayRow.content?.source_date && (
-                <p className="mt-2 text-xs text-ink-soft">
-                  From {formatShortDate(todayRow.content.source_date, tz)}
-                </p>
-              )}
             </div>
+          </div>
+
+          {showHugShortcut && (
+            <Link to={PATHS.sendFeeling} className="btn-soft self-center !min-h-[44px] !px-4 text-xs sm:self-start">
+              Send a hug about this 🤗
+            </Link>
+          )}
+
+          <div className="flex justify-center border-t border-line pt-3 sm:justify-start">
+            {openedByOther ? (
+              <span className="surprise-together-pill rounded-full px-3.5 py-1.5 text-xs font-semibold text-ink">
+                Unwrapped together today 💞
+              </span>
+            ) : (
+              <span className="rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink-soft">
+                Waiting for {otherName} to unwrap theirs 🎁
+              </span>
+            )}
           </div>
         </section>
       )}

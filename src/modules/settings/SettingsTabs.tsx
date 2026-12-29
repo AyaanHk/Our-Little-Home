@@ -3,12 +3,13 @@ import { Link } from 'react-router-dom'
 import { markLocalProfileWrite, useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useTheme, type ThemeMode } from '../../app/ThemeProvider'
+import { useToast } from '../../app/Toast'
 import { Avatar, isAvatarPhotoPath } from '../../components/Avatar'
 import { AvatarCropSheet } from '../../components/AvatarCropSheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { getLastExportedAt, isExportReminderDue } from '../../lib/exportZip'
 import { makeUuid } from '../../lib/id'
-import { imageExtensionFor, isPhotoFile } from '../../lib/image'
+import { ImageError, imageExtensionFor, isHeic, isPhotoFile, prepareSelfie } from '../../lib/image'
 import {
   canPromptInstall,
   isStandalonePwa,
@@ -48,7 +49,10 @@ export function ProfileTab() {
   const [nick, setNick] = useState(other?.nickname ?? '')
   const [avatar, setAvatar] = useState<string>(profile?.avatar ?? '')
   const [cropFile, setCropFile] = useState<File | null>(null)
+  const [preparingAvatar, setPreparingAvatar] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const nameInputRef = useRef<HTMLInputElement>(null)
+  const nickInputRef = useRef<HTMLInputElement>(null)
   const [timezone, setTimezone] = useState<string>(profile?.timezone ?? 'UTC')
   const [skipPose, setSkipPose] = useState(Boolean(profile?.skip_pose_prompt))
   const [nameMessage, setNameMessage] = useState('')
@@ -57,6 +61,18 @@ export function ProfileTab() {
   const [tzMessage, setTzMessage] = useState('')
   const [poseMessage, setPoseMessage] = useState('')
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (document.activeElement !== nameInputRef.current) {
+      setName(profile?.display_name ?? '')
+    }
+  }, [profile?.display_name])
+
+  useEffect(() => {
+    if (document.activeElement !== nickInputRef.current) {
+      setNick(other?.nickname ?? '')
+    }
+  }, [other?.nickname])
 
   useEffect(() => {
     setSkipPose(Boolean(profile?.skip_pose_prompt))
@@ -140,12 +156,26 @@ export function ProfileTab() {
     setBusy(false)
   }
 
-  function handleAvatarFilePick(e: ChangeEvent<HTMLInputElement>) {
+  async function handleAvatarFilePick(e: ChangeEvent<HTMLInputElement>) {
     const picked = e.target.files?.[0] ?? null
     e.target.value = ''
     if (!picked) return
     if (!isPhotoFile(picked)) {
       setAvatarMessage('Please pick a photo (JPEG, PNG, WebP, or HEIC).')
+      return
+    }
+    if (isHeic(picked)) {
+      setPreparingAvatar(true)
+      setAvatarMessage('Preparing iPhone photo…')
+      try {
+        const converted = await prepareSelfie(picked)
+        setAvatarMessage('')
+        setCropFile(converted)
+      } catch (err) {
+        setAvatarMessage(err instanceof ImageError ? err.message : SAVE_PROBLEM)
+      } finally {
+        setPreparingAvatar(false)
+      }
       return
     }
     setAvatarMessage('')
@@ -229,17 +259,8 @@ export function ProfileTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <form onSubmit={saveName} className="card flex flex-col gap-3">
-        <label className="flex flex-col gap-1 text-sm font-semibold">
-          Your name
-          <input className="field" maxLength={24} required value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <p aria-live="polite" className="min-h-[1.25rem] text-sm text-ink-soft">{nameMessage}</p>
-        <button className="btn-primary self-start" type="submit" disabled={busy}>Save</button>
-      </form>
-
       <section className="card flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <Avatar name={name || profile.display_name} role={profile.role} avatar={avatar || null} size={60} />
             <div>
@@ -247,41 +268,41 @@ export function ProfileTab() {
               <p className="text-xs text-ink-soft">Upload &amp; crop a tiny photo, pick an emoji, or keep your initial.</p>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
             <input
               ref={fileInputRef}
               type="file"
               accept="image/*,.heic,.heif"
               className="hidden"
-              onChange={handleAvatarFilePick}
+              onChange={(e) => void handleAvatarFilePick(e)}
             />
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || preparingAvatar}
               onClick={() => fileInputRef.current?.click()}
               className="btn-primary !min-h-[44px] !px-4 text-sm"
             >
-              Upload photo
+              {preparingAvatar ? 'Preparing…' : 'Upload photo'}
             </button>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || preparingAvatar}
               aria-pressed={avatar === ''}
               onClick={() => void saveAvatar(null)}
-              className={`pill-tab !min-h-[44px] ${avatar === '' ? 'bg-primary text-on-primary shadow-soft' : 'bg-card2'}`}
+              className={`pill-tab justify-center !min-h-[44px] ${avatar === '' ? 'bg-primary text-on-primary shadow-soft' : 'bg-card2'}`}
             >
               Initial only
             </button>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Pick an avatar emoji">
+        <div className="grid grid-cols-6 justify-items-center gap-2 sm:flex sm:flex-wrap" role="group" aria-label="Pick an avatar emoji">
           {AVATAR_EMOJIS.map((em) => {
             const active = avatar === em
             return (
               <button
                 key={em}
                 type="button"
-                disabled={busy}
+                disabled={busy || preparingAvatar}
                 aria-pressed={active}
                 aria-label={`Choose avatar ${em}`}
                 onClick={() => void saveAvatar(em)}
@@ -303,56 +324,83 @@ export function ProfileTab() {
         onSave={handleAvatarCropSave}
       />
 
-      <form onSubmit={saveTimezone} className="card flex flex-col gap-3">
-        <label className="flex flex-col gap-1 text-sm font-semibold">
-          Your timezone
-          <select
-            className="field"
-            value={timezone}
-            onChange={(e) => setTimezone(e.target.value)}
-          >
-            {timezoneChoices.map((zone) => (
-              <option key={zone} value={zone}>{zone}</option>
-            ))}
-          </select>
-        </label>
-        <p className="text-xs text-ink-soft">Daily resets, quiet hours, and surprises follow your own local clock.</p>
-        <p aria-live="polite" className="min-h-[1.25rem] text-sm text-ink-soft">{tzMessage}</p>
-        <button className="btn-primary self-start" type="submit" disabled={busy}>Save timezone</button>
-      </form>
-
-      {other && (
-        <form onSubmit={saveNickname} className="card flex flex-col gap-3">
-          <h2 className="text-xl font-semibold">A nickname for {other.display_name}</h2>
-          <p className="text-ink-soft">
-            {other.display_name} sees the one you pick here, and you see the one they pick for you.{' '}
-            {profile.nickname ? `Right now they call you “${profile.nickname}”.` : `${other.display_name} hasn't picked one for you yet.`}
-          </p>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <form onSubmit={saveName} className="card flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-sm font-semibold">
-            Nickname
-            <input className="field" maxLength={24} placeholder="Something sweet" value={nick} onChange={(e) => setNick(e.target.value)} />
+            Your name
+            <input
+              ref={nameInputRef}
+              className="field"
+              maxLength={24}
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
           </label>
-          <p aria-live="polite" className="min-h-[1.25rem] text-sm text-ink-soft">{nickMessage}</p>
-          <button className="btn-primary self-start" type="submit" disabled={busy}>Save nickname</button>
+          <p aria-live="polite" className="min-h-[1.25rem] text-sm text-ink-soft">{nameMessage}</p>
+          <button className="btn-primary mt-auto self-start" type="submit" disabled={busy}>Save</button>
         </form>
-      )}
 
-      <section className="card flex flex-col gap-2">
-        <h2 className="text-xl font-semibold">Show Up preferences</h2>
-        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm font-semibold">
-          <input
-            type="checkbox"
-            checked={skipPose}
-            disabled={busy}
-            onChange={(e) => void toggleSkipPose(e.target.checked)}
-            className="h-5 w-5 accent-[var(--primary)]"
-          />
-          Skip daily pose prompt in Show Up
-        </label>
-        <p role="status" aria-live="polite" className="min-h-[1.25rem] text-sm text-ink-soft">
-          {poseMessage}
-        </p>
-      </section>
+        {other && (
+          <form onSubmit={saveNickname} className="card flex flex-col gap-3">
+            <h2 className="text-xl font-semibold">A nickname for {other.display_name}</h2>
+            <p className="text-sm text-ink-soft">
+              {other.display_name} sees the one you pick here, and you see the one they pick for you.{' '}
+              {profile.nickname ? `Right now they call you “${profile.nickname}”.` : `${other.display_name} hasn't picked one for you yet.`}
+            </p>
+            <label className="flex flex-col gap-1 text-sm font-semibold">
+              Nickname
+              <input
+                ref={nickInputRef}
+                className="field"
+                maxLength={24}
+                placeholder="Something sweet"
+                value={nick}
+                onChange={(e) => setNick(e.target.value)}
+              />
+            </label>
+            <p aria-live="polite" className="min-h-[1.25rem] text-sm text-ink-soft">{nickMessage}</p>
+            <button className="btn-primary mt-auto self-start" type="submit" disabled={busy}>Save nickname</button>
+          </form>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <form onSubmit={saveTimezone} className="card flex flex-col gap-3">
+          <label className="flex flex-col gap-1 text-sm font-semibold">
+            Your timezone
+            <select
+              className="field"
+              value={timezone}
+              onChange={(e) => setTimezone(e.target.value)}
+            >
+              {timezoneChoices.map((zone) => (
+                <option key={zone} value={zone}>{zone}</option>
+              ))}
+            </select>
+          </label>
+          <p className="text-xs text-ink-soft">Daily resets, quiet hours, and surprises follow your own local clock.</p>
+          <p aria-live="polite" className="min-h-[1.25rem] text-sm text-ink-soft">{tzMessage}</p>
+          <button className="btn-primary mt-auto self-start" type="submit" disabled={busy}>Save timezone</button>
+        </form>
+
+        <section className="card flex flex-col gap-2">
+          <h2 className="text-xl font-semibold">Show Up preferences</h2>
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm font-semibold">
+            <input
+              type="checkbox"
+              checked={skipPose}
+              disabled={busy}
+              onChange={(e) => void toggleSkipPose(e.target.checked)}
+              className="h-5 w-5 accent-[var(--primary)]"
+            />
+            Skip daily pose prompt in Show Up
+          </label>
+          <p role="status" aria-live="polite" className="min-h-[1.25rem] text-sm text-ink-soft">
+            {poseMessage}
+          </p>
+        </section>
+      </div>
 
       <button className="btn-soft self-start" type="button" onClick={() => void signOut()}>Sign out</button>
     </div>
@@ -369,6 +417,7 @@ export function ThemeTab() {
   const { mode, setMode, accent, resolved, setAccent } = useTheme()
   const { profile, settings, refresh } = useAuth()
   const { data: corner } = useCornerData()
+  const toast = useToast()
   const [softSounds, setSoftSounds] = useState<boolean>(getSoftSoundsEnabled)
   const [accentMsg, setAccentMsg] = useState('')
   const [savingAccent, setSavingAccent] = useState(false)
@@ -377,6 +426,7 @@ export function ThemeTab() {
   const unlockedSet = new Set(corner?.unlockedItems ?? [])
 
   async function pickTheme(id: AccentThemeId) {
+    const prevAccent = accent
     setAccent(id)
     setAccentMsg('')
     if (!profile) return
@@ -388,11 +438,18 @@ export function ThemeTab() {
       .eq('id', profile.id)
     setSavingAccent(false)
     if (error) {
+      setAccent(prevAccent)
       setAccentMsg(SAVE_PROBLEM)
     } else {
       playSoftSound('chime')
       await refresh()
-      setAccentMsg('Theme saved')
+      if (id === 'pet_paws') {
+        const msg = `Woof! ${petName} curled up in your background! 🐾💗`
+        setAccentMsg(msg)
+        toast.show({ message: msg })
+      } else {
+        setAccentMsg('Theme saved')
+      }
     }
   }
 

@@ -1,11 +1,11 @@
 /* global self, URL, setTimeout, caches, fetch, Response */
-// sw-version: 0.8.3
+// sw-version: 0.8.4
 // Our Little Home — Web Push + safe offline app-shell service worker (Phase 8)
 // - Network-first for HTML navigations with warm offline fallback.
 // - Stale-while-revalidate for same-origin static assets.
 // - NEVER caches Supabase API, Storage, Auth, Functions, or signed URLs.
 
-const SHELL_CACHE = 'olc-shell-v0.8.3'
+const SHELL_CACHE = 'olc-shell-v0.8.4'
 const SHELL_URLS = ['./', './index.html', './manifest.webmanifest']
 const OFFLINE_HTML =
   '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -13,8 +13,16 @@ const OFFLINE_HTML =
   '<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;' +
   'font-family:system-ui,-apple-system,sans-serif;background:#FFF8F0;color:#5B4466;text-align:center}' +
   '.card{max-width:360px;background:#FFE8EE;border:1.5px solid #F4A6BC;border-radius:24px;padding:28px 22px}' +
+  '.icon{width:56px;height:56px;margin:0 auto 12px;display:block}' +
   'h1{margin:0 0 8px;font-size:1.35rem}p{margin:0;line-height:1.5;color:#6E5879}</style></head>' +
-  '<body><main class="card"><h1>You\'re offline right now ☁️</h1>' +
+  '<body><main class="card">' +
+  '<svg class="icon" viewBox="0 0 64 64" aria-hidden="true">' +
+  '<circle cx="19" cy="24" r="6" fill="#F4A6BC"/>' +
+  '<circle cx="32" cy="17" r="6.5" fill="#F4A6BC"/>' +
+  '<circle cx="45" cy="24" r="6" fill="#F4A6BC"/>' +
+  '<path d="M32 52c-10-7-17-13.2-17-20.5a9 9 0 0 1 17-4.2 9 9 0 0 1 17 4.2C49 38.8 42 45 32 52z" fill="#B34065"/>' +
+  '</svg>' +
+  '<h1>You\'re offline right now ☁️</h1>' +
   '<p>Your sweet things are safe and will sync when you\'re back 💗</p></main></body></html>'
 
 function isNeverCacheUrl(rawUrl) {
@@ -127,7 +135,10 @@ self.addEventListener('fetch', (event) => {
               return res
             })
             .catch(() => cached)
-          return cached || networkPromise
+          return (
+            cached ||
+            networkPromise.then((res) => res || (typeof Response !== 'undefined' ? Response.error() : undefined))
+          )
         }),
       ),
     )

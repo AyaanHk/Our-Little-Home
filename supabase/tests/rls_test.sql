@@ -2360,6 +2360,7 @@ begin
 
     -- Safe memory selection: NEVER leaks drafts, soft-deleted rows, unrevealed wishlist, or locked capsules/letters
     delete from public.notes;
+    delete from public.gratitude_items;
     delete from public.timeline_events;
     delete from public.wishlist_items;
     delete from public.bucket_places;
@@ -2589,14 +2590,11 @@ begin
       'love_note_2', 'love_note_3', 'love_note_4'
     ];
   begin
-    -- 44a. profiles.accent_theme accepts cotton_candy & pet_paws; rejects invalid_theme
+    -- 44a. profiles.accent_theme accepts cotton_candy; rejects invalid_theme
     perform t.login('A');
     assert t.fails(format('update public.profiles set accent_theme = ''invalid_theme'' where id = %L', a)),
       'invalid_theme must be rejected';
     update public.profiles set accent_theme = 'cotton_candy' where id = a;
-    update public.profiles set accent_theme = 'pet_paws' where id = a;
-    assert (select accent_theme from public.profiles where id = a) = 'pet_paws',
-      'valid pet_paws theme update must succeed';
     perform t.logout();
 
     -- 44b. theme_pet_paws stays strictly LOCKED at pet level 14 even with 10,000+ stars and 125+ days
@@ -2604,14 +2602,19 @@ begin
     update public.pet_state set level = 14, xp = 3250;
     perform t.login('A');
     perform public.sync_rewards();
+    assert t.fails(format('update public.profiles set accent_theme = ''pet_paws'' where id = %L', a)),
+      'pet_paws theme must not be selectable while locked';
     perform t.logout();
     assert not exists (select 1 from public.room_unlocks where item_key = 'theme_pet_paws'),
       'theme_pet_paws must remain locked at pet level 14';
 
-    -- 44c. theme_pet_paws UNLOCKS at pet level 15
+    -- 44c. theme_pet_paws UNLOCKS at pet level 15 and becomes selectable
     update public.pet_state set level = 15, xp = 3500;
     perform t.login('A');
     perform public.sync_rewards();
+    update public.profiles set accent_theme = 'pet_paws' where id = a;
+    assert (select accent_theme from public.profiles where id = a) = 'pet_paws',
+      'valid pet_paws theme update must succeed once unlocked';
     perform t.logout();
     assert exists (select 1 from public.room_unlocks where item_key = 'theme_pet_paws'),
       'theme_pet_paws must unlock at pet level 15';
@@ -2656,6 +2659,89 @@ begin
       'anon must not call award_stars';
     assert t.fails('select public.evaluate_room_unlocks()'),
       'anon must not call evaluate_room_unlocks';
+    perform t.logout();
+  end;
+
+  -- =========================================================================
+  -- Section 45: Phase 8 Audit Hardening (0033_phase8_audit_hardening.sql)
+  -- =========================================================================
+  declare
+    v_mem45 jsonb;
+    v_orig_tz text;
+    i_cap int;
+  begin
+    -- 45a. Server-side locked theme enforcement: default themes allowed, locked rejected, unlocked allowed
+    delete from public.room_unlocks where item_key in ('theme_lavender', 'theme_pet_paws');
+    perform t.login('A');
+    update public.profiles set accent_theme = 'blush' where id = a;
+    update public.profiles set accent_theme = 'berry_milk' where id = a;
+    assert t.fails(format('update public.profiles set accent_theme = ''lavender'' where id = %L', a)),
+      'authenticated must not switch to locked lavender theme';
+    assert t.fails(format('update public.profiles set accent_theme = ''pet_paws'' where id = %L', a)),
+      'authenticated must not switch to locked pet_paws theme';
+    perform t.logout();
+
+    insert into public.room_unlocks(item_key) values ('theme_lavender') on conflict do nothing;
+    perform t.login('A');
+    update public.profiles set accent_theme = 'lavender' where id = a;
+    assert (select accent_theme from public.profiles where id = a) = 'lavender',
+      'unlocked lavender theme must be selectable';
+    perform t.logout();
+
+    -- 45b. Daily Surprise memory picker: strictly excludes wish notes, includes gratitude_items
+    delete from public.notes;
+    delete from public.gratitude_items;
+    delete from public.timeline_events;
+    delete from public.wishlist_items;
+    delete from public.bucket_places;
+    insert into public.notes(author_id, kind, body, tag, is_draft)
+      values (a, 'wish', 'OPEN_WISH_45 should never appear', 'tiny', false);
+    v_mem45 := public.pick_daily_surprise_memory(d0, 'UTC');
+    assert v_mem45 is null,
+      'pick_daily_surprise_memory must never surface wish notes, got ' || coalesce(v_mem45::text, 'null');
+
+    insert into public.gratitude_items(author_id, body, kind)
+      values (a, 'GRAT_HEART_45 so grateful for you', 'gratitude');
+    v_mem45 := public.pick_daily_surprise_memory(d0, 'UTC');
+    assert v_mem45 is not null and (v_mem45->>'source') = 'gratitude' and (v_mem45->>'body') like '%GRAT_HEART_45%',
+      'pick_daily_surprise_memory must include gratitude_items cleanly, got ' || coalesce(v_mem45::text, 'null');
+
+    -- 45c. Sealed capsule timing-hint privacy in sync_rewards() (+ profiles_timezone_len still blocks blank tz)
+    assert t.fails(format('update public.profiles set timezone = ''   '' where id = %L', a)),
+      'blank timezone must be rejected by profiles_timezone_len';
+    delete from public.badges_earned where badge_key = 'capsule_dreamer';
+    delete from public.capsules;
+    for i_cap in 1..5 loop
+      insert into public.capsules(author_id, "to", body, unlock_at)
+        values (b, 'a', 'SECRET_FUTURE_45_' || i_cap, now() + interval '10 days');
+    end loop;
+
+    perform t.login('A');
+    perform public.sync_rewards();
+    perform t.logout();
+    assert not exists (select 1 from public.badges_earned where badge_key = 'capsule_dreamer'),
+      'partner sealed future capsules must not unlock capsule_dreamer early for A';
+
+    -- Unlock the 5 capsules -> capsule_dreamer awards cleanly
+    update public.capsules set unlock_at = now() - interval '1 minute' where author_id = b;
+    perform t.login('A');
+    perform public.sync_rewards();
+    perform t.logout();
+    assert exists (select 1 from public.badges_earned where badge_key = 'capsule_dreamer'),
+      '5 unlocked capsules must award capsule_dreamer';
+
+    -- 45d. Privilege hygiene: profiles_accent_theme_guard revoked from authenticated, C, and anon
+    perform t.login('A');
+    assert t.fails('select public.profiles_accent_theme_guard()'),
+      'authenticated must not call profiles_accent_theme_guard';
+    perform t.logout();
+    perform t.login('C');
+    assert t.fails('select public.profiles_accent_theme_guard()'),
+      'stranger must not call profiles_accent_theme_guard';
+    perform t.logout();
+    perform set_config('role', 'anon', true);
+    assert t.fails('select public.profiles_accent_theme_guard()'),
+      'anon must not call profiles_accent_theme_guard';
     perform t.logout();
   end;
 

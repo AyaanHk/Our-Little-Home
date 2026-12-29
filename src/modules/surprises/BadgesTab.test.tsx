@@ -3,7 +3,10 @@ import { createRoot } from 'react-dom/client'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { rpcMock } = vi.hoisted(() => ({ rpcMock: vi.fn() }))
+const { rpcMock, refreshMock } = vi.hoisted(() => ({
+  rpcMock: vi.fn(),
+  refreshMock: vi.fn(async () => undefined),
+}))
 
 vi.mock('../../app/AuthProvider', () => ({
   useAuth: () => ({
@@ -12,6 +15,7 @@ vi.mock('../../app/AuthProvider', () => ({
 }))
 
 vi.mock('../../app/CornerData', () => ({
+  useCornerData: () => ({ refresh: refreshMock }),
   useRealtimeTables: () => undefined,
 }))
 
@@ -28,6 +32,7 @@ describe('BadgesTab', () => {
 
   beforeEach(() => {
     rpcMock.mockReset()
+    refreshMock.mockClear()
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -38,7 +43,7 @@ describe('BadgesTab', () => {
     container.remove()
   })
 
-  it('calls sync_rewards, filters earned vs locked badges, and opens badge detail Sheet', async () => {
+  it('calls sync_rewards, filters earned vs locked badges, and opens badge detail Sheet with halo', async () => {
     rpcMock.mockResolvedValue({
       data: {
         badges: [{ id: 'b1', badge_key: 'first_selfie', earned_at: '2026-12-22T10:00:00Z' }],
@@ -67,6 +72,9 @@ describe('BadgesTab', () => {
     await act(async () => {
       medallion.click()
     })
-    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('first confirmed daily selfie')
+    const dialog = document.body.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).toContain('first confirmed daily selfie')
+    expect(dialog.textContent).toContain('Earned together on')
+    expect(dialog.querySelector('.badge-earned-halo')).not.toBeNull()
   })
 })
