@@ -1,14 +1,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   EXPORT_TABLES,
+  MEMORIES_EXPORT_TABLES,
   buildStoreZip,
   collectMediaRefs,
   crc32,
   getLastExportedAt,
+  getLastMemoriesExportedAt,
   isExportReminderDue,
   runFullExport,
+  runMemoriesExport,
   sanitizeZipPath,
   setLastExportedAt,
+  setLastMemoriesExportedAt,
 } from './exportZip'
 
 function parseZipEntries(bytes: Uint8Array): Array<{ name: string; data: Uint8Array }> {
@@ -163,5 +167,210 @@ describe('exportZip', () => {
     setLastExportedAt('user-a', '2026-12-28T00:00:00Z')
     expect(getLastExportedAt('user-a')).toBe('2026-12-28T00:00:00Z')
     expect(isExportReminderDue(getLastExportedAt('user-a'), now)).toBe(false)
+
+    // Memories export timestamp stays independent from full backup timestamp
+    expect(getLastMemoriesExportedAt('user-a')).toBeNull()
+    setLastMemoriesExportedAt('user-a', '2026-12-29T00:00:00Z')
+    expect(getLastMemoriesExportedAt('user-a')).toBe('2026-12-29T00:00:00Z')
+    expect(getLastExportedAt('user-a')).toBe('2026-12-28T00:00:00Z')
+  })
+
+  it('strictly excludes website/system tables from MEMORIES_EXPORT_TABLES', () => {
+    const names = MEMORIES_EXPORT_TABLES as readonly string[]
+    expect(names).not.toContain('app_settings')
+    expect(names).not.toContain('pet_state')
+    expect(names).not.toContain('room_unlocks')
+    expect(names).not.toContain('star_ledger')
+    expect(names).not.toContain('events_feed')
+    expect(names).not.toContain('daily_question_assignments')
+    expect(names).not.toContain('badges_earned')
+    expect(names).not.toContain('daily_surprises')
+    expect(names).not.toContain('feelings')
+    expect(names).not.toContain('profiles')
+    expect(names).not.toContain('puzzles')
+    expect(names).not.toContain('puzzle_messages')
+    expect(names).not.toContain('push_subscriptions')
+  })
+
+  it('builds a human-readable memories & media ZIP with zero JSON files and excludes soft-deleted items', async () => {
+    const mockData: Record<string, Record<string, unknown>[]> = {
+      profiles: [
+        { id: 'uid-a', role: 'a', display_name: 'Sunny', nickname: 'Sunshine' },
+        { id: 'uid-b', role: 'b', display_name: 'Moonie', nickname: null },
+      ],
+      notes: [
+        {
+          id: 'n1',
+          author_id: 'uid-a',
+          kind: 'sweet',
+          body: 'Loved our coffee walk!',
+          is_draft: false,
+          photo_path: 'notes/uid-a/coffee.webp',
+          deleted_at: null,
+          created_at: '2026-12-27T09:00:00Z',
+        },
+        {
+          id: 'n2',
+          author_id: 'uid-b',
+          kind: 'wish',
+          body: 'Watch a meteor shower together',
+          tag: 'medium',
+          status: 'open',
+          is_draft: false,
+          photo_path: null,
+          deleted_at: null,
+          created_at: '2026-12-26T09:00:00Z',
+        },
+        {
+          id: 'n3',
+          author_id: 'uid-a',
+          kind: 'sweet',
+          body: 'Deleted secret draft',
+          is_draft: false,
+          photo_path: 'notes/uid-a/deleted.webp',
+          deleted_at: '2026-12-27T10:00:00Z',
+          created_at: '2026-12-25T09:00:00Z',
+        },
+      ],
+      letters: [
+        {
+          id: 'l1',
+          from_id: 'uid-b',
+          to_id: 'uid-a',
+          body: 'Dear Sunshine, always yours.',
+          stationery: 'blush',
+          deliver_at: '2026-12-28T00:00:00Z',
+          opened_at: '2026-12-28T01:00:00Z',
+          photo_path: null,
+        },
+      ],
+      capsules: [
+        {
+          id: 'c1',
+          author_id: 'uid-a',
+          to: 'both',
+          title: 'First Winter',
+          body: 'Stay warm forever.',
+          unlock_at: '2026-12-28T00:00:00Z',
+          opened_at: '2026-12-28T01:00:00Z',
+          photo_path: 'capsules/uid-a/snow.webp',
+          voice_path: 'capsules/uid-a/hello.webm',
+        },
+      ],
+      voice_notes: [
+        {
+          id: 'v1',
+          from_id: 'uid-b',
+          to_id: 'uid-a',
+          storage_path: 'uid-b/goodnight.webm',
+          duration_s: 14,
+          caption: 'Goodnight message',
+          favorited: true,
+          created_at: '2026-12-27T22:00:00Z',
+        },
+      ],
+      wishlist_items: [
+        {
+          id: 'w1',
+          owner_id: 'uid-a',
+          title: 'Cozy knitted scarf',
+          occasion: 'Winter',
+          note: 'Cream color',
+          link: 'https://example.com/scarf',
+          revealed: true,
+          got_it: false,
+          created_at: '2026-12-20T00:00:00Z',
+        },
+      ],
+      timeline_events: [
+        {
+          id: 't1',
+          title: 'Our first call',
+          event_date: '2026-12-22',
+          emoji: '📞',
+          description: 'Talked for three hours!',
+          photo_path: null,
+          deleted_at: null,
+        },
+      ],
+      selfies: [{ id: 's1', storage_path: 'uid-a/expired-selfie.jpg' }],
+    }
+
+    const mockClient = {
+      from: (table: string) => ({
+        select: () => ({
+          order: () => ({
+            range: async (from: number, to: number) => ({
+              data: (mockData[table] ?? []).slice(from, to + 1),
+              error: null,
+            }),
+          }),
+        }),
+      }),
+      storage: {
+        from: (bucket: string) => ({
+          createSignedUrl: async (path: string) => {
+            if (bucket === 'selfies' && path === 'uid-a/expired-selfie.jpg') {
+              return { data: null, error: { message: 'Expired selfie' } }
+            }
+            return { data: { signedUrl: `https://mock.local/${bucket}/${path}` }, error: null }
+          },
+        }),
+      },
+    } as unknown as SupabaseClient
+
+    const result = await runMemoriesExport(
+      mockClient,
+      { id: 'uid-a', role: 'a', displayName: 'Sunny' },
+      {
+        now: new Date('2026-12-28T02:00:00Z'),
+        fetchImpl: async () => new Response(new Uint8Array([1, 2, 3]), { status: 200 }),
+      },
+    )
+
+    expect(result.filename).toBe('our-little-home-memories-2026-12-28.zip')
+    expect(result.summary.sectionsCount).toBe(7)
+    expect(result.summary.itemsCount).toBe(7)
+    expect(result.summary.mediaCount).toBe(5)
+    expect(result.summary.mediaDownloaded).toBe(4)
+    expect(result.summary.skippedFiles).toEqual([
+      { bucket: 'selfies', path: 'uid-a/expired-selfie.jpg', reason: 'Expired selfie' },
+    ])
+
+    const zipBytes = new Uint8Array(await result.blob.arrayBuffer())
+    const entries = parseZipEntries(zipBytes)
+    const entryNames = entries.map((e) => e.name)
+    const readText = (name: string) => new TextDecoder().decode(entries.find((e) => e.name === name)!.data)
+
+    // Strictly zero database JSON or manifest files
+    expect(entryNames).toContain('README.txt')
+    expect(entryNames).not.toContain('manifest.json')
+    expect(entryNames.some((n) => n.startsWith('data/') || n.endsWith('.json'))).toBe(false)
+
+    // Keepsake files exist with readable names & relative media links
+    const sweetText = readText('memories/sweet-things.md')
+    expect(sweetText).toContain('Sunshine')
+    expect(sweetText).toContain('Loved our coffee walk!')
+    expect(sweetText).toContain('../photos/notes/coffee.webp')
+    expect(sweetText).not.toContain('uid-a')
+    expect(sweetText).not.toContain('Deleted secret draft')
+
+    expect(readText('memories/little-wishes.md')).toContain('Watch a meteor shower together')
+    expect(readText('memories/letters.md')).toContain('From Moonie to Sunshine')
+    expect(readText('memories/time-capsules.md')).toContain('../photos/capsules/snow.webp')
+    expect(readText('memories/time-capsules.md')).toContain('../voice-notes/capsules/hello.webm')
+    expect(readText('memories/voice-notes.md')).toContain('../voice-notes/drawer/goodnight.webm')
+    expect(readText('memories/wishlist.md')).toContain('Cozy knitted scarf')
+    expect(readText('memories/timeline-milestones.md')).toContain('Our first call')
+
+    // Downloaded media paths exist; deleted note photo is excluded
+    expect(entryNames).toContain('photos/notes/coffee.webp')
+    expect(entryNames).not.toContain('photos/notes/deleted.webp')
+    expect(entryNames).toContain('photos/capsules/snow.webp')
+    expect(entryNames).toContain('voice-notes/capsules/hello.webm')
+    expect(entryNames).toContain('voice-notes/drawer/goodnight.webm')
+
+    // Expired selfie skip is documented in README.txt
+    expect(readText('README.txt')).toContain('Expired selfie')
   })
 })

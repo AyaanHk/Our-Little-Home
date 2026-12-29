@@ -515,12 +515,13 @@ export function AboutTab() {
       </div>
 
       <div className="card flex flex-col gap-2">
-        <p className="font-heading text-base font-semibold">Backup status</p>
+        <p className="font-heading text-base font-semibold">Backup &amp; memories export</p>
         <p className="text-sm text-ink-soft">
           {lastExported
             ? `Last backed up on ${formatShortDate(lastExported, tz)}.`
             : 'No backup downloaded on this device yet.'}
-          {reminderDue ? ' Consider downloading a fresh backup ZIP this month.' : ''}
+          {reminderDue ? ' Consider downloading a fresh backup ZIP this month.' : ''} You can also export just your
+          memories &amp; attached media anytime.
         </p>
         <Link to={PATHS.backup} className="btn-soft self-start !min-h-[44px] text-sm">
           Open Backup &amp; Export →

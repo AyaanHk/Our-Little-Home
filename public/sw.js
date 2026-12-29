@@ -1,11 +1,11 @@
 /* global self, URL, setTimeout, caches, fetch, Response */
-// sw-version: 0.8.0
+// sw-version: 0.8.2
 // Our Little Home — Web Push + safe offline app-shell service worker (Phase 8)
 // - Network-first for HTML navigations with warm offline fallback.
 // - Stale-while-revalidate for same-origin static assets.
 // - NEVER caches Supabase API, Storage, Auth, Functions, or signed URLs.
 
-const SHELL_CACHE = 'olc-shell-v0.8.0'
+const SHELL_CACHE = 'olc-shell-v0.8.2'
 const SHELL_URLS = ['./', './index.html', './manifest.webmanifest']
 const OFFLINE_HTML =
   '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +

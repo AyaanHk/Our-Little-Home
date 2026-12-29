@@ -3,8 +3,9 @@ import { createRoot } from 'react-dom/client'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { exportMock, toastShowMock } = vi.hoisted(() => ({
+const { exportMock, memoriesExportMock, toastShowMock } = vi.hoisted(() => ({
   exportMock: vi.fn(),
+  memoriesExportMock: vi.fn(),
   toastShowMock: vi.fn(),
 }))
 
@@ -23,6 +24,7 @@ vi.mock('../../lib/exportZip', async (importOriginal) => {
   return {
     ...actual,
     runFullExport: exportMock,
+    runMemoriesExport: memoriesExportMock,
   }
 })
 
@@ -37,6 +39,7 @@ describe('BackupExportTab', () => {
   beforeEach(() => {
     localStorage.clear()
     exportMock.mockReset()
+    memoriesExportMock.mockReset()
     toastShowMock.mockClear()
     URL.createObjectURL = vi.fn(() => 'blob:mock-zip')
     URL.revokeObjectURL = vi.fn()
@@ -52,13 +55,55 @@ describe('BackupExportTab', () => {
     URL.revokeObjectURL = origRevokeObjUrl
   })
 
+  it('exports memories & media ZIP separately without clearing the 30-day backup reminder', async () => {
+    memoriesExportMock.mockResolvedValue({
+      blob: new Blob(['memories-zip']),
+      filename: 'our-little-home-memories-2026-12-28.zip',
+      summary: {
+        exportedAt: '2026-12-28T02:00:00Z',
+        exportedBy: { id: 'me', role: 'a', displayName: 'Sunny' },
+        itemsCount: 9,
+        sectionsCount: 4,
+        sectionCounts: { 'Sweet Things': 5, Letters: 2, 'Voice Notes': 2 },
+        mediaCount: 3,
+        mediaDownloaded: 2,
+        skippedFiles: [{ bucket: 'selfies', path: 'a/old.jpg', reason: 'expired' }],
+        tableErrors: {},
+      },
+    })
+
+    await act(async () => {
+      root.render(<BackupExportTab />)
+    })
+
+    expect(container.textContent).toContain('Export our memories & media (.zip)')
+    expect(container.textContent).toContain('without any website settings')
+    expect(container.textContent).toContain('haven’t downloaded a backup yet')
+
+    const btn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Download our memories'),
+    )!
+    await act(async () => {
+      btn.click()
+    })
+
+    expect(memoriesExportMock).toHaveBeenCalledTimes(1)
+    expect(exportMock).not.toHaveBeenCalled()
+    expect(container.textContent).toContain('Memories ready ✨')
+    expect(container.textContent).toContain('9')
+    expect(container.textContent).toContain('4 keepsake file(s)')
+    expect(container.textContent).toContain('Skipped 1 unavailable file')
+    expect(container.textContent).toContain('haven’t downloaded a backup yet')
+    expect(toastShowMock).toHaveBeenCalled()
+  })
+
   it('shows 30-day reminder, privacy notice, runs full export ZIP, and updates last exported date', async () => {
     exportMock.mockResolvedValue({
       blob: new Blob(['zip']),
       filename: 'our-little-home-backup-2026-12-28.zip',
       manifest: {
         appName: 'Our Little Home',
-        appVersion: '0.8.0',
+        appVersion: '0.8.2',
         exportedAt: '2026-12-28T02:00:00Z',
         exportedBy: { id: 'me', role: 'a', displayName: 'Sunny' },
         privacyNote: 'Protected by RLS',

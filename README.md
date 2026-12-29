@@ -2,7 +2,7 @@
 
 A cozy, private web app & installable phone PWA built for two. React + Vite + TypeScript + Tailwind CSS on the frontend, Supabase for sign-in, Postgres, Row Level Security, Realtime, Storage & Edge Functions, and GitHub Pages for hosting — everything runs on free plans.
 
-> **Current release:** version 0.8.0 (Phase 8 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, 8-bloom flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), Play Together (Know-Me Quiz, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), Surprises & Rewards (Stars, Unlockables, Daily Surprise Box, Badges), Settings Backup & Export (.zip), offline PWA app shell, live Realtime + Presence, and optional Web Push notifications.
+> **Current release:** version 0.8.2 (Phase 8 of 8) — includes the illustrated Home Town, Mood & Weather, Daily Notes, Show Up (24h daily selfie booth), Our Little World (shared puppy & milestone room), Reach Out (feelings, hold-to-hug, 8-bloom flower picker, promises, sealed letters, voice notes), Time Capsule & Memories (Capsule Vault, Timeline Path, Photo Corkboard, On This Day), Play Together (Know-Me Quiz, This or That, Us Trivia), Adventures & Dreams (Bucket List Map, Adventure Wheel, Goals Garden, Secret Wishlist), Surprises & Rewards (Stars, Unlockables, Daily Surprise Box, Badges), Settings Backup & Memories Export (.zip), offline PWA app shell, live Realtime + Presence, and optional Web Push notifications.
 
 ---
 
@@ -58,7 +58,7 @@ A cozy, private web app & installable phone PWA built for two. React + Vite + Ty
   - **Badges:** 16 romantic & cozy badge medallions synced idempotently via `sync_rewards()` with earned/locked filters and centered detail popups.
 - **Offline PWA Shell & Backup Export:**
   - Safe network-first app shell caching in `public/sw.js` (never caches Supabase API, Storage, Auth, Functions, or signed URLs), warm offline fallback page, 4 home-screen shortcuts, and a persistent offline write queue banner for safe text/mood/feeling/goal-water updates.
-  - **Backup & Export (.zip):** Zero-dependency full RLS-safe ZIP archive (`data/*.json`, `manifest.json`, and signed-URL media downloads) with a gentle 30-day reminder and restore guide.
+  - **Backup & Export (.zip):** Two separate zero-dependency RLS-safe ZIP downloads — **Export our memories & media (.zip)** (human-readable Markdown keepsakes + attached photos & voice notes, without website/database JSON) and **Full app backup (.zip)** (`data/*.json`, `manifest.json`, and signed-URL media downloads) with a gentle 30-day reminder and restore guide.
 - **Notifications & Live Sync:** Always-on header 🔔 notification bell, per-module in-app & push toggles, timezone-aware quiet hours, optional phone Web Push (iOS 16.4+ Home Screen PWA & Android), and live Supabase Realtime with automatic polling fallback.
 - **Privacy First:** Locked strictly to **2 accounts** via PostgreSQL Row Level Security (RLS), private storage buckets, no public sign-ups, and a built-in **Password help** flow so either person can help the other back in without relying on email resets.
 
@@ -229,14 +229,18 @@ If you want to customize the app or run it on your laptop:
 ---
 
 ## Backup & Restore Guide
-1. Open **Settings → Backup & Export** and tap **Download full backup (.zip)**.
-2. Keep the downloaded `our-little-home-backup-YYYY-MM-DD.zip` somewhere safe (a gentle reminder appears every 30 days).
-3. Inside the ZIP you'll find:
+Open **Settings → Backup & Export** for two separate ZIP options:
+
+1. **Export our memories & media (.zip)** — downloads `our-little-home-memories-YYYY-MM-DD.zip`, containing only the memories you've added (without website settings or database JSON):
+   - `README.txt` — human-readable summary of included sections, item counts, and any skipped expired files.
+   - `memories/*.md` — clean Markdown keepsakes with display names (sweet things, little wishes, gratitude & love notes, answered questions, weekly reviews, letters, time capsules, voice notes, timeline milestones, corkboard captions, bucket list, adventures, goals, wishlist, promises, comfort menu, mood journal, and answered/custom quiz & This or That items).
+   - `photos/` and `voice-notes/` — attached photos and voice recordings linked straight from the keepsake files.
+2. **Download full backup (.zip)** — downloads `our-little-home-backup-YYYY-MM-DD.zip` (a gentle reminder appears every 30 days):
    - `manifest.json` — version, export date, record counts, and any skipped expired files (such as 24-hour selfies).
    - `data/*.json` — readable JSON exports of your active tables (**strictly excluding** dropped Co-op Puzzles and secret `push_subscriptions`).
    - `media/selfies/`, `media/memories/`, and `media/voice/` — downloaded photos and voice clips matching their original Supabase Storage paths.
-4. **Privacy note:** Because exports run with your own signed-in permissions (RLS), sealed future letters/capsules, private drafts, and hidden partner wishlist items stay protected and are excluded until they unlock or reveal.
-5. **To restore:** Unzip the archive, import any needed `data/*.json` rows via Supabase Table Editor or SQL, and upload the files from `media/` back into their matching private Storage buckets (`selfies`, `memories`, `voice`).
+3. **Privacy note:** Because both exports run with your own signed-in permissions (RLS), sealed future letters/capsules, private drafts, and hidden partner wishlist items stay protected and are excluded until they unlock or reveal.
+4. **To restore:** Unzip your full backup archive (`our-little-home-backup-YYYY-MM-DD.zip`), import any needed `data/*.json` rows via Supabase Table Editor or SQL, and upload the files from `media/` back into their matching private Storage buckets (`selfies`, `memories`, `voice`).
 
 > **Reminder when zipping this project folder:** Always exclude `.env`, `.env.local`, `*.personal.*`, `_test_tools/`, `dist/`, `node_modules/`, `.git/`, and `*.zip` so secrets never leak.
 

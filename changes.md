@@ -1,3 +1,16 @@
+# Changes — Version 0.8.2 (Memories & Media Keepsake Export)
+
+- **Separate Memories & Media Keepsake Export (`src/lib/exportZip.ts`, `src/modules/settings/BackupExportTab.tsx`):**
+  - Added **`runMemoriesExport()`** and **`MEMORIES_EXPORT_TABLES`** to export only user-added keepsakes & media (`our-little-home-memories-YYYY-MM-DD.zip`) — **without** website config, system tables, `manifest.json`, or `data/*.json`.
+  - Organizes readable Markdown keepsake files under `memories/` (Sweet Things, Little Wishes, Gratitude & Love Notes, answered Questions & Answers, Weekly Reviews, Letters, Time Capsules, Voice Notes, Timeline Milestones, Photo Corkboard, Bucket List, Adventures, Goals Garden, Wishlist, Little Promises, Comfort Menu, Mood Journal, and answered/custom Know-Me Quiz & This or That) using friendly display names resolved in memory.
+  - Downloads all attached photos and voice notes into `photos/` and `voice-notes/` with collision-free filenames linked directly from each keepsake file, excludes soft-deleted items, and records any expired/unavailable files in `README.txt`.
+  - Kept **Full App Backup (.zip)** right alongside it with independent `busyMode` locking and separate local-storage export timestamps so exporting memories does not reset the 30-day full backup reminder.
+  - Updated `AboutTab` copy in `SettingsTabs.tsx` and documented both ZIP options in `README.md`.
+- **Tests:** Extended `src/lib/exportZip.test.ts` and `src/modules/settings/BackupExportTab.test.tsx` covering the new memories & media export flow.
+- **Version sync:** Bumped to `0.8.2` across `src/lib/version.ts`, `package.json`, `package-lock.json`, `public/sw.js`, and `README.md`.
+
+---
+
 # Changes — Version 0.8.0 (Phase 8: Surprises & Rewards, Backup ZIP & PWA Polish)
 
 - **Pet-Voiced Notes, Full Custom Themes & Custom Profile Photos (`0031_phase8_pet_voice_themes_avatar.sql`):**

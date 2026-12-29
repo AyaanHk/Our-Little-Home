@@ -2,16 +2,49 @@ import { useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useToast } from '../../app/Toast'
 import {
+  EXPORT_TABLES,
+  MEMORIES_EXPORT_TABLES,
   getLastExportedAt,
+  getLastMemoriesExportedAt,
   isExportReminderDue,
   runFullExport,
+  runMemoriesExport,
   setLastExportedAt,
+  setLastMemoriesExportedAt,
   type ExportManifest,
   type ExportProgress,
+  type MemoriesExportSummary,
 } from '../../lib/exportZip'
 import { preferredName } from '../../lib/names'
 import { supabase } from '../../lib/supabase'
 import { formatShortDate } from '../../lib/time'
+
+type BusyMode = null | 'memories' | 'backup'
+
+function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function getProgressPercent(progress: ExportProgress | null, fallbackTotal: number): number {
+  const totalSteps =
+    progress && progress.phase === 'media'
+      ? Math.max(1, progress.mediaTotal)
+      : Math.max(1, progress?.tablesTotal ?? fallbackTotal)
+  const doneSteps =
+    progress && progress.phase === 'media'
+      ? progress.mediaDone
+      : progress?.phase === 'zip' || progress?.phase === 'done'
+        ? totalSteps
+        : progress?.tablesDone ?? 0
+  return Math.max(0, Math.min(100, Math.round((doneSteps / totalSteps) * 100)))
+}
 
 export function BackupExportTab() {
   const { profile } = useAuth()
@@ -19,22 +52,73 @@ export function BackupExportTab() {
   const meId = profile?.id ?? ''
   const tz = profile?.timezone ?? 'UTC'
 
+  const [lastMemoriesExported, setLastMemoriesExported] = useState<string | null>(() =>
+    meId ? getLastMemoriesExportedAt(meId) : null,
+  )
   const [lastExported, setLastExported] = useState<string | null>(() => (meId ? getLastExportedAt(meId) : null))
-  const [busy, setBusy] = useState(false)
-  const [progress, setProgress] = useState<ExportProgress | null>(null)
+  const [busyMode, setBusyMode] = useState<BusyMode>(null)
+
+  const [memoriesProgress, setMemoriesProgress] = useState<ExportProgress | null>(null)
+  const [memoriesSummary, setMemoriesSummary] = useState<MemoriesExportSummary | null>(null)
+  const [memoriesError, setMemoriesError] = useState('')
+
+  const [backupProgress, setBackupProgress] = useState<ExportProgress | null>(null)
   const [manifest, setManifest] = useState<ExportManifest | null>(null)
-  const [errorMsg, setErrorMsg] = useState('')
+  const [backupError, setBackupError] = useState('')
 
   if (!profile) return null
 
   const reminderDue = isExportReminderDue(lastExported)
+  const busy = busyMode !== null
 
-  async function handleExport() {
-    if (!profile || busy) return
-    setBusy(true)
-    setErrorMsg('')
+  async function handleMemoriesExport() {
+    if (!profile || busyMode !== null) return
+    setBusyMode('memories')
+    setMemoriesError('')
+    setMemoriesSummary(null)
+    setMemoriesProgress({
+      phase: 'tables',
+      tablesDone: 0,
+      tablesTotal: MEMORIES_EXPORT_TABLES.length + 1,
+      mediaDone: 0,
+      mediaTotal: 0,
+    })
+
+    try {
+      const result = await runMemoriesExport(
+        supabase,
+        {
+          id: profile.id,
+          role: profile.role,
+          displayName: preferredName(profile, profile.display_name),
+        },
+        { onProgress: (p) => setMemoriesProgress(p) },
+      )
+
+      triggerBlobDownload(result.blob, result.filename)
+      setLastMemoriesExportedAt(profile.id, result.summary.exportedAt)
+      setLastMemoriesExported(result.summary.exportedAt)
+      setMemoriesSummary(result.summary)
+      toast.show({ message: 'Memories ZIP downloaded safely! 💌💗' })
+    } catch {
+      setMemoriesError("Couldn't export your memories right now. Please try again when you're online.")
+    } finally {
+      setBusyMode(null)
+    }
+  }
+
+  async function handleFullBackup() {
+    if (!profile || busyMode !== null) return
+    setBusyMode('backup')
+    setBackupError('')
     setManifest(null)
-    setProgress({ phase: 'tables', tablesDone: 0, tablesTotal: 32, mediaDone: 0, mediaTotal: 0 })
+    setBackupProgress({
+      phase: 'tables',
+      tablesDone: 0,
+      tablesTotal: EXPORT_TABLES.length,
+      mediaDone: 0,
+      mediaTotal: 0,
+    })
 
     try {
       const result = await runFullExport(
@@ -44,40 +128,23 @@ export function BackupExportTab() {
           role: profile.role,
           displayName: preferredName(profile, profile.display_name),
         },
-        { onProgress: (p) => setProgress(p) },
+        { onProgress: (p) => setBackupProgress(p) },
       )
 
-      const url = URL.createObjectURL(result.blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = result.filename
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-
+      triggerBlobDownload(result.blob, result.filename)
       setLastExportedAt(profile.id, result.manifest.exportedAt)
       setLastExported(result.manifest.exportedAt)
       setManifest(result.manifest)
       toast.show({ message: 'Backup ZIP downloaded safely! 💾💗' })
     } catch {
-      setErrorMsg("Couldn't create the backup right now. Please try again when you're online.")
+      setBackupError("Couldn't create the backup right now. Please try again when you're online.")
     } finally {
-      setBusy(false)
+      setBusyMode(null)
     }
   }
 
-  const totalSteps =
-    progress && progress.phase === 'media'
-      ? Math.max(1, progress.mediaTotal)
-      : Math.max(1, progress?.tablesTotal ?? 32)
-  const doneSteps =
-    progress && progress.phase === 'media'
-      ? progress.mediaDone
-      : progress?.phase === 'zip' || progress?.phase === 'done'
-        ? totalSteps
-        : progress?.tablesDone ?? 0
-  const pct = Math.max(0, Math.min(100, Math.round((doneSteps / totalSteps) * 100)))
+  const memoriesPct = getProgressPercent(memoriesProgress, MEMORIES_EXPORT_TABLES.length + 1)
+  const backupPct = getProgressPercent(backupProgress, EXPORT_TABLES.length)
 
   return (
     <div className="flex flex-col gap-4">
@@ -93,7 +160,84 @@ export function BackupExportTab() {
 
       <section className="card flex flex-col gap-3">
         <div>
-          <h2 className="font-heading text-xl font-semibold">Export everything (.zip)</h2>
+          <h2 className="font-heading text-xl font-semibold">Export our memories &amp; media (.zip)</h2>
+          <p className="text-sm text-ink-soft">
+            Download your notes, letters, capsules, voice notes, photos, and memories as readable keepsake files —
+            without any website settings or database JSON.
+          </p>
+        </div>
+
+        <p className="rounded-2xl bg-card2 px-3.5 py-2.5 text-xs leading-relaxed text-ink-soft">
+          <strong className="text-ink">Privacy protected:</strong> Sealed future letters/capsules, private drafts, and
+          hidden partner wishes stay private and are excluded until they unlock/reveal.
+        </p>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-soft">
+          <span>
+            Last exported:{' '}
+            <strong className="text-ink">
+              {lastMemoriesExported ? formatShortDate(lastMemoriesExported, tz) : 'Never on this device'}
+            </strong>
+          </span>
+        </div>
+
+        {memoriesProgress && busyMode === 'memories' && (
+          <div className="flex flex-col gap-1.5" role="status" aria-live="polite">
+            <div className="flex items-center justify-between text-xs font-semibold text-ink-soft">
+              <span>
+                {memoriesProgress.phase === 'tables'
+                  ? `Gathering memories (${memoriesProgress.tablesDone}/${memoriesProgress.tablesTotal})…`
+                  : memoriesProgress.phase === 'media'
+                    ? `Downloading photos & voice notes (${memoriesProgress.mediaDone}/${memoriesProgress.mediaTotal})…`
+                    : 'Organizing your keepsake ZIP…'}
+              </span>
+              <span>{memoriesPct}%</span>
+            </div>
+            <div className="pet-meter-track h-2.5 w-full overflow-hidden rounded-full">
+              <div
+                className="h-full rounded-full bg-primary transition-all duration-200"
+                style={{ width: `${memoriesPct}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {memoriesError && (
+          <p role="alert" className="text-sm font-semibold text-primary">
+            {memoriesError}
+          </p>
+        )}
+
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void handleMemoriesExport()}
+          className="btn-primary self-start !min-h-[48px]"
+        >
+          {busyMode === 'memories' ? 'Gathering memories…' : 'Download our memories (.zip)'}
+        </button>
+
+        {memoriesSummary && (
+          <div className="flex flex-col gap-2 rounded-2xl bg-done p-3.5 text-xs text-ink">
+            <p className="font-heading text-sm font-semibold">Memories ready ✨</p>
+            <p>
+              Saved <strong>{memoriesSummary.itemsCount.toLocaleString()}</strong> memories across{' '}
+              <strong>{memoriesSummary.sectionsCount}</strong> keepsake file(s) and{' '}
+              <strong>{memoriesSummary.mediaDownloaded}</strong> / {memoriesSummary.mediaCount} media file(s).
+            </p>
+            {memoriesSummary.skippedFiles.length > 0 && (
+              <p className="text-ink-soft">
+                Skipped {memoriesSummary.skippedFiles.length} unavailable file(s) (for example, expired 24-hour
+                selfies).
+              </p>
+            )}
+          </div>
+        )}
+      </section>
+
+      <section className="card flex flex-col gap-3">
+        <div>
+          <h2 className="font-heading text-xl font-semibold">Full app backup (.zip)</h2>
           <p className="text-sm text-ink-soft">
             Download a neat ZIP containing JSON copies of your tables, a <code>manifest.json</code> summary, and your
             photos &amp; voice notes.
@@ -107,44 +251,47 @@ export function BackupExportTab() {
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-soft">
           <span>
-            Last exported:{' '}
+            Last backed up:{' '}
             <strong className="text-ink">
               {lastExported ? formatShortDate(lastExported, tz) : 'Never on this device'}
             </strong>
           </span>
         </div>
 
-        {progress && busy && (
+        {backupProgress && busyMode === 'backup' && (
           <div className="flex flex-col gap-1.5" role="status" aria-live="polite">
             <div className="flex items-center justify-between text-xs font-semibold text-ink-soft">
               <span>
-                {progress.phase === 'tables'
-                  ? `Reading tables (${progress.tablesDone}/${progress.tablesTotal})…`
-                  : progress.phase === 'media'
-                    ? `Downloading photos & voice notes (${progress.mediaDone}/${progress.mediaTotal})…`
+                {backupProgress.phase === 'tables'
+                  ? `Reading tables (${backupProgress.tablesDone}/${backupProgress.tablesTotal})…`
+                  : backupProgress.phase === 'media'
+                    ? `Downloading photos & voice notes (${backupProgress.mediaDone}/${backupProgress.mediaTotal})…`
                     : 'Packaging your ZIP file…'}
               </span>
-              <span>{pct}%</span>
+              <span>{backupPct}%</span>
             </div>
             <div className="pet-meter-track h-2.5 w-full overflow-hidden rounded-full">
-              <div className="h-full rounded-full bg-primary transition-all duration-200" style={{ width: `${pct}%` }} />
+              <div
+                className="h-full rounded-full bg-primary transition-all duration-200"
+                style={{ width: `${backupPct}%` }}
+              />
             </div>
           </div>
         )}
 
-        {errorMsg && (
+        {backupError && (
           <p role="alert" className="text-sm font-semibold text-primary">
-            {errorMsg}
+            {backupError}
           </p>
         )}
 
         <button
           type="button"
           disabled={busy}
-          onClick={() => void handleExport()}
+          onClick={() => void handleFullBackup()}
           className="btn-primary self-start !min-h-[48px]"
         >
-          {busy ? 'Creating backup…' : 'Download full backup (.zip)'}
+          {busyMode === 'backup' ? 'Creating backup…' : 'Download full backup (.zip)'}
         </button>
 
         {manifest && (
