@@ -1,7 +1,7 @@
 {
   "name": "our-little-corner",
   "private": true,
-  "version": "0.9.1",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "typecheck:functions": "tsc -p tsconfig.functions.json",
     "test": "vitest run",
-    "zip:release": "node scripts/make-release-zip.mjs"
+    "zip:release": "node scripts/make-release-zip.mjs",
+    "sync:webpush": "node scripts/sync-edge-webpush.mjs"
   },
   "dependencies": {
     "@fontsource-variable/fredoka": "^5.3.1",

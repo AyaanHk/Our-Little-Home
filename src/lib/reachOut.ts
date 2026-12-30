@@ -1,5 +1,6 @@
 import { rand } from './rand'
 import { todayIn } from './time'
+import { DEFAULT_PET_NAME } from './usePetName'
 
 export type FeelingType =
   | 'hug'
@@ -10,6 +11,17 @@ export type FeelingType =
   | 'kiss'
   | 'call-me'
   | 'flower'
+  | 'forehead_kiss'
+  | 'cuddle'
+  | 'i_love_you'
+  | 'good_morning'
+  | 'goodnight_kiss'
+  | 'so_cute'
+  | 'come_here'
+  | 'im_sorry'
+  | 'holding_you'
+  | 'save_dance'
+  | 'custom'
 
 export interface FlowerOption {
   id: string
@@ -119,6 +131,106 @@ export const FEELING_BUTTONS: readonly FeelingButtonMeta[] = [
     overlayTheme: 'blush',
     particles: ['💐', '🌹', '🪷', '🌻'],
   },
+  // R-04: 10 new romantic feelings
+  {
+    type: 'forehead_kiss',
+    emoji: '😘',
+    label: 'Forehead kiss',
+    sentPhrase: 'a forehead kiss',
+    receivedPhrase: 'left a soft kiss on your forehead',
+    overlayTheme: 'peach',
+    particles: ['😘', '💋', '💗', '✨'],
+  },
+  {
+    type: 'cuddle',
+    emoji: '🫂',
+    label: 'Cuddle',
+    sentPhrase: 'a cuddle',
+    receivedPhrase: 'wrapped you in a cozy cuddle',
+    overlayTheme: 'blush',
+    particles: ['🫂', '🧸', '💗', '☁️'],
+  },
+  {
+    type: 'i_love_you',
+    emoji: '❤️',
+    label: 'I love you',
+    sentPhrase: 'an "I love you"',
+    receivedPhrase: 'whispered "I love you"',
+    overlayTheme: 'blush',
+    particles: ['❤️', '💗', '💞', '✨'],
+  },
+  {
+    type: 'good_morning',
+    emoji: '☀️',
+    label: 'Good morning, love',
+    sentPhrase: 'a good morning',
+    receivedPhrase: 'said good morning, love',
+    overlayTheme: 'butter',
+    particles: ['☀️', '🌼', '💛', '✨'],
+  },
+  {
+    type: 'goodnight_kiss',
+    emoji: '🌙',
+    label: 'Goodnight kiss',
+    sentPhrase: 'a goodnight kiss',
+    receivedPhrase: 'sent a sleepy goodnight kiss',
+    overlayTheme: 'lavender',
+    particles: ['🌙', '✨', '💋', '💫'],
+  },
+  {
+    type: 'so_cute',
+    emoji: '🥹',
+    label: "You're so cute",
+    sentPhrase: "a \"you're so cute\"",
+    receivedPhrase: "can't stop thinking how cute you are",
+    overlayTheme: 'peach',
+    particles: ['🥹', '💗', '🌸', '✨'],
+  },
+  {
+    type: 'come_here',
+    emoji: '🫶',
+    label: 'Come here',
+    sentPhrase: 'a "come here"',
+    receivedPhrase: 'is pulling you close',
+    overlayTheme: 'blush',
+    particles: ['🫶', '💞', '💗', '✨'],
+  },
+  {
+    type: 'im_sorry',
+    emoji: '🤍',
+    label: "I'm sorry",
+    sentPhrase: "a gentle \"I'm sorry\"",
+    receivedPhrase: 'sent a gentle sorry with a soft heart',
+    overlayTheme: 'sky',
+    particles: ['🤍', '🕊️', '☁️', '💗'],
+  },
+  {
+    type: 'holding_you',
+    emoji: '💞',
+    label: 'Holding you',
+    sentPhrase: 'a warm hold',
+    receivedPhrase: 'is holding you tight',
+    overlayTheme: 'blush',
+    particles: ['💞', '🫂', '💗', '✨'],
+  },
+  {
+    type: 'save_dance',
+    emoji: '💃',
+    label: 'Save me a dance',
+    sentPhrase: 'a dance invite',
+    receivedPhrase: 'wants you to save the next dance',
+    overlayTheme: 'lavender',
+    particles: ['💃', '🎶', '✨', '💗'],
+  },
+  {
+    type: 'custom',
+    emoji: '💌',
+    label: 'Custom',
+    sentPhrase: 'a little heart note',
+    receivedPhrase: 'sent you something sweet',
+    overlayTheme: 'blush',
+    particles: ['💗', '✨', '💞', '🌸'],
+  },
 ]
 
 const FEELING_MAP = new Map<string, FeelingButtonMeta>(FEELING_BUTTONS.map((f) => [f.type, f]))
@@ -137,11 +249,67 @@ export const PROMISE_PRESETS: readonly PromisePreset[] = [
   { title: 'You pick the movie', description: 'Your choice for our next cosy watch.' },
   { title: 'A long cosy call', description: 'Phone on do-not-disturb, just us talking.' },
   { title: 'A playlist made for you', description: 'Songs that remind me of you, tucked into one cosy list.' },
-  { title: 'Sweet treat on me', description: 'Your favourite dessert or warm drink, whenever you say the word.' },
+  { title: 'Sweet treat on me', description: 'Your favorite dessert or warm drink, whenever you say the word.' },
   { title: 'A sweet walk together', description: 'Slow pace, warm drinks, nowhere to rush.' },
 ]
 
-export type StationeryTheme = 'cream' | 'blush' | 'lavender' | 'butter' | 'sky' | 'mint' | 'pet'
+export type StationeryTheme =
+  | 'cream'
+  | 'blush'
+  | 'lavender'
+  | 'butter'
+  | 'sky'
+  | 'mint'
+  | 'pet'
+  | 'pressed'
+  | 'starry'
+  | 'notebook'
+  | 'airmail'
+
+export type OpenWhenKey =
+  | 'miss_me'
+  | 'sad'
+  | 'cant_sleep'
+  | 'bad_day'
+  | 'happy'
+  | 'angry_at_me'
+  | 'need_a_laugh'
+  | 'proud'
+  | 'custom'
+
+export type WaxColor = 'rose' | 'gold' | 'plum' | 'sage' | 'midnight' | 'cream'
+export type PressedFlower = 'rose' | 'daisy' | 'lavender' | 'tulip' | 'sakura' | 'fern'
+export type HandwritingFont = 'sans' | 'hand' | 'serif'
+
+export const OPEN_WHEN_OPTIONS: ReadonlyArray<{ id: OpenWhenKey; label: string; emoji: string }> = [
+  { id: 'miss_me', label: 'When you miss me', emoji: '🥺' },
+  { id: 'sad', label: 'When you feel blue', emoji: '🌧️' },
+  { id: 'cant_sleep', label: "When you can't sleep", emoji: '🌙' },
+  { id: 'bad_day', label: 'After a rough day', emoji: '🫂' },
+  { id: 'happy', label: 'When you are happy', emoji: '☀️' },
+  { id: 'angry_at_me', label: 'When you are mad at me', emoji: '🤍' },
+  { id: 'need_a_laugh', label: 'When you need a laugh', emoji: '😂' },
+  { id: 'proud', label: 'When you did something hard', emoji: '🌟' },
+  { id: 'custom', label: 'Custom moment…', emoji: '💌' },
+]
+
+export const WAX_COLORS: ReadonlyArray<{ id: WaxColor; label: string; hex: string }> = [
+  { id: 'rose', label: 'Rose', hex: '#d96b86' },
+  { id: 'gold', label: 'Gold', hex: '#c89b3c' },
+  { id: 'plum', label: 'Plum', hex: '#7c4d7a' },
+  { id: 'sage', label: 'Sage', hex: '#6f8f72' },
+  { id: 'midnight', label: 'Night', hex: '#3d4070' },
+  { id: 'cream', label: 'Ivory', hex: '#d8c9b8' },
+]
+
+export const PRESSED_FLOWERS: ReadonlyArray<{ id: PressedFlower; label: string; emoji: string }> = [
+  { id: 'rose', label: 'Rose', emoji: '🌹' },
+  { id: 'daisy', label: 'Daisy', emoji: '🌼' },
+  { id: 'lavender', label: 'Lavender', emoji: '🪻' },
+  { id: 'tulip', label: 'Tulip', emoji: '🌷' },
+  { id: 'sakura', label: 'Blossom', emoji: '🌸' },
+  { id: 'fern', label: 'Fern', emoji: '🌿' },
+]
 
 export interface StationeryMeta {
   id: StationeryTheme
@@ -157,6 +325,10 @@ export const STATIONERY_THEMES: readonly StationeryMeta[] = [
   { id: 'sky', label: 'Calm sky', className: 'stationery-sky' },
   { id: 'mint', label: 'Mint garden', className: 'stationery-mint' },
   { id: 'pet', label: 'Puppy paper', className: 'stationery-pet' },
+  { id: 'pressed', label: 'Pressed flowers', className: 'stationery-blush' },
+  { id: 'starry', label: 'Starry night', className: 'stationery-lavender' },
+  { id: 'notebook', label: 'Torn notebook', className: 'stationery-cream' },
+  { id: 'airmail', label: 'Vintage airmail', className: 'stationery-sky' },
 ]
 
 export function stationeryLabelFor(theme: StationeryMeta, petName?: string | null): string {
@@ -192,6 +364,10 @@ export interface PromiseRow {
   description: string | null
   expires_at: string | null
   redeemed_at: string | null
+  fulfilled_at?: string | null
+  reminded_at?: string | null
+  is_request?: boolean
+  fulfilled_timeline_id?: string | null
 }
 
 export interface LetterRow {
@@ -206,6 +382,25 @@ export interface LetterRow {
   opened_at: string | null
   open_together?: boolean
   seal_initial?: string | null
+  open_when?: OpenWhenKey | null
+  open_when_label?: string | null
+  wax_color?: WaxColor | null
+  pressed_flower?: PressedFlower | null
+  handwriting_font?: HandwritingFont | null
+  lipstick_mark?: boolean
+}
+
+export interface OpenWhenMetaRow {
+  id: string
+  from_id: string
+  to_id: string
+  open_when: OpenWhenKey
+  open_when_label: string | null
+  stationery: StationeryTheme
+  wax_color: WaxColor | null
+  seal_initial: string | null
+  deliver_at: string
+  created_at: string
 }
 
 export interface UpcomingLetterRow {
@@ -225,6 +420,7 @@ export interface VoiceNoteRow {
   favorited: boolean
   listened_at?: string | null
   play_count?: number
+  peaks?: number[] | null
 }
 
 export const MAX_VOICE_SECONDS = 60
@@ -459,29 +655,29 @@ export type BiscuitEmptyKind = 'mailbox' | 'promises' | 'voice' | 'feelings' | '
 
 const BISCUIT_EMPTY_COPY: Record<BiscuitEmptyKind, readonly string[]> = {
   mailbox: [
-    'Biscuit sniffed the mailbox… nothing yet 🐾',
+    '{pet} sniffed the mailbox… nothing yet 🐾',
     'The mailbox is quiet — tuck a little letter inside whenever you like 💌',
-    'No envelopes just yet, Biscuit is keeping watch by the postbox 🐾',
+    'No envelopes just yet, {pet} is keeping watch by the postbox 🐾',
   ],
   promises: [
-    'Biscuit checked the coupon jar — still empty 🐾',
+    '{pet} checked the coupon jar — still empty 🐾',
     'No little promises yet — write a sweet ticket to redeem anytime 🎟️',
     'The ticket box is waiting for your first cozy promise 🐾',
   ],
   voice: [
-    'Biscuit tilted an ear at the drawer… all quiet so far 🐾',
+    '{pet} tilted an ear at the drawer… all quiet so far 🐾',
     'No voice notes yet — leave a tiny hello in your own voice 🎙️',
     'The cassette drawer is cozy and waiting for your first clip 🐾',
   ],
   feelings: [
-    'Biscuit is waiting to deliver your first little heart 🐾',
+    '{pet} is waiting to deliver your first little heart 🐾',
     'Tap any button above to send a tiny burst of warmth 💗',
-    'Quiet for now — send a hug and watch Biscuit trot over 🐾',
+    'Quiet for now — send a hug and watch {pet} trot over 🐾',
   ],
   bell: [
-    'All caught up — Biscuit is taking a little nap 🐾',
+    'All caught up — {pet} is taking a little nap 🐾',
     'Nothing waiting right now, just quiet skies ☁️',
-    'Biscuit checked every corner — all quiet for now 🐾',
+    '{pet} checked every corner — all quiet for now 🐾',
   ],
 }
 
@@ -490,8 +686,8 @@ export function biscuitEmptyCopy(kind: BiscuitEmptyKind, seed = 0, petName?: str
   const list = BISCUIT_EMPTY_COPY[kind]
   const idx = Math.floor(rand(seed + kind.length * 13, 5) * list.length)
   const line = list[idx] ?? list[0]
-  const live = petName?.trim() || 'Biscuit'
-  return live === 'Biscuit' ? line : line.replaceAll('Biscuit', live)
+  const live = petName?.trim() || DEFAULT_PET_NAME
+  return line.replaceAll('{pet}', live)
 }
 
 export function isBigHug(feeling: { type: string; item?: string | null }): boolean {

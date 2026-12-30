@@ -20,10 +20,10 @@ function PawIcon({ className = '' }: { className?: string }) {
  * Always aria-hidden and pointer-events-none so it never blocks taps or screen readers.
  */
 export function PetThemeBackdrop() {
-  const { accent } = useTheme()
+  const { effectiveAccent, accent } = useTheme()
   const { data: corner } = useCornerData()
 
-  if (accent !== 'pet_paws') return null
+  if ((effectiveAccent ?? accent) !== 'pet_paws') return null
 
   const pet = corner?.pet ?? null
   const accessories = Array.isArray(pet?.accessories) ? pet.accessories : []

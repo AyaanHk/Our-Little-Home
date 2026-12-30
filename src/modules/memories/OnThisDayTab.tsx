@@ -8,7 +8,7 @@ import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { SignedImage } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
-import { groupOnThisDay, matchOnThisDay, type OnThisDayItem } from '../../lib/memories'
+import { groupOnThisDay, matchOnThisDay, parseOnThisDayRows, type OnThisDayItem } from '../../lib/memories'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
 import { PATHS } from '../../lib/paths'
@@ -16,19 +16,6 @@ import { supabase } from '../../lib/supabase'
 import { formatShortDate, todayIn } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
 import { softHaptic } from '../../lib/world'
-
-interface OnThisDayRpcRow {
-  id: string
-  kind: string
-  note_kind: string | null
-  memory_date?: string | null
-  event_date?: string | null
-  author_id: string | null
-  title: string | null
-  body: string | null
-  emoji: string | null
-  photo_path: string | null
-}
 
 interface NoteHistRow {
   id: string
@@ -61,12 +48,12 @@ function ordinalDay(isoDay: string): string {
 }
 
 function kindMeta(item: OnThisDayItem): { label: string; cardClass: string } {
-  if (item.kind === 'timeline') {
-    return { label: 'Milestone', cardClass: 'on-this-day-timeline' }
-  }
-  if (item.noteKind === 'wish') {
-    return { label: 'Little wish', cardClass: 'on-this-day-wish' }
-  }
+  if (item.kind === 'timeline') return { label: 'Milestone', cardClass: 'on-this-day-timeline' }
+  if (item.kind === 'jar') return { label: 'Gratitude jar', cardClass: 'on-this-day-sweet' }
+  if (item.kind === 'letter') return { label: 'Love letter', cardClass: 'on-this-day-sweet' }
+  if (item.kind === 'place') return { label: 'Place we visited', cardClass: 'on-this-day-timeline' }
+  if (item.kind === 'voice') return { label: 'Voice note', cardClass: 'on-this-day-sweet' }
+  if (item.noteKind === 'wish') return { label: 'Little wish', cardClass: 'on-this-day-wish' }
   return { label: 'Sweet note', cardClass: 'on-this-day-sweet' }
 }
 
@@ -91,30 +78,7 @@ export function OnThisDayTab() {
         p_tz: timeZone,
       })
       if (!rpcRes.error && Array.isArray(rpcRes.data)) {
-        const matched: OnThisDayItem[] = []
-        for (const row of rpcRes.data as OnThisDayRpcRow[]) {
-          const memDate = row?.memory_date ?? row?.event_date
-          if (!memDate) continue
-          const match = matchOnThisDay(todayStr, memDate)
-          if (!match) continue
-          const kind = row.kind === 'timeline' ? 'timeline' : 'note'
-          const noteKind: 'sweet' | 'wish' = row.note_kind === 'wish' ? 'wish' : 'sweet'
-          const itemId = row.id.startsWith(`${kind}-`) ? row.id : `${kind}-${row.id}`
-          matched.push({
-            id: itemId,
-            kind,
-            noteKind: kind === 'note' ? noteKind : undefined,
-            date: memDate,
-            match,
-            authorId: row.author_id,
-            emoji: kind === 'timeline' ? (row.emoji || null) : undefined,
-            title: kind === 'timeline' ? (row.title || 'Milestone') : (noteKind === 'wish' ? 'Little wish' : 'Sweet note'),
-            body: row.body,
-            photoPath: row.photo_path,
-            bucket: 'memories',
-          })
-        }
-        return matched
+        return parseOnThisDayRows(rpcRes.data, todayStr)
       }
 
       // Fallback for older databases or unit test mocks without the RPC.
@@ -223,9 +187,12 @@ export function OnThisDayTab() {
 
   return (
     <div className="flex flex-col gap-5">
-      <p className="px-1 text-sm text-ink-soft">
-        Sweet little echoes from every {ordinal} across months and years gone by.
-      </p>
+      <div className="px-1">
+        <h2 className="font-heading text-xl font-semibold text-ink">Do you remember this?</h2>
+        <p className="text-sm text-ink-soft">
+          Sweet little echoes from every {ordinal} across months and years gone by.
+        </p>
+      </div>
 
       <FirstMonthRecapCard dismissible={false} />
 
@@ -348,7 +315,7 @@ export function OnThisDayTab() {
                       onClick={() => void sendHugFromMemory(item)}
                       className="btn-soft !min-h-[44px] w-full text-xs"
                     >
-                      {hugBusyId === item.id ? 'Sending hug…' : 'Send a hug from this memory 💭'}
+                      {hugBusyId === item.id ? 'Sending…' : `Send to ${otherName} 💭`}
                     </button>
                   )}
                 </article>

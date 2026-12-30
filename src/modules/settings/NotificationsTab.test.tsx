@@ -66,7 +66,7 @@ describe('NotificationsTab', () => {
     })
 
     expect(container.textContent).toContain('Asia/Karachi')
-    expect(container.textContent).toContain('In-app notifications and live updates are already working!')
+    expect(container.textContent).toContain("Phone alerts aren't set up yet.")
 
     // All 9 modules are present with requested push defaults
     const memoriesSwitch = container.querySelector('button[role="switch"][aria-label="Time Capsule & Memories"]') as HTMLButtonElement
@@ -119,7 +119,8 @@ describe('NotificationsTab', () => {
       worldExpand.click()
     })
     const worldPush = container.querySelector('button[role="switch"][aria-label="Push notification for Our Little World"]') as HTMLButtonElement
-    expect(worldPush.getAttribute('aria-checked')).toBe('false')
+    // C-12: Our Playlist defaults to push ON inside Our Little World
+    expect(worldPush.getAttribute('aria-checked')).toBe('true')
 
     // Submodules of Daily Notes are hidden until the bottom expand arrow is clicked
     expect(container.textContent).not.toContain('Sweet Things & Little Wishes')
@@ -185,7 +186,7 @@ describe('NotificationsTab', () => {
       masterSwitch.click()
     })
     expect(container.querySelector('button[role="switch"][aria-label="Enable push notifications"]')).toBeNull()
-    expect(container.textContent).not.toContain('Customize each module')
+    expect(container.textContent).not.toContain('Choose what reaches you')
     expect(container.textContent).not.toContain('Notifications are paused')
 
     // Home Screen guide expands cleanly

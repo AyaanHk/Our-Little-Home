@@ -9,6 +9,8 @@ import { orbShape, type OrbShape } from '../../lib/orb'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
+import { CHECKIN_PUSH_COOLDOWN_MS, shouldSendThrottledPush } from '../../lib/pushThrottle'
+import { todayIn } from '../../lib/time'
 import { enqueueOfflineAction, isLikelyOfflineError } from '../../lib/offlineQueue'
 import { PATHS } from '../../lib/paths'
 import { saveMoodResult } from '../../lib/moodApi'
@@ -79,12 +81,15 @@ export function OrbTab() {
     setBusy(false)
     show({ message: 'Your orb is shining ☁️' })
     const savedDef = moodFor(color)
-    void sendPushNotice({
-      type: 'moodOrb',
-      title: `${preferredName(profile, 'Someone')} updated their mood orb ☁️`,
-      body: savedDef ? `Feeling ${savedDef.label.toLowerCase()} today.` : 'Open Mood & Weather to check in.',
-      url: PATHS.mood,
-    })
+    if (shouldSendThrottledPush(`checkin|${profile.id}`, CHECKIN_PUSH_COOLDOWN_MS)) {
+      void sendPushNotice({
+        type: 'moodOrb',
+        title: `${preferredName(profile, 'Your love')} checked in ☁️`,
+        body: savedDef ? `Feeling ${savedDef.label} today.` : 'Open Mood & Weather to check in.',
+        url: PATHS.mood,
+        tag: `mood-${todayIn(profile.timezone ?? 'UTC')}`,
+      })
+    }
   }
 
   return (

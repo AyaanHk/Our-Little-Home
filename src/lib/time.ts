@@ -117,3 +117,22 @@ export function msUntilNextLocalMidnight(timeZone: string, now: Date = new Date(
   const elapsedMs = (h * 3600 + m * 60 + s) * 1000 + now.getMilliseconds()
   return Math.max(1000, DAY_MS - elapsedMs + 1000)
 }
+
+/** K-03: Shared YYYY-MM-DD day shifting helper (UTC calendar math, no DST skew). */
+export function shiftIsoDay(isoDay: string, deltaDays: number): string {
+  const base = Date.parse(`${isoDay}T00:00:00Z`)
+  if (!Number.isFinite(base)) return isoDay
+  return new Date(base + deltaDays * DAY_MS).toISOString().slice(0, 10)
+}
+
+export type SkyDayPart = 'dawn' | 'day' | 'sunset' | 'night'
+
+/** K-03: Shared local-time sky period helper across town & weather views. */
+export function dayPartFor(timeZone: string, now: Date = new Date()): SkyDayPart {
+  const tz = timeZone || 'UTC'
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hour12: false }).format(now)) % 24
+  if (hour >= 5 && hour < 8) return 'dawn'
+  if (hour >= 8 && hour < 17) return 'day'
+  if (hour >= 17 && hour < 20) return 'sunset'
+  return 'night'
+}

@@ -24,7 +24,7 @@ describe('surprises catalog & helpers', () => {
     expect(BADGES).toHaveLength(16)
     expect(new Set(BADGES.map((b) => b.key)).size).toBe(16)
     expect(LOVE_NOTE_UNLOCKS).toHaveLength(4)
-    expect(ACCENT_THEMES).toHaveLength(8)
+    expect(ACCENT_THEMES).toHaveLength(13)
     expect(ACCENT_THEMES.map((t) => t.id)).toEqual([
       'blush',
       'berry_milk',
@@ -34,6 +34,11 @@ describe('surprises catalog & helpers', () => {
       'buttercup',
       'lavender',
       'pet_paws',
+      'spring_blossom',
+      'summer_dusk',
+      'cozy_winter',
+      'valentines',
+      'new_year',
     ])
     expect(STAR_LADDER.map((m) => m.stars)).toEqual([200, 1000, 2000, 3500, 6000, 7500, 10000])
     expect(ROOM_ITEMS).toHaveLength(10)

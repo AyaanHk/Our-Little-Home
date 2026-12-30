@@ -54,6 +54,23 @@ export interface RecordedClip {
   url: string
   durationSec: number
   mimeType: string
+  peaks?: number[]
+}
+
+function downsamplePeaks(raw: number[], targetCount = 24): number[] {
+  if (raw.length === 0) return []
+  const maxVal = Math.max(0.01, ...raw)
+  const out: number[] = []
+  for (let i = 0; i < targetCount; i += 1) {
+    const start = Math.floor((i * raw.length) / targetCount)
+    const end = Math.max(start + 1, Math.floor(((i + 1) * raw.length) / targetCount))
+    let peak = 0
+    for (let j = start; j < Math.min(end, raw.length); j += 1) {
+      if (raw[j] > peak) peak = raw[j]
+    }
+    out.push(Math.max(8, Math.min(100, Math.round((peak / maxVal) * 100))))
+  }
+  return out
 }
 
 export interface UseVoiceRecorderResult {
@@ -91,6 +108,9 @@ export function useVoiceRecorder(): UseVoiceRecorderResult {
   const releaseBusyRef = useRef<(() => void) | null>(null)
   const requestingRef = useRef(false)
   const mountedRef = useRef(true)
+  const samplesRef = useRef<number[]>([])
+  const meterTimerRef = useRef<number | null>(null)
+  const audioCtxRef = useRef<AudioContext | null>(null)
 
   const supported =
     typeof navigator !== 'undefined' &&
@@ -101,6 +121,14 @@ export function useVoiceRecorder(): UseVoiceRecorderResult {
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current)
       timerRef.current = null
+    }
+    if (meterTimerRef.current !== null) {
+      window.clearInterval(meterTimerRef.current)
+      meterTimerRef.current = null
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => undefined)
+      audioCtxRef.current = null
     }
   }, [])
 
@@ -213,8 +241,38 @@ export function useVoiceRecorder(): UseVoiceRecorderResult {
       }
       recorderRef.current = recorder
       chunksRef.current = []
+      samplesRef.current = []
       elapsedRef.current = 0
       setElapsedSec(0)
+
+      // S-27: sample real microphone loudness while recording into 24 waveform bars
+      try {
+        const AudioCtxCtor =
+          typeof window !== 'undefined'
+            ? window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+            : undefined
+        if (AudioCtxCtor) {
+          const ctx = new AudioCtxCtor()
+          const source = ctx.createMediaStreamSource(stream)
+          const analyser = ctx.createAnalyser()
+          analyser.fftSize = 256
+          source.connect(analyser)
+          const data = new Uint8Array(analyser.frequencyBinCount)
+          audioCtxRef.current = ctx
+          meterTimerRef.current = window.setInterval(() => {
+            analyser.getByteTimeDomainData(data)
+            let sum = 0
+            for (let i = 0; i < data.length; i += 1) {
+              const v = (data[i] - 128) / 128
+              sum += v * v
+            }
+            const rms = Math.sqrt(sum / data.length)
+            samplesRef.current.push(rms)
+          }, 120)
+        }
+      } catch {
+        // Non-fatal fallback: older browsers keep deterministic waveform.
+      }
 
       recorder.ondataavailable = (ev: BlobEvent) => {
         if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data)
@@ -229,12 +287,14 @@ export function useVoiceRecorder(): UseVoiceRecorderResult {
         const blob = new Blob(chunksRef.current, { type: finalType })
         chunksRef.current = []
         const measuredFallback = Math.max(1, elapsedRef.current)
+        const peaks = samplesRef.current.length > 0 ? downsamplePeaks(samplesRef.current, 24) : undefined
+        samplesRef.current = []
         void probeAudioDuration(blob, measuredFallback).then((durationSec) => {
           if (!mountedRef.current) return
           revokeClipUrl()
           const url = URL.createObjectURL(blob)
           clipUrlRef.current = url
-          setClip({ blob, url, durationSec, mimeType: finalType })
+          setClip({ blob, url, durationSec, mimeType: finalType, peaks })
           setRecording(false)
         })
       }

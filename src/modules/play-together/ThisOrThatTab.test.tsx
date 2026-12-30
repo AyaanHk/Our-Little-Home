@@ -88,7 +88,9 @@ describe('ThisOrThatTab', () => {
     })
 
     expect(container.textContent).toContain('Matches: 1')
-    expect(container.textContent).toContain('Match! You both picked Chai')
+    // S-34: opens on first unanswered card (Morning vs Night)
+    expect(container.textContent).toContain('Morning')
+    expect(container.textContent).toContain('Night')
 
     // Switch to Mismatches view to verify opposites filter
     const mismatchBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Mismatches'))!
@@ -99,11 +101,12 @@ describe('ThisOrThatTab', () => {
     expect(container.textContent).toContain('Beach')
     expect(container.textContent).not.toContain('Match! You both picked Chai')
 
-    // Switch to All pairs to verify mismatch + picking waiting pair
+    // Switch to All pairs to verify match + mismatch + picking waiting pair
     const allBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('All pairs'))!
     await act(async () => {
       allBtn.click()
     })
+    expect(container.textContent).toContain('Match! You both picked Chai')
     expect(container.textContent).toContain('Opposites attract! You picked Beach, Moonie picked Mountains')
 
     const nightBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Night')!

@@ -34,6 +34,8 @@ export type NotificationType =
   | 'carePackages'
   | 'pet'
   | 'room'
+  | 'playlist'
+  | 'dates'
   | 'capsules'
   | 'timeline'
   | 'corkboard'
@@ -113,6 +115,8 @@ export const NOTIFICATION_MODULES: readonly NotificationModuleDef[] = [
     submodules: [
       { key: 'pet', label: 'Pet Corner', defaultEnabled: true, defaultPush: false },
       { key: 'room', label: 'The Room', defaultEnabled: true, defaultPush: false },
+      { key: 'playlist', label: 'Our Playlist', defaultEnabled: true, defaultPush: true },
+      { key: 'dates', label: 'Date plans', defaultEnabled: true, defaultPush: true },
     ],
   },
   {
@@ -133,7 +137,6 @@ export const NOTIFICATION_MODULES: readonly NotificationModuleDef[] = [
     submodules: [
       { key: 'quiz', label: 'Know-Me Quiz', defaultEnabled: true, defaultPush: true },
       { key: 'thisOrThat', label: 'This or That', defaultEnabled: true, defaultPush: false },
-      { key: 'trivia', label: 'Us Trivia', defaultEnabled: true, defaultPush: true },
     ],
   },
   {
@@ -512,7 +515,7 @@ export function buildNotifications(
     }
   }
 
-  // 6. Recent daily notes from the other person (last 24h)
+  // 6. Recent daily notes from your love (last 24h)
   if (prefs.items.notes && corner.recentNotes > 0) {
     items.push({
       key: `notif-notes-${corner.day}-${corner.recentNotes}`,
@@ -525,6 +528,92 @@ export function buildNotifications(
       to: PATHS.addNote,
       unread: true,
     })
+  }
+
+  // 6a. C-12: Bell items for Question of the Day, Weekly Review, Gratitude Jar, Playlist, and combined check-in.
+  const otherAnsweredToday = corner.answers.some((a) => a.author_id !== meId)
+  const iAnsweredToday = corner.answers.some((a) => a.author_id === meId)
+  if (prefs.items.questions && corner.hasQuestionToday && otherAnsweredToday) {
+    const who = names[corner.answers.find((a) => a.author_id !== meId)?.author_id ?? ''] ?? 'Your love'
+    items.push({
+      key: `notif-question-${corner.day}`,
+      emoji: '💭',
+      title: `${who} answered today's question`,
+      subtitle: iAnsweredToday ? 'Tap to read both answers together' : 'Answer to reveal both together',
+      to: PATHS.question,
+      unread: !iAnsweredToday,
+    })
+  }
+
+  const otherMood = corner.moods.find((m) => m.author_id !== meId)
+  if (
+    otherMood &&
+    ((prefs.items.moodOrb && otherMood.orb_color) ||
+      (prefs.items.weather && otherMood.weather) ||
+      (prefs.items.battery && typeof otherMood.battery === 'number'))
+  ) {
+    const who = names[otherMood.author_id] ?? 'Your love'
+    items.push({
+      key: `notif-checkin-${corner.day}-${otherMood.author_id}`,
+      emoji: '🫧',
+      title: `${who} checked in`,
+      subtitle: 'See how your love is feeling today',
+      to: PATHS.mood,
+      unread: false,
+    })
+  }
+
+  if (prefs.items.gratitude) {
+    const gratEvent = corner.events.find(
+      (e) => e.type === 'gratitude' && e.actor_id && e.actor_id !== meId,
+    )
+    if (gratEvent) {
+      const who = names[gratEvent.actor_id!] ?? 'Your love'
+      items.push({
+        key: `notif-gratitude-${gratEvent.id}`,
+        emoji: '💛',
+        title: `${who} dropped something in the jar`,
+        subtitle: 'Open Gratitude Jar to peek inside',
+        to: '/daily-notes/gratitude-jar',
+        unread: true,
+        createdAt: gratEvent.created_at,
+      })
+    }
+  }
+
+  if (prefs.items.reviews) {
+    const revEvent = corner.events.find(
+      (e) => e.type === 'weekly_review' && e.actor_id && e.actor_id !== meId,
+    )
+    if (revEvent) {
+      const who = names[revEvent.actor_id!] ?? 'Your love'
+      items.push({
+        key: `notif-review-${revEvent.id}`,
+        emoji: '📖',
+        title: `${who} finished their weekly review`,
+        subtitle: 'Open Weekly Review to read together',
+        to: '/daily-notes/weekly-review',
+        unread: true,
+        createdAt: revEvent.created_at,
+      })
+    }
+  }
+
+  if (prefs.items.playlist) {
+    for (const ev of corner.events) {
+      if (ev.type !== 'playlist_added' || !ev.actor_id || ev.actor_id === meId) continue
+      const who = names[ev.actor_id] ?? 'Your love'
+      const songTitle = typeof ev.payload?.title === 'string' ? ev.payload.title.trim() : ''
+      items.push({
+        key: `notif-playlist-${ev.id}`,
+        emoji: '🎵',
+        title: `${who} added a song for us 🎵`,
+        subtitle: songTitle || 'Open Our Playlist to listen',
+        to: '/our-little-world/our-playlist',
+        unread: true,
+        createdAt: ev.created_at,
+      })
+    }
   }
 
   // 6b. Unlocked unopened time capsules waiting to be opened

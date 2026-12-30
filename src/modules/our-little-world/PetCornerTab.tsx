@@ -114,6 +114,9 @@ export function PetCornerTab() {
         score > 0
           ? `Caught ${score} ${score === 1 ? 'treat' : 'treats'} — ${pet?.name ?? 'Biscuit'} loved playing! 🎾`
           : `${pet?.name ?? 'Biscuit'} loved playing with you! 🎾`
+      if (score > 0) {
+        void Promise.resolve(supabase.rpc('record_pet_treat_score', { p_score: score })).catch(() => undefined)
+      }
       await runPetAction('play', label)
       finishingGameRef.current = false
     },
@@ -430,6 +433,39 @@ export function PetCornerTab() {
       </section>
 
       {/* Play mini-game Sheet */}
+      <section className="card flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-heading text-base font-semibold text-ink">A friend for {pet.name}? 🐾</h2>
+          <p className="text-xs text-ink-soft">Pick a tiny companion to visit our cozy home.</p>
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Second pet companion">
+          {(
+            [
+              { id: 'none', label: 'Solo' },
+              { id: 'puppy', label: '🐶 Pup' },
+              { id: 'cat', label: '🐱 Kitten' },
+              { id: 'bunny', label: '🐰 Bunny' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              className="btn-soft !min-h-[38px] !px-3 text-xs"
+              onClick={() => {
+                void Promise.resolve(supabase.rpc('set_pet_second_species', { p_species: opt.id === 'none' ? null : opt.id }))
+                  .then(() => {
+                    showToast({ message: opt.id === 'none' ? `${pet.name} has the spotlight!` : `${opt.label} stopped by to visit! 💗` })
+                    void refreshCorner()
+                  })
+                  .catch(() => undefined)
+              }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
       <Sheet open={gameOpen} onClose={() => setGameOpen(false)} title={`Catch the treats with ${pet.name} 🎾`}>
         <div className="flex flex-col items-center gap-4 text-center">
           <div className="flex w-full items-center justify-between rounded-2xl bg-card px-4 py-2 text-sm font-semibold">

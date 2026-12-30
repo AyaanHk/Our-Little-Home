@@ -18,7 +18,21 @@ export const MOODS: MoodDef[] = [
   { color: 'lavender', label: 'Sleepy', face: 'sleepy' },
   { color: 'periwinkle', label: 'Blue', face: 'sad' },
   { color: 'rose', label: 'Wobbly', face: 'wobbly' },
+  { color: 'flirty', label: 'Flirty', face: 'loved' },
+  { color: 'missing_you', label: 'Missing you', face: 'sad' },
+  { color: 'butterflies', label: 'Butterflies', face: 'excited' },
+  { color: 'needy', label: 'Needy (cuddles)', face: 'cozy' },
 ]
+
+export const LOVE_TANK_OPTIONS = [
+  { id: 'words', emoji: '💌', label: 'Sweet words' },
+  { id: 'time', emoji: '🕰️', label: 'Time together' },
+  { id: 'touch', emoji: '🫂', label: 'Hugs & touch' },
+  { id: 'help', emoji: '🤲', label: 'A helping hand' },
+  { id: 'gifts', emoji: '🎀', label: 'Little gifts' },
+] as const
+
+export type LoveTankId = (typeof LOVE_TANK_OPTIONS)[number]['id']
 
 export function moodFor(color?: string | null): MoodDef | null {
   if (!color) return null

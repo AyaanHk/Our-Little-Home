@@ -12,10 +12,12 @@ import { NamePrompt } from '../components/NamePrompt'
 import { OrbPair } from '../components/OrbPair'
 import { NotificationBell } from '../components/NotificationBell'
 import { FeelingOverlay } from '../components/FeelingOverlay'
+import { UsSidePanel } from '../components/UsSidePanel'
 import { CornerDataProvider, useCornerData } from './CornerData'
-import { ToastProvider } from './Toast'
+import { ToastProvider, useToast } from './Toast'
 import { buildBadges } from '../lib/badges'
 import { resolveSiteName } from '../lib/brand'
+import { loadMobileNavSlots } from '../lib/mobileNav'
 import { PATHS } from '../lib/paths'
 import { daysOfUs, greetingEmojiFor, greetingFor } from '../lib/time'
 import { preferredName } from '../lib/names'
@@ -41,13 +43,17 @@ const DESKTOP_LABEL_OVERRIDE: Record<string, string> = {
 const MOBILE_PRIMARY_IDS = new Set(['reach-out', 'memories'])
 
 function Shell() {
-  const { settings, profile } = useAuth()
+  const { settings, profile, other } = useAuth()
   const { setAccent } = useTheme()
-  const { data } = useCornerData()
+  const { data, otherOnline } = useCornerData()
+  const { show } = useToast()
   const [moreOpen, setMoreOpen] = useState(false)
   const [desktopMoreOpen, setDesktopMoreOpen] = useState(false)
   const [jumpOpen, setJumpOpen] = useState(false)
   const desktopMoreRef = useRef<HTMLDivElement>(null)
+  const prevOnlineRef = useRef(false)
+  const logoHoldRef = useRef<number | null>(null)
+  const [logoRain, setLogoRain] = useState(false)
   const location = useLocation()
 
   useEffect(() => {
@@ -88,13 +94,87 @@ function Shell() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setJumpOpen((v) => !v)
+        return
+      }
+      // UI-05: '/' opens search when not typing in an input
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const tag = (e.target as HTMLElement | null)?.tagName
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement | null)?.isContentEditable) return
+        e.preventDefault()
+        setJumpOpen(true)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // UI-08: track last 3 visited modules for More sheet
+  const [recentIds, setRecentIds] = useState<string[]>(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem('olc-recent-places') ?? '[]')
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string').slice(0, 3) : []
+    } catch {
+      return []
+    }
+  })
+
+  useEffect(() => {
+    const matched = MODULES.find((m) => location.pathname === m.path || location.pathname.startsWith(`${m.path}/`))
+    if (!matched || matched.id === 'settings') return
+    setRecentIds((prev) => {
+      const next = [matched.id, ...prev.filter((id) => id !== matched.id)].slice(0, 3)
+      try {
+        localStorage.setItem('olc-recent-places', JSON.stringify(next))
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }, [location.pathname])
+
   const badges = profile ? buildBadges(data, profile.id) : {}
+  const totalWaiting = Object.values(badges).reduce((sum, n) => sum + n, 0)
+  const siteTitle = resolveSiteName(settings?.site_name)
+
+  // R-13: dynamic browser tab title while something is waiting
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    if (totalWaiting > 0) {
+      document.title = `💌 ${preferredName(other, 'Your love')} sent you something`
+    } else {
+      document.title = siteTitle
+    }
+  }, [totalWaiting, other, siteTitle])
+
+  // R-13: "You're both here 🥹" when partner comes online
+  useEffect(() => {
+    if (otherOnline && !prevOnlineRef.current) {
+      show({ message: "You're both here 🥹", durationMs: 4000 })
+    }
+    prevOnlineRef.current = otherOnline
+  }, [otherOnline, show])
+
+  // R-13: browser-only February bow favicon
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    if (new Date().getMonth() !== 1) return
+    const link = document.querySelector<HTMLLinkElement>("link[rel='icon']")
+    if (!link) return
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="34" r="26" fill="#FFD6E0"/><text x="32" y="42" text-anchor="middle" font-size="30">🎀</text></svg>`
+    link.href = `data:image/svg+xml,${encodeURIComponent(svg)}`
+  }, [])
+
+  // UI-08: customizable 3 middle bottom-bar slots on mobile
+  const mobileMiddleSlots = loadMobileNavSlots(profile?.id)
+  const mobileNavItems = [
+    NAV[0],
+    ...mobileMiddleSlots.map((slotId) => {
+      if (slotId === 'today') return NAV[1]
+      const mod = MODULES.find((m) => m.id === slotId)
+      if (!mod) return NAV[1]
+      return { to: mod.path, label: mod.shortName ?? mod.name, emoji: mod.emoji, end: false, badgeId: mod.id as string | null }
+    }),
+  ]
   const desktopPrimary = [
     { id: 'home', path: '/', name: 'Home', emoji: '☁️' },
     { id: 'today', path: '/today', name: 'Today', emoji: '🌷' },
@@ -124,8 +204,30 @@ function Shell() {
   return (
     <div className="min-h-dvh">
       <header className="app-header safe-top safe-x sticky top-0 z-30 bar-bg backdrop-blur">
-        <div className="app-header-row mx-auto flex max-w-5xl items-center gap-1.5 px-4 py-2 sm:gap-3 sm:py-3">
-          <Link to="/" className="inline-flex min-h-[44px] min-w-0 shrink items-center truncate py-1 font-heading text-lg font-semibold sm:text-xl">
+        <div className="app-header-row mx-auto flex max-w-5xl items-center gap-1.5 px-4 py-2 sm:gap-3 sm:py-3 xl:max-w-[1240px] min-[1600px]:max-w-[1360px]">
+          <Link
+            to="/"
+            onPointerDown={() => {
+              if (logoHoldRef.current) window.clearTimeout(logoHoldRef.current)
+              logoHoldRef.current = window.setTimeout(() => {
+                setLogoRain(true)
+                window.setTimeout(() => setLogoRain(false), 2200)
+              }, 2000)
+            }}
+            onPointerUp={() => {
+              if (logoHoldRef.current) {
+                window.clearTimeout(logoHoldRef.current)
+                logoHoldRef.current = null
+              }
+            }}
+            onPointerLeave={() => {
+              if (logoHoldRef.current) {
+                window.clearTimeout(logoHoldRef.current)
+                logoHoldRef.current = null
+              }
+            }}
+            className="inline-flex min-h-[44px] min-w-0 shrink items-center truncate py-1 font-heading text-lg font-semibold sm:text-xl"
+          >
             {resolveSiteName(settings?.site_name)}
           </Link>
           {profile && (
@@ -152,7 +254,7 @@ function Shell() {
             </Link>
           </div>
         </div>
-        <nav aria-label="All places" className="app-desktop-nav mx-auto hidden max-w-5xl items-center gap-1.5 px-3 pb-2.5 lg:flex xl:gap-2 xl:px-4">
+        <nav aria-label="All places" className="app-desktop-nav mx-auto hidden max-w-5xl items-center gap-1.5 px-3 pb-2.5 lg:flex xl:max-w-[1240px] xl:gap-2 xl:px-4 min-[1600px]:max-w-[1360px]">
           {desktopPrimary.map((m) => (
             <NavLink key={m.path} to={m.path} end={m.path === '/'} className="pill-tab shrink-0 whitespace-nowrap bg-card2 !px-3 xl:!px-3.5">
               {({ isActive }) => (
@@ -231,20 +333,31 @@ function Shell() {
       </header>
 
       <PetThemeBackdrop />
-      <main className="app-main safe-x relative z-10 mx-auto max-w-5xl px-4 pt-4">
+      <main className="app-main safe-x relative z-10 mx-auto max-w-5xl px-4 pt-4 xl:max-w-[1240px] min-[1600px]:max-w-[1360px]">
         <OfflineBanner />
-        <Outlet />
+        {location.pathname === '/' || location.pathname.startsWith('/settings') ? (
+          <Outlet />
+        ) : (
+          <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start xl:gap-6">
+            <div className="min-w-0">
+              <Outlet />
+            </div>
+            <div className="hidden xl:block">
+              <UsSidePanel />
+            </div>
+          </div>
+        )}
       </main>
 
       <nav
         aria-label="Main"
         className="app-bottom-nav fixed bottom-0 inset-x-0 z-40 flex items-center justify-around gap-0.5 rounded-t-3xl px-2 pt-1.5 shadow-lift lg:hidden"
       >
-        {NAV.map((n) => {
+        {mobileNavItems.map((n, idx) => {
           const count = n.badgeId ? (badges[n.badgeId] ?? 0) : 0
           return (
             <NavLink
-              key={n.to}
+              key={`${n.to}-${idx}`}
               to={n.to}
               end={n.end}
               className={({ isActive }) =>
@@ -291,7 +404,7 @@ function Shell() {
       <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="More">
         <div className="flex flex-col gap-4">
           <section className="flex flex-col gap-2">
-            <h3 className="font-heading text-sm font-semibold text-ink-soft">quick actions</h3>
+            <h3 className="font-heading text-sm font-semibold text-ink-soft">Quick actions</h3>
             <div className="grid grid-cols-3 gap-2">
               {QUICK_ACTIONS.map((a) => (
                 <Link
@@ -307,8 +420,30 @@ function Shell() {
             </div>
           </section>
 
+          {recentIds.length > 0 && (
+            <section className="flex flex-col gap-2">
+              <h3 className="font-heading text-sm font-semibold text-ink-soft">Recently visited</h3>
+              <div className="flex flex-wrap gap-2">
+                {recentIds.map((id) => {
+                  const m = MODULES.find((mod) => mod.id === id)
+                  if (!m) return null
+                  return (
+                    <Link
+                      key={m.id}
+                      to={m.path}
+                      className="btn-soft !min-h-[44px] !px-3.5 text-sm"
+                    >
+                      <span aria-hidden="true">{m.emoji}</span>
+                      <span>{m.shortName ?? m.name}</span>
+                    </Link>
+                  )
+                })}
+              </div>
+            </section>
+          )}
+
           <section className="flex flex-col gap-2">
-            <h3 className="font-heading text-sm font-semibold text-ink-soft">our places</h3>
+            <h3 className="font-heading text-sm font-semibold text-ink-soft">Our places</h3>
             <ul className="grid grid-cols-2 gap-2">
               {MODULES.map((m) => (
                 <li key={m.id}>
@@ -330,16 +465,24 @@ function Shell() {
       <JumpMenu open={jumpOpen} onClose={() => setJumpOpen(false)} />
       <NamePrompt />
       <FeelingOverlay />
+      {logoRain && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-50 flex items-start justify-around pt-12 text-3xl"
+        >
+          <span>💗</span><span>💕</span><span>💖</span><span>💓</span><span>🩷</span>
+        </div>
+      )}
     </div>
   )
 }
 
 export function Layout() {
   return (
-    <CornerDataProvider>
-      <ToastProvider>
+    <ToastProvider>
+      <CornerDataProvider>
         <Shell />
-      </ToastProvider>
-    </CornerDataProvider>
+      </CornerDataProvider>
+    </ToastProvider>
   )
 }

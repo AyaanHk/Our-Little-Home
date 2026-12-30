@@ -152,6 +152,7 @@ export function ComfortTab() {
 
   async function removeItem(item: ComfortItem) {
     if (busy) return
+    const originalIdx = items.findIndex((i) => i.id === item.id)
     setBusy(true)
     const { error } = await supabase.from('comfort_items').delete().eq('id', item.id)
     setBusy(false)
@@ -166,9 +167,16 @@ export function ComfortTab() {
       durationMs: 10_000,
       onAction: () => {
         void (async () => {
-          const { error: undoErr } = await supabase.from('comfort_items').insert({ text: item.text })
-          if (undoErr) show({ message: SAVE_PROBLEM })
-          else await loaded.reload()
+          const { error: undoErr } = await supabase
+            .from('comfort_items')
+            .insert({ id: item.id, text: item.text, created_at: new Date(Date.now() - (items.length - Math.max(0, originalIdx)) * 1000).toISOString() })
+          if (undoErr) {
+            const { error: fallbackErr } = await supabase.from('comfort_items').insert({ text: item.text })
+            if (fallbackErr) show({ message: SAVE_PROBLEM })
+            else await loaded.reload()
+          } else {
+            await loaded.reload()
+          }
         })()
       },
     })
@@ -203,7 +211,25 @@ export function ComfortTab() {
                     Got it 💗
                   </button>
                 ) : (
-                  <span className="rounded-full bg-done px-3 py-1 text-xs font-semibold text-ink">Received ✓</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-done px-3 py-1 text-xs font-semibold text-ink">Received ✓</span>
+                    {other && (
+                      <button
+                        type="button"
+                        className="btn-soft !min-h-[36px] !px-3 text-xs"
+                        onClick={() => {
+                          void supabase
+                            .from('feelings')
+                            .insert({ to_id: other.id, type: 'kiss', note: 'Thank you for the care package!' })
+                            .then(({ error }) => {
+                              if (!error) show({ message: `Sent a thank-you kiss to ${preferredName(other)} 😘` })
+                            })
+                        }}
+                      >
+                        Send a thank-you kiss 😘
+                      </button>
+                    )}
+                  </div>
                 )}
               </li>
             ))}
@@ -215,6 +241,46 @@ export function ComfortTab() {
       {other && (
         <section aria-label={`Things that help ${preferredName(other)}`} className="card flex flex-col gap-3">
           <h2 className="text-xl font-semibold">Things that help {preferredName(other)}</h2>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Quick comfort ideas">
+            {[
+              'Forehead kisses',
+              'Send me a voice note',
+              'Bring me something sweet',
+              'Just hold me',
+              "Tell me it'll be okay",
+              'Leave me be for an hour, then hug me',
+            ].map((idea) => (
+              <button
+                key={idea}
+                type="button"
+                className="pill !min-h-[38px] !px-3.5 text-xs font-semibold"
+                onClick={() => {
+                  setSendingItemId('__custom__')
+                  setPackageNote(idea)
+                }}
+              >
+                {idea}
+              </button>
+            ))}
+          </div>
+          {sendingItemId === '__custom__' && (
+            <form
+              onSubmit={(e) => void sendPackage(e, packageNote.trim() || 'A little comfort')}
+              className="flex flex-wrap gap-2 rounded-2xl bg-paper-tint p-3"
+            >
+              <input
+                type="text"
+                maxLength={280}
+                value={packageNote}
+                onChange={(e) => setPackageNote(e.target.value)}
+                placeholder="Write a custom care package…"
+                className="field min-w-[160px] flex-1 text-sm"
+              />
+              <button type="submit" disabled={busy || !packageNote.trim()} className="btn-primary !min-h-[40px] !px-4 text-xs">
+                Send 🎁
+              </button>
+            </form>
+          )}
           {otherItems.length === 0 ? (
             <p className="text-ink-soft">{preferredName(other)} hasn&apos;t added anything to their menu yet.</p>
           ) : (

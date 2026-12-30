@@ -470,7 +470,7 @@ begin
   delete from public.events_feed where type in ('selfie_confirmed', 'selfie_retry', 'pet_fed', 'room_unlock');
   update public.pet_state set fullness = 20, happiness = 40, sleepiness = 50, last_fed_at = null, last_pet_at = null, last_played_at = null, accessories = '[]'::jsonb;
   perform t.login('A');
-  insert into public.goals(title, target) values ('Water the little garden', 3) returning id into goal_id;
+  insert into public.goals(title, target, auto_water) values ('Water the little garden', 3, true) returning id into goal_id;
   assert t.fails(format('insert into public.selfies(day, storage_path) values (%L, %L)', d0 + 5, a || '/' || (d0 + 5) || '/far.jpg')), 'a selfie day far away must fail';
   assert t.fails(format('insert into public.selfies(day, storage_path) values (%L, %L)', d0 - 5, a || '/' || (d0 - 5) || '/old.jpg')), 'a selfie day long ago must fail';
   insert into public.selfies(day, storage_path, pose_prompt) values (d0, a || '/' || d0 || '/a1.jpg', 'peace sign') returning id into sa;
@@ -893,10 +893,18 @@ begin
   assert (select favorited and caption = 'Good morning' from public.voice_notes where id = v_id), 'voice note favorite toggle failed';
 
   perform t.login('A');
+  assert t.fails(format('delete from public.voice_notes where id = %L', v_id)), 'A must not delete voice note B favorited (S-27)';
+  perform t.logout();
+
+  perform t.login('B');
+  update public.voice_notes set favorited = false where id = v_id;
+  perform t.logout();
+
+  perform t.login('A');
   delete from public.voice_notes where id = v_id;
   delete from storage.objects where bucket_id = 'voice' and name = a || '/clip1.webm';
   perform t.logout();
-  assert (select count(*) from public.voice_notes where id = v_id) = 0, 'A could not delete own voice note';
+  assert (select count(*) from public.voice_notes where id = v_id) = 0, 'A could not delete own unfavorited voice note';
 
   -- 22e. profiles.notification_prefs: own profile only, object JSONB only
   perform t.login('A');
@@ -1379,11 +1387,24 @@ begin
   assert (select title = 'Window test edited' from public.timeline_events where id = tl_id),
     'timeline event must be editable within 24 hours';
 
-  -- At 25 hours: edit rejected, delete still allowed (within 48h)
+  -- At 25 hours: edit still allowed (S-30 30-day window), delete still allowed (within 48h)
   update public.timeline_events set created_at = now() - interval '25 hours' where id = tl_id;
   perform t.login('A');
+  update public.timeline_events set title = 'Window test edited 25h' where id = tl_id;
+  perform t.logout();
+  assert (select title = 'Window test edited 25h' from public.timeline_events where id = tl_id),
+    'timeline event must be editable at 25 hours (30-day window, S-30)';
+
+  -- At 31 days: edit rejected
+  update public.timeline_events set created_at = now() - interval '31 days' where id = tl_id;
+  perform t.login('A');
   assert t.fails(format('update public.timeline_events set title = ''Too late'' where id = %L', tl_id)),
-    'timeline event must not be editable after 24 hours';
+    'timeline event must not be editable after 30 days';
+  perform t.logout();
+
+  -- Restore to 25 hours so delete window test (48h) still passes
+  update public.timeline_events set created_at = now() - interval '25 hours' where id = tl_id;
+  perform t.login('A');
   update public.timeline_events set deleted_at = now() where id = tl_id;
   update public.timeline_events set deleted_at = null where id = tl_id;
   perform t.logout();
@@ -1733,8 +1754,17 @@ begin
       returning id into v_goal;
     select * into v_goal_row from public.water_goal(v_goal);
     assert v_goal_row.progress = 1 and v_goal_row.stage = 1 and v_goal_row.completed_at is null, 'water_goal step 1 wrong';
+    perform t.logout();
+    update public.goals set last_watered_a = now() - interval '61 minutes' where id = v_goal;
+    perform t.login('A');
     perform public.water_goal(v_goal);
+    perform t.logout();
+    update public.goals set last_watered_a = now() - interval '61 minutes' where id = v_goal;
+    perform t.login('A');
     perform public.water_goal(v_goal);
+    perform t.logout();
+    update public.goals set last_watered_a = now() - interval '61 minutes' where id = v_goal;
+    perform t.login('A');
     select * into v_goal_row from public.water_goal(v_goal);
     assert v_goal_row.progress = 4 and v_goal_row.stage = 4 and v_goal_row.completed_at is not null, 'water_goal completion wrong';
     v_goal_done_at := v_goal_row.completed_at;
@@ -1980,10 +2010,10 @@ begin
     update public.wishlist_items set created_at = now() - interval '25 hours' where id in (v_w_old_priv, v_w_old_rev);
 
     perform t.login('A');
-    assert t.fails(format('update public.wishlist_items set title = ''Too late'' where id = %L', v_w_old_priv)),
-      'owner edited private wish after 24h';
-    assert t.fails(format('delete from public.wishlist_items where id = %L', v_w_old_priv)),
-      'owner deleted private wish after 24h';
+    -- S-39: unrevealed private wishes can be edited anytime until revealed
+    update public.wishlist_items set title = 'Updated private wish' where id = v_w_old_priv;
+    assert (select title from public.wishlist_items where id = v_w_old_priv) = 'Updated private wish',
+      'owner should edit unrevealed private wish after 24h (S-39)';
     assert t.fails(format('delete from public.wishlist_items where id = %L', v_w_old_rev)),
       'owner deleted revealed wish after 24h';
     -- Revealing a >24h private wish is still allowed
@@ -2771,10 +2801,16 @@ begin
     insert into public.goals(title, target) values ('Water idempotency goal', 5) returning id into v_g46_id;
     select * into v_g46 from public.water_goal(v_g46_id);
     assert v_g46.progress = 1, '1-arg water_goal must still work';
+    perform t.logout();
+    update public.goals set last_watered_a = now() - interval '61 minutes' where id = v_g46_id;
+    perform t.login('A');
     select * into v_g46 from public.water_goal(v_g46_id, v_req1);
     assert v_g46.progress = 2, 'first call with request_id must increment';
     select * into v_g46 from public.water_goal(v_g46_id, v_req1);
     assert v_g46.progress = 2, 'repeat call with same request_id must be a no-op';
+    perform t.logout();
+    update public.goals set last_watered_a = now() - interval '61 minutes' where id = v_g46_id;
+    perform t.login('A');
     select * into v_g46 from public.water_goal(v_g46_id, v_req2);
     assert v_g46.progress = 3, 'call with new request_id must increment';
     assert t.fails('select count(*) from public.goal_water_requests'),
@@ -3215,7 +3251,9 @@ begin
     assert (v_recap->>'hugs_count')::int >= 2, 'first_month_recap must count feelings in month 1';
     assert (v_recap->>'top_mood') = 'rose', 'first_month_recap must return top mood color';
     assert (v_recap->'favorite_note'->>'body') = 'FIRST_MONTH_SWEET_47D', 'first_month_recap must pick sweet note';
-    assert (v_recap->>'best_streak')::int >= 3, 'first_month_recap must compute consecutive active streak';
+    assert (v_recap->>'days_showed_up')::int >= 3, 'first_month_recap must count days showed up';
+    assert (v_recap->>'best_streak')::int = public.show_up_streak_in_range(v_fm_start, (v_fm_start + interval '1 month')::date - 1),
+      'first_month_recap best_streak must match show_up_streak_in_range';
     select * into v_tl_a from public.save_first_month_to_timeline();
     perform t.logout();
 
@@ -3329,11 +3367,12 @@ begin
     assert (v_yir::text) not like '%YIR_SECRET_%' and (v_yir::text) not like '%YIR_SEALED_%',
       'year_in_review must never leak drafts, deleted notes, or sealed items';
     assert t.fails('select public.year_in_review(1999)'), 'out-of-range year must be rejected';
-    select * into v_yir_tl_a from public.save_year_in_review_to_timeline(v_yr);
+    -- 0038 (C-01): refuse unfinished current year unless Dec 31; allow saving & refreshing finished year
+    select * into v_yir_tl_a from public.save_year_in_review_to_timeline(v_yr - 1);
     perform t.logout();
 
     perform t.login('B');
-    select * into v_yir_tl_b from public.save_year_in_review_to_timeline(v_yr);
+    select * into v_yir_tl_b from public.save_year_in_review_to_timeline(v_yr - 1);
     -- Member B CAN delete shared playlist song
     delete from public.playlist_items where id = v_song_id;
     assert not exists (select 1 from public.playlist_items where id = v_song_id),
@@ -3407,6 +3446,474 @@ begin
        and p.prorettype = 'trigger'::regtype
        and has_function_privilege('authenticated', p.oid, 'execute');
     assert v_trg_leaks is null, 'trigger functions still executable by authenticated: ' || coalesce(v_trg_leaks, '');
+  end;
+
+  -- 0038 (C-01): Year in Review refuses future/unfinished year and refreshes existing row
+  declare
+    v_cur_year int := extract(year from (now() at time zone 'UTC'))::int;
+    v_past_year int := v_cur_year - 1;
+    v_is_dec31 boolean := extract(month from (now() at time zone 'UTC')) = 12
+                          and extract(day from (now() at time zone 'UTC')) = 31;
+    v_yir_row public.timeline_events%rowtype;
+    v_yir_row2 public.timeline_events%rowtype;
+    v_yir_count int;
+  begin
+    perform t.login('A');
+    assert t.fails(format('select public.save_year_in_review_to_timeline(%s)', v_cur_year + 1)), 'must refuse future year';
+    if not v_is_dec31 then
+      assert t.fails(format('select public.save_year_in_review_to_timeline(%s)', v_cur_year)), 'must refuse unfinished current year';
+    end if;
+    select * into v_yir_row from public.save_year_in_review_to_timeline(v_past_year);
+    assert v_yir_row.id is not null, 'past year recap saved';
+    select * into v_yir_row2 from public.save_year_in_review_to_timeline(v_past_year);
+    assert v_yir_row2.id = v_yir_row.id, 'refresh must reuse same row';
+    select count(*)::int into v_yir_count
+      from public.timeline_events
+     where title = 'Our ' || v_past_year::text || ' in Review' and deleted_at is null;
+    assert v_yir_count = 1, 'only one recap row per year';
+    delete from public.timeline_events where id = v_yir_row.id;
+    perform t.logout();
+  end;
+
+  -- 0039 (C-06, C-09, C-12): recap streak matches show_up_streak_summary, quiz verdict subject-only, playlist event
+  declare
+    v_sum jsonb;
+    v_range int;
+    v_qq uuid;
+    v_qa_a uuid;
+    v_qa_b uuid;
+    v_verdict_row public.quiz_answers%rowtype;
+    v_pl_id uuid;
+  begin
+    perform t.login('A');
+    v_sum := public.show_up_streak_summary();
+    v_range := public.show_up_streak_in_range(null, null);
+    assert (v_sum->>'best')::int = v_range, 'recap streak helper must match show_up_streak_summary best';
+
+    insert into public.quiz_questions(created_by, text, category)
+      values (a, 'C-09 Verdict Test Question?', 'silly') returning id into v_qq;
+    insert into public.quiz_answers(question_id, about_id, answered_by, answer)
+      values (v_qq, a, a, 'Chai') returning id into v_qa_a;
+    perform t.logout();
+
+    perform t.login('B');
+    insert into public.quiz_answers(question_id, about_id, answered_by, guess)
+      values (v_qq, a, b, 'Tea') returning id into v_qa_b;
+    assert t.fails(format('select public.set_quiz_verdict(%L, %L, ''yes'')', v_qq, a)),
+      'only the about_id person may set verdict';
+    perform t.logout();
+
+    perform t.login('A');
+    select * into v_verdict_row from public.set_quiz_verdict(v_qq, a, 'close');
+    assert v_verdict_row.verdict = 'close', 'verdict should be saved as close';
+    update public.quiz_answers set verdict = 'yes' where id = v_qa_b;
+    assert (select verdict from public.quiz_answers where id = v_qa_b) = 'close',
+      'direct verdict update must be blocked';
+
+    insert into public.playlist_items(created_by, title, url)
+      values (a, 'C-12 Event Song', 'https://example.com/song') returning id into v_pl_id;
+    assert exists (
+      select 1 from public.events_feed
+       where type = 'playlist_added' and payload->>'playlist_id' = v_pl_id::text
+    ), 'playlist_added event must be emitted';
+    delete from public.playlist_items where id = v_pl_id;
+    assert not exists (
+      select 1 from public.events_feed
+       where type = 'playlist_added' and payload->>'playlist_id' = v_pl_id::text
+    ), 'playlist_added event must clean up on delete';
+    perform t.logout();
+  end;
+
+  -- 0040 (CP-01..CP-03, S-14, S-15, R-03, R-04): romantic pack, moods, love_tank, custom_feelings
+  declare
+    v_cf_id uuid;
+  begin
+    assert (select count(*) from public.questions where category = 'romantic') >= 60, 'CP-01 romantic questions seeded';
+    assert (select count(*) from public.quiz_questions where category = 'romantic') >= 8, 'CP-02 romantic quiz seeded';
+    assert (select count(*) from public.this_or_that_pairs) >= 30, 'CP-03 pairs seeded';
+
+    perform t.login('A');
+    insert into public.custom_feelings(emoji, label) values ('🫶', 'Squeeze me') returning id into v_cf_id;
+    assert t.n('select count(*) from public.custom_feelings') >= 1, 'member A reads custom_feelings';
+    perform t.logout();
+
+    perform t.login('B');
+    assert t.n(format('select count(*) from public.custom_feelings where id = %L', v_cf_id)) = 1, 'member B reads custom_feelings';
+    delete from public.custom_feelings where id = v_cf_id;
+    perform t.logout();
+
+    perform t.login('C');
+    assert t.n('select count(*) from public.custom_feelings') = 0, 'stranger C blocked from custom_feelings';
+    assert t.fails('insert into public.custom_feelings(emoji, label) values (''x'', ''nope'')'), 'stranger C cannot insert custom_feelings';
+    perform t.logout();
+  end;
+
+  -- 0041 (N-01, N-02): special_dates RLS & creator-only delete
+  declare
+    v_sd_id uuid;
+  begin
+    perform t.login('A');
+    insert into public.special_dates(title, day, kind, emoji)
+      values ('Zuzu Birthday', '2027-05-14', 'birthday', '🎂') returning id into v_sd_id;
+    perform t.logout();
+
+    perform t.login('B');
+    assert t.n(format('select count(*) from public.special_dates where id = %L', v_sd_id)) = 1, 'member B reads special_dates';
+    delete from public.special_dates where id = v_sd_id;
+    assert t.n(format('select count(*) from public.special_dates where id = %L', v_sd_id)) = 1, 'member B cannot delete A special date';
+    perform t.logout();
+
+    perform t.login('C');
+    assert t.n('select count(*) from public.special_dates') = 0, 'stranger C blocked from special_dates';
+    perform t.logout();
+
+    perform t.login('A');
+    delete from public.special_dates where id = v_sd_id;
+    perform t.logout();
+  end;
+
+  -- 0042 (Stage 6): reactions privacy/sealed-target/cascade, open_when isolation,
+  -- promises lifecycle/edit/request, voice delete guard, timeline 30d + other_side,
+  -- expanded On This Day, selfie 24h post-expiry confirm, photo_strips dual opt-in
+  declare
+    v_note_id uuid;
+    v_draft_id uuid;
+    v_ow_id uuid;
+    v_ow_opened_row public.letters%rowtype;
+    v_pr_id uuid;
+    v_vn_id uuid;
+    v_tl_id uuid;
+    v_sf_id uuid;
+    v_ps_id uuid;
+    v_today date := (now() at time zone 'utc')::date;
+    v_prev_day date := ((now() at time zone 'utc')::date - interval '1 month')::date;
+  begin
+    -- Reactions: private keep stays private, visible kind shared, draft/sealed rejected, cascade delete works
+    perform t.login('A');
+    insert into public.notes(author_id, kind, body, is_draft)
+      values (a, 'sweet', 'Stage 6 sweet note', false) returning id into v_note_id;
+    insert into public.notes(author_id, kind, body, is_draft)
+      values (a, 'wish', 'Stage 6 private draft', true) returning id into v_draft_id;
+    perform public.upsert_reaction('notes', v_note_id, null, null, true);
+    assert t.n(format('select count(*) from public.reactions where target_id = %L', v_note_id)) = 1, 'A sees own keep reaction';
+    perform t.logout();
+
+    perform t.login('B');
+    assert t.n(format('select count(*) from public.reactions where target_id = %L', v_note_id)) = 0, 'B cannot see A private keep-only reaction';
+    assert t.fails(format('select public.upsert_reaction(''notes'', %L, ''heart'', null, false)', v_draft_id)), 'B cannot react to A draft note';
+    perform public.upsert_reaction('notes', v_note_id, 'heart', 'So sweet', false);
+    perform t.logout();
+
+    perform t.login('A');
+    assert t.n(format('select count(*) from public.reactions where target_id = %L and kind = ''heart''', v_note_id)) = 1, 'A sees B heart reaction';
+    delete from public.notes where id = v_note_id;
+    assert t.n(format('select count(*) from public.reactions where target_id = %L', v_note_id)) = 0, 'reactions cascade deleted when note deleted';
+    delete from public.notes where id = v_draft_id;
+    perform t.logout();
+
+    -- Open-when letters: sealed body isolated from direct SELECT, metadata visible, open_letter reveals it
+    perform t.login('A');
+    insert into public.letters(from_id, to_id, body, deliver_at, open_when, open_when_label, wax_color, pressed_flower, handwriting_font, lipstick_mark)
+      values (a, b, 'Secret open-when love', now() - interval '1 minute', 'miss_me', 'When you miss me', 'gold', 'sakura', 'hand', true)
+      returning id into v_ow_id;
+    perform t.logout();
+
+    perform t.login('B');
+    assert t.n(format('select count(*) from public.letters where id = %L', v_ow_id)) = 0, 'B cannot directly SELECT sealed open_when letter body';
+    assert t.n(format('select count(*) from public.open_when_letters_meta() where id = %L', v_ow_id)) = 1, 'B sees sealed open_when envelope metadata';
+    assert t.fails(format('select public.upsert_reaction(''letters'', %L, ''heart'', null, false)', v_ow_id)), 'B cannot react to unopened open_when letter';
+    select * into v_ow_opened_row from public.open_letter(v_ow_id);
+    assert v_ow_opened_row.body = 'Secret open-when love', 'open_letter returns full body to receiver';
+    assert v_ow_opened_row.opened_at is not null, 'open_letter stamps opened_at';
+    assert t.n(format('select count(*) from public.letters where id = %L', v_ow_id)) = 1, 'B can read open_when letter after opening';
+    perform public.upsert_reaction('letters', v_ow_id, 'tears', 'Crying happy tears', true);
+    perform t.logout();
+
+    -- Promises: 24h giver edit while unredeemed, receiver redeem -> kept (fulfilled_at), cannot undo kept
+    perform t.login('A');
+    insert into public.promises(from_id, to_id, title, description)
+      values (a, b, 'Ten kisses', 'Right now') returning id into v_pr_id;
+    update public.promises set title = 'Twenty kisses' where id = v_pr_id;
+    assert (select title from public.promises where id = v_pr_id) = 'Twenty kisses', 'giver edits promise within 24h';
+    perform t.logout();
+
+    perform t.login('B');
+    assert t.fails(format('update public.promises set fulfilled_at = now() where id = %L', v_pr_id)), 'cannot mark kept before redeeming';
+    update public.promises set redeemed_at = now() where id = v_pr_id;
+    assert (select fulfilled_at is null from public.promises where id = v_pr_id), 'redeeming does not auto-fulfill';
+    update public.promises set fulfilled_at = now() where id = v_pr_id;
+    assert (select fulfilled_at is not null from public.promises where id = v_pr_id), 'receiver marks promise kept';
+    assert t.fails(format('update public.promises set fulfilled_at = null where id = %L', v_pr_id)), 'kept promise cannot be undone';
+    perform t.logout();
+
+    perform t.login('A');
+    assert t.fails(format('update public.promises set title = ''Changed'' where id = %L', v_pr_id)), 'giver cannot edit redeemed promise';
+    perform t.logout();
+
+    -- Voice notes: peaks accepted, delete blocked when favorited
+    perform t.login('A');
+    insert into public.voice_notes(from_id, to_id, storage_path, duration_s, peaks)
+      values (a, b, a::text || '/s6-test.webm', 8, array[10,25,60,40,15]::smallint[])
+      returning id into v_vn_id;
+    perform t.logout();
+
+    perform t.login('B');
+    update public.voice_notes set favorited = true where id = v_vn_id;
+    perform t.logout();
+
+    perform t.login('A');
+    assert t.fails(format('delete from public.voice_notes where id = %L', v_vn_id)), 'cannot delete voice note partner favorited';
+    perform t.logout();
+
+    -- Timeline: partner writes other_side, creator cannot overwrite other_side
+    perform t.login('A');
+    insert into public.timeline_events(created_by, title, event_date, description)
+      values (a, 'Stage 6 milestone', v_prev_day, 'Creator story') returning id into v_tl_id;
+    assert t.fails(format('update public.timeline_events set other_side = ''mine'' where id = %L', v_tl_id)), 'creator cannot write other_side';
+    perform t.logout();
+
+    perform t.login('B');
+    update public.timeline_events set other_side = 'And my sweet side' where id = v_tl_id;
+    assert (select other_side from public.timeline_events where id = v_tl_id) = 'And my sweet side', 'partner writes other_side';
+    perform t.logout();
+
+    -- Selfies: allow confirm within 24h after image_deleted_at
+    delete from public.selfies where author_id in (a, b) and day = v_today;
+    insert into public.selfies(author_id, day, storage_path, status)
+      values (a, v_today, a::text || '/s6-a.jpg', 'pending')
+      returning id into v_sf_id;
+    update public.selfies
+       set storage_path = null,
+           image_expires_at = now() - interval '2 hours',
+           image_deleted_at = now() - interval '2 hours'
+     where id = v_sf_id;
+    perform t.login('B');
+    insert into public.selfies(author_id, day, storage_path, status)
+      values (b, v_today, b::text || '/s6-b.jpg', 'pending');
+    update public.selfies set status = 'confirmed' where id = v_sf_id;
+    assert (select status from public.selfies where id = v_sf_id) = 'confirmed', 'partner can confirm selfie within 24h after photo expires';
+    perform t.logout();
+
+    -- Photo strips: dual opt-in enforced before photo_path can be set
+    perform t.login('A');
+    insert into public.photo_strips(day, yes_a, yes_b, photo_path)
+      values (v_today, true, true, 'strips/' || a::text || '/today.jpg') returning id into v_ps_id;
+    assert (select yes_b = false from public.photo_strips where id = v_ps_id), 'A cannot force yes_b';
+    assert (select photo_path is null from public.photo_strips where id = v_ps_id), 'strip photo_path blocked until both say yes';
+    perform t.logout();
+
+    perform t.login('B');
+    update public.photo_strips set yes_b = true, photo_path = 'strips/' || b::text || '/today.jpg' where id = v_ps_id;
+    assert (select photo_path from public.photo_strips where id = v_ps_id) = 'strips/' || b::text || '/today.jpg', 'strip saves once both say yes';
+    perform t.logout();
+
+    -- Cleanup Stage 6 test records
+    delete from public.photo_strips where id = v_ps_id;
+    delete from public.selfies where author_id in (a, b) and day = v_today;
+    delete from public.timeline_events where id = v_tl_id;
+    delete from public.voice_notes where id = v_vn_id;
+    delete from public.promises where id = v_pr_id;
+    delete from public.letters where id = v_ow_id;
+  end;
+
+  -- 0043 (Stage 7): date_plans, trivia_rounds, goals auto_water + 1/hr water + undo,
+  -- wishlist pre-reveal unlimited edit/delete + private wishlist_claims,
+  -- planted_surprises unfound privacy + find RPC, love_reasons 1/day reveal privacy
+  declare
+    v_dp_id uuid;
+    v_goal_id uuid;
+    v_wish_id uuid;
+    v_ps_id uuid;
+    v_lr_id uuid;
+    v_lr_res jsonb;
+  begin
+    -- date_plans
+    perform t.login('A');
+    insert into public.date_plans(title, day, where_text)
+      values ('Rooftop tea', current_date + 3, 'Home balcony') returning id into v_dp_id;
+    perform t.logout();
+
+    perform t.login('B');
+    update public.date_plans set status = 'yes' where id = v_dp_id;
+    assert (select status = 'yes' and answered_at is not null from public.date_plans where id = v_dp_id), 'B answers date plan yes';
+    perform t.logout();
+
+    perform t.login('C');
+    assert t.n(format('select count(*) from public.date_plans where id = %L', v_dp_id)) = 0, 'stranger blocked from date_plans';
+    perform t.logout();
+
+    -- trivia_rounds
+    perform t.login('A');
+    insert into public.trivia_rounds(score, total) values (9, 10);
+    assert t.n('select count(*) from public.trivia_rounds where score = 9') >= 1, 'member reads trivia_rounds';
+    perform t.logout();
+
+    -- goals: 1/hr water limit + 60s undo
+    perform t.login('A');
+    insert into public.goals(title, target, auto_water) values ('Save for our trip', 5, false) returning id into v_goal_id;
+    perform public.water_goal(v_goal_id);
+    assert (select progress from public.goals where id = v_goal_id) = 1, 'water_goal increments progress';
+    assert t.fails(format('select public.water_goal(%L)', v_goal_id)), 'cannot water same goal twice within an hour';
+    perform public.unwater_goal(v_goal_id);
+    assert (select progress from public.goals where id = v_goal_id) = 0, 'unwater_goal undoes within 60s';
+    perform t.logout();
+
+    -- wishlist: unlimited pre-reveal edit/delete + private wishlist_claims
+    perform t.login('A');
+    insert into public.wishlist_items(title, revealed, price_hint)
+      values ('Cozy scarf', false, '2') returning id into v_wish_id;
+    perform t.logout();
+    update public.wishlist_items set created_at = now() - interval '10 days' where id = v_wish_id;
+
+    perform t.login('A');
+    update public.wishlist_items set title = 'Soft cream scarf', revealed = true where id = v_wish_id;
+    assert (select title from public.wishlist_items where id = v_wish_id) = 'Soft cream scarf', 'unrevealed wish editable after 24h (S-39)';
+    perform t.logout();
+
+    perform t.login('B');
+    insert into public.wishlist_claims(item_id) values (v_wish_id);
+    assert t.n(format('select count(*) from public.wishlist_claims where item_id = %L', v_wish_id)) = 1, 'claimer sees own claim';
+    perform t.logout();
+
+    perform t.login('A');
+    assert t.n(format('select count(*) from public.wishlist_claims where item_id = %L', v_wish_id)) = 0, 'owner NEVER sees partner wishlist claim';
+    perform t.logout();
+
+    -- planted_surprises: hidden from recipient until found via RPC
+    perform t.login('A');
+    insert into public.planted_surprises(for_id, kind, body, spot)
+      values (b, 'words', 'Look under your pillow tonight', 'window') returning id into v_ps_id;
+    perform t.logout();
+
+    perform t.login('B');
+    assert t.n(format('select count(*) from public.planted_surprises where id = %L', v_ps_id)) = 0, 'recipient cannot see unfound planted surprise';
+    assert (public.has_hidden_surprise_today()->>'has_surprise')::boolean = true, 'neutral hint shows surprise exists';
+    perform public.find_planted_surprise('window');
+    assert t.n(format('select count(*) from public.planted_surprises where id = %L and found_at is not null', v_ps_id)) = 1, 'recipient sees surprise after finding it';
+    perform t.logout();
+
+    -- love_reasons: unrevealed hidden from reader, 1/day reveal RPC works
+    perform t.login('A');
+    insert into public.love_reasons(for_id, number, body)
+      values (b, 1, 'Your sleepy morning voice') returning id into v_lr_id;
+    perform t.logout();
+
+    perform t.login('B');
+    assert t.n(format('select count(*) from public.love_reasons where id = %L', v_lr_id)) = 0, 'reader cannot see unrevealed love reason';
+    v_lr_res := public.reveal_todays_love_reason();
+    assert (v_lr_res->'today'->>'body') = 'Your sleepy morning voice', 'reveal_todays_love_reason returns today reason';
+    assert t.n(format('select count(*) from public.love_reasons where id = %L', v_lr_id)) = 1, 'reader sees revealed reason';
+    perform t.logout();
+
+    -- Cleanup Stage 7 test rows
+    delete from public.love_reasons where id = v_lr_id;
+    delete from public.planted_surprises where id = v_ps_id;
+    delete from public.wishlist_claims where item_id = v_wish_id;
+    delete from public.wishlist_items where id = v_wish_id;
+    delete from public.goals where id = v_goal_id;
+    delete from public.date_plans where id = v_dp_id;
+    delete from public.trivia_rounds where score = 9 and total = 10;
+  end;
+
+  -- =========================================================================
+  -- Section 52: Stage 8 & 9 (0044) — vows, doodles, tuck ritual, search_home
+  -- =========================================================================
+  declare
+    v_vow_id uuid;
+    v_doodle_id uuid;
+    v_sealed_let uuid;
+    v_draft_note uuid;
+    v_tuck_row public.goodnight_tucks%rowtype;
+    v_usage jsonb;
+    v_hits int;
+    v_i int;
+  begin
+    -- 52a: little_vows dual-signing & max 20 guard
+    perform t.login('A');
+    insert into public.little_vows(body) values ('Always say goodnight') returning id into v_vow_id;
+    assert (select signed_a and not signed_b from public.little_vows where id = v_vow_id),
+      'creator A starts signed_a=true, signed_b=false';
+    perform t.logout();
+
+    perform t.login('B');
+    update public.little_vows set signed_b = true where id = v_vow_id;
+    assert (select signed_a and signed_b from public.little_vows where id = v_vow_id),
+      'partner B can co-sign vow';
+    perform t.logout();
+
+    for v_i in 1..19 loop
+      insert into public.little_vows(created_by, body, signed_a, signed_b)
+        values (a, 'Vow #' || v_i, true, true);
+    end loop;
+    perform t.login('A');
+    assert t.fails('insert into public.little_vows(body) values (''21st vow must fail'')'),
+      'little_vows must cap at 20 rows';
+    perform t.logout();
+    delete from public.little_vows;
+
+    -- 52b: doodles RLS
+    perform t.login('A');
+    insert into public.doodles(title, photo_path) values ('Heart sketch', 'doodles/' || a || '/h.png') returning id into v_doodle_id;
+    perform t.logout();
+    perform t.login('B');
+    assert t.n(format('select count(*) from public.doodles where id = %L', v_doodle_id)) = 1, 'partner can see doodle';
+    perform t.logout();
+    delete from public.doodles where id = v_doodle_id;
+
+    -- 52c: goodnight_tucks ritual RPC
+    perform t.login('A');
+    v_tuck_row := public.tuck_partner_in_ritual(d0, 'starry', 'Sweet dreams love', null, true);
+    assert v_tuck_row.blanket = 'starry' and v_tuck_row.note = 'Sweet dreams love',
+      'tuck_partner_in_ritual saves blanket and note';
+    perform t.logout();
+    delete from public.goodnight_tucks where id = v_tuck_row.id;
+
+    -- 52d: search_home strictly obeys RLS (never leaks sealed letters or private drafts)
+    perform t.login('A');
+    insert into public.letters(to_id, body, deliver_at)
+      values (b, 'Hidden future body SECRET_FUTURE_TERM', now() + interval '3 days')
+      returning id into v_sealed_let;
+    insert into public.notes(kind, body, tag, is_draft)
+      values ('wish', 'Private draft SECRET_DRAFT_TERM', 'tiny', true)
+      returning id into v_draft_note;
+    perform t.logout();
+
+    perform t.login('B');
+    select count(*)::int into v_hits from public.search_home('SECRET_FUTURE_TERM');
+    assert v_hits = 0, 'search_home must NEVER leak future sealed letters';
+    select count(*)::int into v_hits from public.search_home('SECRET_DRAFT_TERM');
+    assert v_hits = 0, 'search_home must NEVER leak partner private drafts';
+    perform t.logout();
+
+    delete from public.letters where id = v_sealed_let;
+    delete from public.notes where id = v_draft_note;
+
+    -- 52e: redesigned themes are locked until in room_unlocks (0045)
+    delete from public.room_unlocks where item_key = 'theme_cozy_winter';
+    perform t.login('A');
+    assert t.fails(format('update public.profiles set accent_theme = ''cozy_winter'' where id = %L', a)),
+      'locked Ocean Pearl (cozy_winter) theme must be blocked';
+    perform t.logout();
+
+    insert into public.room_unlocks(item_key) values ('theme_cozy_winter') on conflict (item_key) do nothing;
+
+    perform t.login('A');
+    update public.profiles set accent_theme = 'cozy_winter' where id = a;
+    assert (select accent_theme from public.profiles where id = a) = 'cozy_winter',
+      'unlocked Ocean Pearl (cozy_winter) theme allowed';
+    update public.profiles set accent_theme = 'blush' where id = a;
+    v_usage := public.storage_usage_summary();
+    assert v_usage ? 'bytes_used' and v_usage ? 'percent', 'storage_usage_summary returns usage json';
+    perform t.logout();
+    delete from public.room_unlocks where item_key = 'theme_cozy_winter';
+
+    -- 52f: pet_state RPCs
+    perform t.login('A');
+    assert (public.record_pet_treat_score(12)->>'best_treat_score')::int >= 12, 'record_pet_treat_score saves high score';
+    perform public.append_pet_diary('Shared a cozy cup of tea together.');
+    perform public.set_pet_second_species('bunny');
+    perform public.set_pet_second_species(null);
+    perform t.logout();
   end;
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';

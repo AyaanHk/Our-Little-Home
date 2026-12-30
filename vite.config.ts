@@ -77,6 +77,8 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules/heic2any')) return 'heic2any'
+          if (id.includes('node_modules/react-dom') || id.includes('node_modules/react-router') || id.includes('node_modules/react/')) return 'react-vendor'
+          if (id.includes('node_modules/@supabase/')) return 'supabase'
         },
       },
     },

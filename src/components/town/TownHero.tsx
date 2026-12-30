@@ -41,7 +41,10 @@ export function usePup() {
   const carrying = Boolean(
     (data?.lettersWaiting ?? 0) > 0 || (data?.feelingsUnseen ?? 0) > 0 || hasUnlistenedVoice,
   )
+  const partnerTz = other?.timezone ?? tz
   const sky = dayPartFor(tz, now)
+  const partnerSky = dayPartFor(partnerTz, now)
+  const dualSky = partnerTz !== tz && partnerSky !== sky
   const isAnniversary = settings?.start_date
     ? anniversaryBannerForDay(settings.start_date, todayStr)?.kind === 'anniversary'
     : false
@@ -61,6 +64,8 @@ export function usePup() {
     season: seasonFor(now, tz),
     accessories: data?.pet?.accessories ?? [],
     sky,
+    partnerSky,
+    dualSky,
     isAnniversary,
     bothTuckedIn,
   }
@@ -92,6 +97,7 @@ export function TownHero() {
       ref={frame}
       aria-label="Our little town"
       data-sky={pup.sky}
+      data-partner-sky={pup.dualSky ? pup.partnerSky : undefined}
       className="town-hero town-sky relative isolate hidden w-full overflow-hidden rounded-bubble shadow-soft md:block"
       style={{ aspectRatio: `${W} / ${600}` }}
       onPointerMove={onMove}

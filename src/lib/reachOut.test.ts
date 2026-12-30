@@ -34,6 +34,17 @@ describe('reachOut pure helpers', () => {
       'kiss',
       'call-me',
       'flower',
+      'forehead_kiss',
+      'cuddle',
+      'i_love_you',
+      'good_morning',
+      'goodnight_kiss',
+      'so_cute',
+      'come_here',
+      'im_sorry',
+      'holding_you',
+      'save_dance',
+      'custom',
     ])
     expect(FLOWER_OPTIONS.map((f) => f.emoji)).toEqual(['💐', '🌸', '💮', '🪷', '🌹', '🌻', '🌼', '🌷'])
     expect(flowerOptionFor('rose')?.emoji).toBe('🌹')
@@ -44,7 +55,7 @@ describe('reachOut pure helpers', () => {
     expect(PROMISE_PRESETS).toHaveLength(6)
     expect(PROMISE_PRESETS.map((p) => p.title)).not.toContain('Breakfast surprise')
     expect(PROMISE_PRESETS.map((p) => p.title)).not.toContain('Back rub on demand')
-    expect(STATIONERY_THEMES).toHaveLength(7)
+    expect(STATIONERY_THEMES).toHaveLength(11)
     expect(stationeryClassFor('lavender')).toBe('stationery-lavender')
     expect(stationeryClassFor('mint')).toBe('stationery-mint')
     expect(stationeryClassFor('pet')).toBe('stationery-pet')

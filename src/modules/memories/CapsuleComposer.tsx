@@ -26,6 +26,8 @@ import { playSoftSound } from '../../lib/sound'
 import { supabase } from '../../lib/supabase'
 import { formatShortDateWithYearIfDifferent } from '../../lib/time'
 import { useVoiceRecorder } from '../../lib/useVoiceRecorder'
+import { DraftRestoredBanner } from '../../components/DraftRestoredBanner'
+import { useDraft } from '../../lib/useDraft'
 import { softHaptic } from '../../lib/world'
 
 interface CapsuleComposerProps {
@@ -57,7 +59,8 @@ export function CapsuleComposer({
   const [confirmSealOpen, setConfirmSealOpen] = useState(false)
   const [recipient, setRecipient] = useState<CapsuleRecipient>('both')
   const [title, setTitle] = useState('')
-  const [body, setBody] = useState('')
+  const [hint, setHint] = useState('')
+  const [body, setBody, clearBodyDraft, bodyRestoredAt] = useDraft('capsule-body', '')
   const [bodyFocused, setBodyFocused] = useState(false)
   const bodyBoxRef = useRef<HTMLDivElement>(null)
   const [unlockMode, setUnlockMode] = useState<string>('1m')
@@ -76,6 +79,8 @@ export function CapsuleComposer({
   clearClipRef.current = recorder.clearClip
   const isRecordingRef = useRef(recorder.recording)
   isRecordingRef.current = recorder.recording
+  const setBodyRef = useRef(setBody)
+  setBodyRef.current = setBody
 
   // Reset form fields whenever the sheet opens for add or edit.
   useEffect(() => {
@@ -96,7 +101,8 @@ export function CapsuleComposer({
     if (editingCapsule) {
       setRecipient(editingCapsule.to)
       setTitle(editingCapsule.title ?? '')
-      setBody(editingCapsule.body ?? '')
+      setHint((editingCapsule as CapsuleRow & { hint?: string | null }).hint ?? '')
+      setBodyRef.current(editingCapsule.body ?? '')
       const local = localClockParts(timeZone, new Date(editingCapsule.unlock_at))
       const roundedMin = Math.floor(local.minute / 5) * 5
       setUnlockMode('custom')
@@ -104,7 +110,7 @@ export function CapsuleComposer({
     } else {
       setRecipient(hasOther ? otherRole : 'self')
       setTitle('')
-      setBody('')
+      setHint('')
       setUnlockMode('1m')
       setCustomUnlock(earliestCustomDelivery(timeZone))
     }
@@ -258,6 +264,7 @@ export function CapsuleComposer({
         .insert({
           to: recipient,
           title: trimmedTitle || null,
+          hint: hint.trim() || null,
           body: trimmedBody || null,
           photo_path: uploaded.photoPath,
           voice_path: uploaded.voicePath,
@@ -414,6 +421,22 @@ export function CapsuleComposer({
           />
         </label>
 
+        <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
+          Public hint (optional)
+          <input
+            type="text"
+            maxLength={120}
+            value={hint}
+            onChange={(e) => setHint(e.target.value)}
+            placeholder="A tiny clue visible while it stays sealed…"
+            className="field min-h-[44px] text-sm"
+          />
+        </label>
+
+        <DraftRestoredBanner
+          restoredAt={editingCapsule ? null : bodyRestoredAt}
+          onStartFresh={clearBodyDraft}
+        />
         <div ref={bodyBoxRef} className="flex flex-col gap-1" data-typing-box="true">
           <label htmlFor="capsule-body" className="text-sm font-semibold text-ink">
             Message

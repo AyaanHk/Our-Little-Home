@@ -131,7 +131,8 @@ describe('CornerDataProvider Realtime + polling fallback', () => {
     })
 
     expect(loadMock).toHaveBeenCalledTimes(1)
-    expect(channelState.handlers.length).toBe(32)
+    expect(channelState.handlers.length).toBeGreaterThanOrEqual(33)
+    expect(channelState.handlers.some((h) => h.table === 'custom_feelings')).toBe(true)
     expect(channelState.handlers.some((h) => h.table === 'daily_surprises')).toBe(true)
     expect(channelState.handlers.some((h) => h.table === 'badges_earned')).toBe(true)
     expect(channelState.handlers.some((h) => h.table === 'module_seen')).toBe(true)

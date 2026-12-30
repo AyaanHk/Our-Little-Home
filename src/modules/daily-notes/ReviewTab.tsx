@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
@@ -8,9 +9,12 @@ import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
+import { PATHS } from '../../lib/paths'
 import { reviewWeek } from '../../lib/review'
 import { supabase } from '../../lib/supabase'
 import { todayIn, weekLabel } from '../../lib/time'
+import { DraftRestoredBanner } from '../../components/DraftRestoredBanner'
+import { useDraft } from '../../lib/useDraft'
 import { useLoad } from '../../lib/useLoad'
 
 interface ReviewRow {
@@ -20,6 +24,7 @@ interface ReviewRow {
   high: string | null
   low: string | null
   next_week: string | null
+  loved_when?: string | null
   submitted_at: string | null
 }
 
@@ -29,7 +34,7 @@ function ReviewCard({ title, review, className = '' }: { title: string; review: 
       <p className="font-heading text-base font-semibold text-ink">{title}</p>
       {review.high && (
         <div>
-          <p className="text-xs font-semibold text-ink-soft">High</p>
+          <p className="text-xs font-semibold text-ink-soft">A moment with you I keep replaying</p>
           <p className="whitespace-pre-wrap break-words text-sm text-ink">
             <LinkedText text={review.high} />
           </p>
@@ -37,17 +42,31 @@ function ReviewCard({ title, review, className = '' }: { title: string; review: 
       )}
       {review.low && (
         <div>
-          <p className="text-xs font-semibold text-ink-soft">Low</p>
+          <p className="text-xs font-semibold text-ink-soft">Something that felt heavy</p>
           <p className="whitespace-pre-wrap break-words text-sm text-ink">
             <LinkedText text={review.low} />
           </p>
         </div>
       )}
       {review.next_week && (
-        <div>
-          <p className="text-xs font-semibold text-ink-soft">Next week</p>
+        <div className="flex flex-col gap-1">
+          <p className="text-xs font-semibold text-ink-soft">What I want us to do next week</p>
           <p className="whitespace-pre-wrap break-words text-sm text-ink">
             <LinkedText text={review.next_week} />
+          </p>
+          <Link
+            to={`${PATHS.datePlanner}?title=${encodeURIComponent(review.next_week.slice(0, 80))}`}
+            className="w-fit text-xs font-semibold text-primary underline"
+          >
+            Make it a plan 📅
+          </Link>
+        </div>
+      )}
+      {(review as { loved_when?: string | null }).loved_when && (
+        <div>
+          <p className="text-xs font-semibold text-ink-soft">I felt most loved when…</p>
+          <p className="whitespace-pre-wrap break-words text-sm text-ink">
+            <LinkedText text={(review as { loved_when?: string | null }).loved_when ?? ''} />
           </p>
         </div>
       )}
@@ -60,9 +79,20 @@ export function ReviewTab() {
   const { data: corner } = useCornerData()
   const { show } = useToast()
 
-  const [high, setHigh] = useState('')
-  const [low, setLow] = useState('')
-  const [nextWeek, setNextWeek] = useState('')
+  const [draft, setDraft, clearDraft, draftRestoredAt] = useDraft('weekly-review', {
+    high: '',
+    low: '',
+    nextWeek: '',
+    lovedWhen: '',
+  })
+  const high = draft.high
+  const low = draft.low
+  const nextWeek = draft.nextWeek
+  const lovedWhen = draft.lovedWhen ?? ''
+  const setHigh = (val: string) => setDraft((prev) => ({ ...prev, high: val }))
+  const setLow = (val: string) => setDraft((prev) => ({ ...prev, low: val }))
+  const setNextWeek = (val: string) => setDraft((prev) => ({ ...prev, nextWeek: val }))
+  const setLovedWhen = (val: string) => setDraft((prev) => ({ ...prev, lovedWhen: val }))
   const [busy, setBusy] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
 
@@ -70,7 +100,7 @@ export function ReviewTab() {
     async () => {
       const { data, error } = await supabase
         .from('weekly_reviews')
-        .select('id, week_start, author_id, high, low, next_week, submitted_at')
+        .select('id, week_start, author_id, high, low, next_week, loved_when, submitted_at')
         .order('week_start', { ascending: false })
         .limit(80)
       if (error) throw error
@@ -113,6 +143,7 @@ export function ReviewTab() {
       high: high.trim() || null,
       low: low.trim() || null,
       next_week: nextWeek.trim() || null,
+      loved_when: lovedWhen.trim() || null,
     })
     setBusy(false)
     setConfirmOpen(false)
@@ -120,9 +151,7 @@ export function ReviewTab() {
       show({ message: SAVE_PROBLEM })
       return
     }
-    setHigh('')
-    setLow('')
-    setNextWeek('')
+    clearDraft()
     show({ message: 'Review saved 🌙' })
     void sendPushNotice({
       type: 'reviews',
@@ -171,25 +200,37 @@ export function ReviewTab() {
               />
             </label>
 
+            <DraftRestoredBanner restoredAt={draftRestoredAt} onStartFresh={clearDraft} />
             <label className="flex flex-col gap-1 text-sm font-semibold">
-              A low from this week
+              Something that felt heavy, so you can hold it with me
               <textarea
                 className="field field-cap min-h-[88px] py-2"
                 maxLength={600}
-                placeholder="Something tough or tiring…"
+                placeholder="Tell me gently what weighed on you…"
                 value={low}
                 onChange={(e) => setLow(e.target.value)}
               />
             </label>
 
             <label className="flex flex-col gap-1 text-sm font-semibold">
-              Something I&apos;d love next week
+              What I want us to do next week
               <textarea
                 className="field field-cap min-h-[88px] py-2"
                 maxLength={600}
-                placeholder="A little wish or hope for the week ahead…"
+                placeholder="A little wish or plan for the week ahead…"
                 value={nextWeek}
                 onChange={(e) => setNextWeek(e.target.value)}
+              />
+            </label>
+
+            <label className="flex flex-col gap-1 text-sm font-semibold">
+              I felt most loved when… (optional)
+              <textarea
+                className="field field-cap min-h-[76px] py-2"
+                maxLength={600}
+                placeholder="A tiny moment that melted my heart…"
+                value={lovedWhen}
+                onChange={(e) => setLovedWhen(e.target.value)}
               />
             </label>
 

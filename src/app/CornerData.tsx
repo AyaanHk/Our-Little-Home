@@ -18,6 +18,8 @@ interface Value {
   partnerHoldingHands: boolean
   selfHoldingHands: boolean
   setHoldingHands: (holding: boolean) => void
+  sendLiveEvent: (event: string, payload: Record<string, unknown>) => void
+  subscribeLiveEvent: (event: string, handler: (payload: Record<string, unknown>) => void) => () => void
   refresh: () => Promise<void>
 }
 
@@ -32,6 +34,8 @@ const Ctx = createContext<Value>({
   partnerHoldingHands: false,
   selfHoldingHands: false,
   setHoldingHands: () => undefined,
+  sendLiveEvent: () => undefined,
+  subscribeLiveEvent: () => () => undefined,
   refresh: async () => undefined,
 })
 
@@ -73,6 +77,17 @@ const REALTIME_TABLES = [
   'module_seen',
   'goodnight_tucks',
   'playlist_items',
+  'custom_feelings',
+  'special_dates',
+  'reactions',
+  'photo_strips',
+  'date_plans',
+  'trivia_rounds',
+  'wishlist_claims',
+  'planted_surprises',
+  'love_reasons',
+  'little_vows',
+  'doodles',
 ] as const
 
 interface RealtimeChangePayload {
@@ -158,11 +173,46 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
   const connectedRef = useRef(false)
   const dirtyTablesRef = useRef<Set<string>>(new Set())
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null)
-  const partnerHoldTimerRef = useRef<number | null>(null)
+  const liveHandlersRef = useRef<Map<string, Set<(payload: Record<string, unknown>) => void>>>(new Map())
 
-  const setHoldingHands = useCallback(
+  const sendLiveEvent = useCallback(
+    (event: string, payload: Record<string, unknown>) => {
+      const ch = channelRef.current
+      if (!ch || !meId) return
+      void ch.send({
+        type: 'broadcast',
+        event: 'corner_event',
+        payload: { ...payload, kind: event, userId: meId },
+      })
+    },
+    [meId],
+  )
+
+  const subscribeLiveEvent = useCallback(
+    (event: string, handler: (payload: Record<string, unknown>) => void) => {
+      let set = liveHandlersRef.current.get(event)
+      if (!set) {
+        set = new Set()
+        liveHandlersRef.current.set(event, set)
+      }
+      set.add(handler)
+      return () => {
+        const current = liveHandlersRef.current.get(event)
+        if (!current) return
+        current.delete(handler)
+        if (current.size === 0) liveHandlersRef.current.delete(event)
+      }
+    },
+    [],
+  )
+  const partnerHoldTimerRef = useRef<number | null>(null)
+  const selfHoldingRef = useRef(false)
+  const holdHeartbeatRef = useRef<number | null>(null)
+  const otherIdRef = useRef<string | null>(auth.other?.id ?? null)
+  otherIdRef.current = auth.other?.id ?? null
+
+  const sendHoldBroadcast = useCallback(
     (holding: boolean) => {
-      setSelfHoldingHands(holding)
       const ch = channelRef.current
       if (!ch || !meId || typeof ch.send !== 'function') return
       void ch.send({
@@ -174,7 +224,38 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
     [meId],
   )
 
+  const stopHoldHeartbeat = useCallback(() => {
+    if (holdHeartbeatRef.current !== null) {
+      window.clearInterval(holdHeartbeatRef.current)
+      holdHeartbeatRef.current = null
+    }
+  }, [])
+
+  const setHoldingHands = useCallback(
+    (holding: boolean) => {
+      selfHoldingRef.current = holding
+      setSelfHoldingHands(holding)
+      stopHoldHeartbeat()
+      sendHoldBroadcast(holding)
+      if (holding) {
+        // C-03: resend every 4s while held so partner stays joined for holds of any length.
+        holdHeartbeatRef.current = window.setInterval(() => {
+          if (selfHoldingRef.current) {
+            sendHoldBroadcast(true)
+          } else {
+            stopHoldHeartbeat()
+          }
+        }, 4_000)
+      }
+    },
+    [sendHoldBroadcast, stopHoldHeartbeat],
+  )
+
   useEffect(() => {
+    // C-03: if partner arrives while we're already holding, notify them immediately.
+    if (otherOnline && selfHoldingRef.current) {
+      sendHoldBroadcast(true)
+    }
     if (!otherOnline) {
       setPartnerHoldingHands(false)
       if (partnerHoldTimerRef.current !== null) {
@@ -182,7 +263,31 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
         partnerHoldTimerRef.current = null
       }
     }
-  }, [otherOnline])
+  }, [otherOnline, sendHoldBroadcast])
+
+  useEffect(() => {
+    const releaseIfHolding = () => {
+      if (selfHoldingRef.current) {
+        setHoldingHands(false)
+      }
+    }
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') releaseIfHolding()
+    }
+    window.addEventListener('pagehide', releaseIfHolding)
+    window.addEventListener('blur', releaseIfHolding)
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      window.removeEventListener('pagehide', releaseIfHolding)
+      window.removeEventListener('blur', releaseIfHolding)
+      document.removeEventListener('visibilitychange', onVis)
+      stopHoldHeartbeat()
+      if (selfHoldingRef.current) {
+        selfHoldingRef.current = false
+        sendHoldBroadcast(false)
+      }
+    }
+  }, [setHoldingHands, sendHoldBroadcast, stopHoldHeartbeat])
 
   useEffect(() => {
     questionCacheRef.current = null
@@ -235,7 +340,7 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
     } catch {
       return
     }
-    const celebratedKey = `olc-celebrated-badges|${meId}`
+    const celebratedKey = `olc-celebrated-badges-v2|${meId}`
     void (async () => {
       try {
         const res = await supabase.rpc('sync_rewards')
@@ -252,11 +357,26 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
           prevRaw = null
         }
         if (prevRaw === null) {
-          // Seed existing badges silently on first run so we never spam past badges.
+          // C-02: v2 key rescues badges previously silenced by the provider-order bug.
           try {
             localStorage.setItem(celebratedKey, JSON.stringify(keys))
           } catch {
             // ignore
+          }
+          if (keys.length > 0) {
+            const titles = keys
+              .map((k) => badgeFor(k))
+              .filter(Boolean)
+              .map((b) => `${b!.emoji} ${b!.title}`)
+            const summary =
+              titles.length <= 3
+                ? titles.join(' · ')
+                : `${titles.slice(0, 3).join(' · ')} +${titles.length - 3} more`
+            showToastRef.current({
+              message: `Look what we've earned so far: ${summary}`,
+              durationMs: 7000,
+            })
+            void refresh()
           }
           return
         }
@@ -280,6 +400,7 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
               newlyEarned.length === 1 && firstMeta
                 ? `${firstMeta.emoji} New badge earned: ${firstMeta.title}!`
                 : `🏅 ${newlyEarned.length} new badges earned together!`,
+            durationMs: 6000,
           })
           void refresh()
         }
@@ -408,7 +529,7 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
     let channel: ReturnType<typeof supabase.channel> | null = null
     try {
       let ch = supabase.channel('corner-live', {
-        config: { presence: { key: meId } },
+        config: { private: true, presence: { key: meId } },
       })
       for (const table of REALTIME_TABLES) {
         ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, (payload?: RealtimeChangePayload) => {
@@ -441,6 +562,8 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
           if (!aliveRef.current) return
           const payload = msg?.payload
           if (!payload || !payload.userId || payload.userId === meId) return
+          // C-04: validate sender matches the partner's user ID when known.
+          if (otherIdRef.current && payload.userId !== otherIdRef.current) return
           const isHolding = Boolean(payload.holding)
           setPartnerHoldingHands(isHolding)
           if (partnerHoldTimerRef.current !== null) {
@@ -448,11 +571,23 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
             partnerHoldTimerRef.current = null
           }
           if (isHolding) {
-            // Auto-release after 12s if partner closes app mid-hold.
+            // C-03: auto-release 10s after the last heartbeat if sender disappears.
             partnerHoldTimerRef.current = window.setTimeout(() => {
               partnerHoldTimerRef.current = null
               if (aliveRef.current) setPartnerHoldingHands(false)
-            }, 12_000)
+            }, 10_000)
+          }
+        })
+        .on('broadcast', { event: 'corner_event' }, (msg?: { payload?: Record<string, unknown> }) => {
+          if (!aliveRef.current) return
+          const payload = msg?.payload
+          if (!payload || typeof payload.userId !== 'string' || payload.userId === meId) return
+          if (otherIdRef.current && payload.userId !== otherIdRef.current) return
+          const kind = typeof payload.kind === 'string' ? payload.kind : ''
+          if (!kind) return
+          const handlers = liveHandlersRef.current.get(kind)
+          if (handlers) {
+            handlers.forEach((fn) => fn(payload))
           }
         })
 
@@ -540,6 +675,8 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
       partnerHoldingHands,
       selfHoldingHands,
       setHoldingHands,
+      sendLiveEvent,
+      subscribeLiveEvent,
       refresh,
     }),
     [
@@ -553,6 +690,8 @@ export function CornerDataProvider({ children }: { children: ReactNode }) {
       partnerHoldingHands,
       selfHoldingHands,
       setHoldingHands,
+      sendLiveEvent,
+      subscribeLiveEvent,
       refresh,
     ],
   )

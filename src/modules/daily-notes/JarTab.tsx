@@ -5,6 +5,7 @@ import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
+import { ReactionBar } from '../../components/ReactionBar'
 import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { makeUuid } from '../../lib/id'
@@ -464,6 +465,11 @@ export function JarTab() {
                 <p className="text-xs text-ink-soft">
                   {pickedAuthor} · {whenLabel(picked.created_at, profile.timezone)}
                 </p>
+                {picked.kind !== 'sweet' && (
+                  <div className="pt-1">
+                    <ReactionBar targetTable="gratitude_items" targetId={picked.id} />
+                  </div>
+                )}
                 {(canExpand || items.length > 1) && (
                   <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
                     {canExpand && (
@@ -515,6 +521,48 @@ export function JarTab() {
             <p className="w-full min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-hand text-2xl leading-relaxed text-ink">
               “<LinkedText text={picked.body} />”
             </p>
+            {picked.kind !== 'sweet' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+                <ReactionBar targetTable="gratitude_items" targetId={picked.id} />
+                {picked.author_id === profile.id && (
+                  <button
+                    type="button"
+                    className="btn-soft !min-h-[38px] !px-3 text-xs"
+                    onClick={() => {
+                      const target = picked
+                      void (async () => {
+                        const { error } = await supabase.from('gratitude_items').delete().eq('id', target.id)
+                        if (error) {
+                          show({ message: SAVE_PROBLEM })
+                          return
+                        }
+                        setDetailOpen(false)
+                        setPicked(null)
+                        await loaded.reload()
+                        show({
+                          message: 'Removed from the jar.',
+                          actionLabel: 'Undo',
+                          durationMs: 10_000,
+                          onAction: () => {
+                            void (async () => {
+                              const { error: restoreErr } = await supabase.from('gratitude_items').insert({
+                                id: target.id,
+                                body: target.body,
+                                kind: target.kind === 'love' ? 'love' : 'gratitude',
+                              })
+                              if (restoreErr) show({ message: SAVE_PROBLEM })
+                              else await loaded.reload()
+                            })()
+                          },
+                        })
+                      })()
+                    }}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            )}
           </article>
         )}
       </Sheet>

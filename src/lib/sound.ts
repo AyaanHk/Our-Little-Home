@@ -2,7 +2,7 @@
  * Gentle, optional synthesized UI sounds using the Web Audio API (zero audio files).
  * Defaults to OFF and respects `prefers-reduced-motion: reduce`.
  */
-export type SoftSoundKind = 'pop' | 'chime' | 'send' | 'open'
+export type SoftSoundKind = 'pop' | 'chime' | 'send' | 'open' | 'heartbeat' | 'paper'
 
 const STORAGE_KEY = 'olc-soft-sounds'
 
@@ -74,6 +74,15 @@ export function playSoftSound(kind: SoftSoundKind, force = false): void {
       open: [
         { freq: 392, delay: 0, dur: 0.12, peak: 0.05 },
         { freq: 587.33, delay: 0.08, dur: 0.22, peak: 0.06 },
+      ],
+      heartbeat: [
+        { freq: 88, delay: 0, dur: 0.11, peak: 0.09 },
+        { freq: 72, delay: 0.18, dur: 0.15, peak: 0.065 },
+      ],
+      paper: [
+        { freq: 920, delay: 0, dur: 0.05, peak: 0.018 },
+        { freq: 1180, delay: 0.04, dur: 0.06, peak: 0.014 },
+        { freq: 780, delay: 0.09, dur: 0.08, peak: 0.012 },
       ],
     }
 

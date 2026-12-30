@@ -11,7 +11,7 @@ export default {
         lavender: v('lavender'), periwinkle: v('periwinkle'), butter: v('butter'),
         peach: v('peach'), mint: v('mint'), sky: v('sky'), plum: v('plum'),
         'plum-soft': v('plum-soft'),
-        bg: v('bg'), card: v('card'), card2: v('card2'), ink: v('ink'), 'ink-soft': v('ink-soft'),
+        bg: v('bg'), card: v('card'), card2: v('card2'), paper: v('paper'), 'paper-tint': v('paper-tint'), 'paper-line': v('paper-line'), ink: v('ink'), 'ink-soft': v('ink-soft'),
         done: v('done'), primary: v('primary'), 'on-primary': v('on-primary'), line: v('line'),
       },
       fontFamily: {

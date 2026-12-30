@@ -125,9 +125,9 @@ describe('VoiceDrawerTab', () => {
     expect(container.textContent).toContain('0:24')
     expect(container.textContent).toContain('Morning hello')
 
-    // Signed URL is requested on demand when Listen is clicked
-    const listenBtns = Array.from(container.querySelectorAll('button')).filter((b) =>
-      b.textContent?.includes('Listen'),
+    // Signed URL is requested on demand when Play is clicked
+    const listenBtns = Array.from(container.querySelectorAll('button')).filter(
+      (b) => b.getAttribute('aria-label') === 'Play voice note',
     )
     expect(listenBtns).toHaveLength(2)
     await act(async () => {
@@ -136,8 +136,8 @@ describe('VoiceDrawerTab', () => {
     expect(signedUrlMock).toHaveBeenCalledWith('other/clip1.webm', 3600)
     expect(container.querySelector('audio[src="https://signed.example/clip.webm"]')).not.toBeNull()
 
-    // Favourite toggle
-    const favBtn = container.querySelector('button[aria-label="Add to favourites"]') as HTMLButtonElement
+    // Favorite toggle
+    const favBtn = container.querySelector('button[aria-label="Save voice note"]') as HTMLButtonElement
     await act(async () => {
       favBtn.click()
     })
@@ -167,8 +167,8 @@ describe('VoiceDrawerTab', () => {
     expect(container.querySelector('[data-unplayed="true"]')).not.toBeNull()
     expect(container.querySelectorAll('.waveform-bar').length).toBeGreaterThanOrEqual(24)
 
-    const listenBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Listen'),
+    const listenBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.getAttribute('aria-label') === 'Play voice note',
     ) as HTMLButtonElement
     await act(async () => {
       listenBtn.click()

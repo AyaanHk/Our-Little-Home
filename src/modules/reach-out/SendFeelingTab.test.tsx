@@ -89,7 +89,7 @@ describe('SendFeelingTab', () => {
     const kissBtn = buttons.find((b) => b.textContent?.includes('Kiss')) as HTMLButtonElement
     expect(kissBtn).not.toBeUndefined()
     expect(container.textContent).toContain('Moonbeam is missing you right now')
-    expect(container.textContent).toContain('✓ Seen')
+    expect(container.textContent).toContain('Felt it 💗')
 
     await act(async () => {
       kissBtn.click()

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { ModuleHeaderAction } from '../../app/ModuleRoute'
@@ -16,6 +17,7 @@ import {
   type AdventureCategory,
   type AdventureIdeaRow,
 } from '../../lib/adventures'
+import { STARTER_WHEEL_IDEAS } from '../../lib/contentPack'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { makeUuid } from '../../lib/id'
 import { ImageError, compressImage, imageExtensionFor, isPhotoFile } from '../../lib/image'
@@ -120,6 +122,7 @@ export function AdventureWheelTab() {
   }, [])
 
   const [addOpen, setAddOpen] = useState(false)
+  const [editingIdea, setEditingIdea] = useState<AdventureIdeaRow | null>(null)
   const [newTitle, setNewTitle] = useState('')
   const [newCategory, setNewCategory] = useState<AdventureCategory>('romantic')
   const [newLd, setNewLd] = useState(false)
@@ -269,6 +272,15 @@ export function AdventureWheelTab() {
     }, prefersReduced ? 50 : SPIN_DURATION_MS)
   }
 
+  function openEditIdea(idea: AdventureIdeaRow) {
+    setEditingIdea(idea)
+    setNewTitle(idea.title)
+    setNewCategory(idea.category ?? 'romantic')
+    setNewLd(idea.long_distance_ok)
+    setAddError('')
+    setAddOpen(true)
+  }
+
   async function addIdea(e: FormEvent) {
     e.preventDefault()
     if (addBusy) return
@@ -280,6 +292,21 @@ export function AdventureWheelTab() {
     setAddBusy(true)
     setAddError('')
     try {
+      if (editingIdea) {
+        const { error } = await supabase
+          .from('adventure_ideas')
+          .update({ title: trimmed, category: newCategory, long_distance_ok: newLd })
+          .eq('id', editingIdea.id)
+        if (error) throw error
+        setEditingIdea(null)
+        setNewTitle('')
+        setNewLd(false)
+        setAddOpen(false)
+        softHaptic()
+        show({ message: 'Idea updated! 🎡' })
+        await loaded.reload()
+        return
+      }
       const { error } = await supabase.from('adventure_ideas').insert({
         title: trimmed,
         category: newCategory,
@@ -402,7 +429,27 @@ export function AdventureWheelTab() {
         }
         if (winner?.id === idea.id) setWinner(null)
         if (ratingTargetId === idea.id) setRatingTargetId(null)
-        show({ message: 'Idea removed.' })
+        show({
+          message: 'Idea removed.',
+          actionLabel: 'Undo',
+          durationMs: 8000,
+          onAction: () => {
+            void (async () => {
+              const { error: restoreErr } = await supabase.from('adventure_ideas').insert({
+                id: idea.id,
+                title: idea.title,
+                category: idea.category,
+                long_distance_ok: idea.long_distance_ok,
+                status: idea.status,
+                done_on: idea.done_on,
+                rating_a: idea.rating_a,
+                rating_b: idea.rating_b,
+              })
+              if (restoreErr) show({ message: SAVE_PROBLEM })
+              else await Promise.all([loaded.reload(), refresh()])
+            })()
+          },
+        })
         await Promise.all([loaded.reload(), refresh()])
       }
     } catch {
@@ -462,9 +509,39 @@ export function AdventureWheelTab() {
       {/* SVG spin wheel — stacked on phone, side-by-side on laptop */}
       <section className="card adventure-hero !p-4 sm:!p-5">
         {activeIdeas.length === 0 ? (
-          <EmptyState bare title="No ideas match right now">
-            Add a romantic, cozy, food, outdoors, or other idea to spin!
-          </EmptyState>
+          <div className="flex flex-col items-center gap-3 py-4 text-center">
+            <EmptyState bare title="Our wheel is ready for adventures ✨">
+              Start fresh or add 40 cozy &amp; romantic starter ideas in one tap!
+            </EmptyState>
+            <button
+              type="button"
+              disabled={addBusy}
+              className="btn-primary !px-5 text-sm"
+              onClick={() => {
+                void (async () => {
+                  setAddBusy(true)
+                  const { error } = await supabase.from('adventure_ideas').insert(
+                    STARTER_WHEEL_IDEAS.map((s) => ({
+                      title: s.title,
+                      category: s.category,
+                      long_distance_ok: s.long_distance_ok,
+                      status: 'idea',
+                    })),
+                  )
+                  setAddBusy(false)
+                  if (error) {
+                    show({ message: SAVE_PROBLEM })
+                    return
+                  }
+                  softHaptic()
+                  show({ message: 'Added 40 starter ideas to our wheel! 🎉' })
+                  await Promise.all([loaded.reload(), refresh()])
+                })()
+              }}
+            >
+              Add these 40 to our wheel? 🎡
+            </button>
+          </div>
         ) : (
           <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-[auto_minmax(0,1fr)] md:gap-7">
             <div className="flex flex-col items-center justify-center">
@@ -510,21 +587,23 @@ export function AdventureWheelTab() {
                     ) : (
                       wheelIdeas.map((idea, i) => {
                         const pos = labelCoords(i, wheelIdeas.length)
-                        const shortLabel = idea.title.length > 14 ? `${idea.title.slice(0, 13)}…` : idea.title
+                        const catEmoji = ADVENTURE_CATEGORIES.find((c) => c.id === idea.category)?.emoji ?? '✨'
+                        const sliceLabel = wheelIdeas.length > 8 ? catEmoji : `${catEmoji} ${idea.title.length > 10 ? `${idea.title.slice(0, 9)}…` : idea.title}`
                         return (
                           <g key={idea.id}>
+                            <title>{idea.title}</title>
                             <path d={slicePath(i, wheelIdeas.length)} className={`wheel-slice-${i % 6}`} />
                             <text
                               x={pos.x}
                               y={pos.y}
                               textAnchor="middle"
                               dominantBaseline="middle"
-                              fontSize="11"
+                              fontSize={wheelIdeas.length > 8 ? '16' : '11'}
                               fontWeight="700"
                               className="wheel-label"
                               transform={`rotate(${pos.deg.toFixed(1)} ${pos.x.toFixed(1)} ${pos.y.toFixed(1)})`}
                             >
-                              {shortLabel}
+                              {sliceLabel}
                             </text>
                           </g>
                         )
@@ -641,6 +720,20 @@ export function AdventureWheelTab() {
                   <p className="font-heading text-base font-semibold leading-snug text-ink sm:text-lg">
                     {winner.title}
                   </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <Link
+                      to={`${PATHS.datePlanner}?title=${encodeURIComponent(winner.title)}&ideaId=${encodeURIComponent(winner.id)}`}
+                      className="btn-primary !min-h-[38px] !px-3.5 text-xs"
+                    >
+                      Let&apos;s do it 📅
+                    </Link>
+                    <button type="button" onClick={spin} disabled={spinning} className="btn-soft !min-h-[38px] !px-3 text-xs">
+                      Spin again
+                    </button>
+                    <button type="button" onClick={() => setWinner(null)} className="btn-soft !min-h-[38px] !px-3 text-xs">
+                      Not today
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -772,6 +865,14 @@ export function AdventureWheelTab() {
                         onClick={() => openDoneSheet(idea)}
                       >
                         We did this!
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-soft !min-h-[44px] w-full !px-2 text-xs sm:w-auto sm:text-xs"
+                        aria-label={`Edit ${idea.title}`}
+                        onClick={() => openEditIdea(idea)}
+                      >
+                        Edit
                       </button>
                       {confirmDeleteId === idea.id ? (
                         <div className="flex flex-wrap items-center gap-1" role="group" aria-label={`Confirm delete ${idea.title}`}>
@@ -1179,8 +1280,16 @@ export function AdventureWheelTab() {
         })()}
       </Sheet>
 
-      {/* Add idea sheet */}
-      <Sheet open={addOpen} onClose={() => setAddOpen(false)} title="Add an adventure idea" autoFocusField={false}>
+      {/* Add / Edit idea sheet */}
+      <Sheet
+        open={addOpen}
+        onClose={() => {
+          setAddOpen(false)
+          setEditingIdea(null)
+        }}
+        title={editingIdea ? 'Edit adventure idea' : 'Add an adventure idea'}
+        autoFocusField={false}
+      >
         <form data-typing-box="true" className="flex flex-col gap-3" onSubmit={(e) => void addIdea(e)}>
           <div className="flex flex-col gap-1">
             <label htmlFor="adv-new-title" className="text-sm font-semibold text-ink">
@@ -1234,7 +1343,7 @@ export function AdventureWheelTab() {
               Cancel
             </button>
             <button type="submit" disabled={addBusy} className="btn-primary">
-              {addBusy ? 'Adding…' : 'Add idea'}
+              {addBusy ? 'Saving…' : editingIdea ? 'Save changes' : 'Add idea'}
             </button>
           </div>
         </form>

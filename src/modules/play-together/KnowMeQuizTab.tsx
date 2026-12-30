@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { ModuleHeaderAction } from '../../app/ModuleRoute'
@@ -9,6 +9,8 @@ import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
+import { QUIZ_PUSH_COOLDOWN_MS, shouldSendThrottledPush } from '../../lib/pushThrottle'
+import { todayIn } from '../../lib/time'
 import { PATHS } from '../../lib/paths'
 import {
   QUIZ_CATEGORIES,
@@ -19,31 +21,16 @@ import {
   type QuizQuestionRow,
 } from '../../lib/play'
 import { supabase } from '../../lib/supabase'
+import { DraftRestoredBanner } from '../../components/DraftRestoredBanner'
+import { ReactionBar } from '../../components/ReactionBar'
+import {
+  fetchReactionsForTargets,
+  migrateLegacyQuizReactions,
+  type ReactionRow,
+} from '../../lib/reactions'
+import { useDraft } from '../../lib/useDraft'
 import { useLoad } from '../../lib/useLoad'
 import { softHaptic } from '../../lib/world'
-
-const QUIZ_REACTION_STICKERS = ['🥰', '😂', '🥹'] as const
-
-function loadQuizReactions(key: string): Record<string, string> {
-  try {
-    const raw = window.localStorage.getItem(key)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, string>)
-      : {}
-  } catch {
-    return {}
-  }
-}
-
-function saveQuizReactions(key: string, map: Record<string, string>) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(map))
-  } catch {
-    // ignore storage errors
-  }
-}
 
 interface QuizPayload {
   questions: QuizQuestionRow[]
@@ -65,14 +52,12 @@ export function KnowMeQuizTab() {
 
   const [mode, setMode] = useState<'about-me' | 'guess-other'>('about-me')
   const [category, setCategory] = useState<'all' | QuizCategory>('all')
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [quickRound, setQuickRound] = useState(false)
+  const [drafts, setDrafts, clearAllQuizDrafts, draftsRestoredAt] = useDraft<Record<string, string>>('quiz-drafts', {})
   const [submittingKey, setSubmittingKey] = useState<string | null>(null)
   const [rowError, setRowError] = useState<Record<string, string>>({})
   const [hugSentIds, setHugSentIds] = useState<Record<string, boolean>>({})
-  const reactionStorageKey = `olc-quiz-reactions|${meId || 'anon'}`
-  const [reactions, setReactions] = useState<Record<string, string>>(() =>
-    typeof window !== 'undefined' ? loadQuizReactions(`olc-quiz-reactions|${meId || 'anon'}`) : {},
-  )
+  const [reactionsMap, setReactionsMap] = useState<Map<string, ReactionRow[]>>(new Map())
   const [sheetOpen, setSheetOpen] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [showCompleted, setShowCompleted] = useState(false)
@@ -99,9 +84,22 @@ export function KnowMeQuizTab() {
     `play-quiz|${meId}`,
   )
 
-  useRealtimeTables(['quiz_questions', 'quiz_answers'], () => {
+  useRealtimeTables(['quiz_questions', 'quiz_answers', 'reactions'], () => {
     void loaded.reload()
   })
+
+  // C-10 / N-04: migrate any old localStorage quiz reactions once, then sync from DB.
+  useEffect(() => {
+    if (!meId) return
+    void migrateLegacyQuizReactions(meId)
+  }, [meId])
+
+  const answerIdsKey = (loaded.data?.answers ?? []).map((a) => a.id).join(',')
+  useEffect(() => {
+    const ids = answerIdsKey ? answerIdsKey.split(',') : []
+    if (ids.length === 0) return
+    void fetchReactionsForTargets('quiz_answers', ids).then((map) => setReactionsMap(map))
+  }, [answerIdsKey])
 
   const questions = useMemo(() => loaded.data?.questions ?? [], [loaded.data?.questions])
   const answers = useMemo(() => loaded.data?.answers ?? [], [loaded.data?.answers])
@@ -129,15 +127,14 @@ export function KnowMeQuizTab() {
   const targetId = mode === 'about-me' ? meId : otherId
   const canSubmitForTarget = Boolean(targetId)
 
-  function toggleReaction(pairKey: string, emoji: string) {
-    setReactions((prev) => {
-      const next = { ...prev }
-      if (next[pairKey] === emoji) delete next[pairKey]
-      else next[pairKey] = emoji
-      saveQuizReactions(reactionStorageKey, next)
+  const handleReactionChange = (targetId: string, updated: ReactionRow | null, userId: string) => {
+    setReactionsMap((prev) => {
+      const next = new Map(prev)
+      const list = (next.get(targetId) ?? []).filter((r) => r.user_id !== userId)
+      if (updated) list.push(updated)
+      next.set(targetId, list)
       return next
     })
-    softHaptic()
   }
 
   async function sendHugForAnswer(pairKey: string) {
@@ -190,13 +187,16 @@ export function KnowMeQuizTab() {
       setSessionAnsweredIds((prev) => ({ ...prev, [fieldKey]: true }))
       softHaptic()
       show({ message: mode === 'about-me' ? 'Answer tucked in ✨' : 'Guess locked in 🎲' })
-      void sendPushNotice({
-        type: 'quiz',
-        title: `🎲 ${myName} played Know-Me Quiz`,
-        body: mode === 'about-me' ? `Try guessing ${myName}'s answer!` : `${myName} guessed your answer — peek inside!`,
-        url: PATHS.quiz,
-        tag: `quiz-${q.id}`,
-      })
+      const todayTag = `quiz-${todayIn(profile?.timezone ?? 'UTC')}`
+      if (shouldSendThrottledPush(`quiz|${meId}`, QUIZ_PUSH_COOLDOWN_MS)) {
+        void sendPushNotice({
+          type: 'quiz',
+          title: `🎲 ${myName} is playing Know-Me Quiz`,
+          body: 'Come guess with them!',
+          url: PATHS.quiz,
+          tag: todayTag,
+        })
+      }
       await Promise.all([loaded.reload(), refresh()])
     } catch {
       setRowError((prev) => ({ ...prev, [fieldKey]: SAVE_PROBLEM }))
@@ -283,22 +283,32 @@ export function KnowMeQuizTab() {
       </div>
 
       {/* Mode toggle */}
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Quiz mode">
+      <div className="flex flex-wrap items-center justify-between gap-2" role="group" aria-label="Quiz mode">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            aria-pressed={mode === 'about-me'}
+            onClick={() => setMode('about-me')}
+            className={mode === 'about-me' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+          >
+            About me
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode === 'guess-other'}
+            onClick={() => setMode('guess-other')}
+            className={mode === 'guess-other' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+          >
+            Guess {otherName}
+          </button>
+        </div>
         <button
           type="button"
-          aria-pressed={mode === 'about-me'}
-          onClick={() => setMode('about-me')}
-          className={mode === 'about-me' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+          aria-pressed={quickRound}
+          onClick={() => setQuickRound((v) => !v)}
+          className={quickRound ? 'btn-primary !min-h-[40px] !px-3.5 text-xs' : 'btn-soft !min-h-[40px] !px-3.5 text-xs'}
         >
-          About me
-        </button>
-        <button
-          type="button"
-          aria-pressed={mode === 'guess-other'}
-          onClick={() => setMode('guess-other')}
-          className={mode === 'guess-other' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
-        >
-          Guess {otherName}
+          {quickRound ? 'Showing 5 ✓' : 'Quick round: 5 questions'}
         </button>
       </div>
 
@@ -333,6 +343,7 @@ export function KnowMeQuizTab() {
         ))}
       </div>
 
+      <DraftRestoredBanner restoredAt={draftsRestoredAt} onStartFresh={clearAllQuizDrafts} />
       {filteredQuestions.length === 0 ? (
         <EmptyState title="No quiz questions here yet">
           Add a cozy question about your favorites, memories, or silly habits to start playing!
@@ -340,7 +351,8 @@ export function KnowMeQuizTab() {
       ) : (() => {
         const isDoneForMe = (q: QuizQuestionRow) =>
           Boolean(answers.find((a) => a.question_id === q.id && a.about_id === targetId && a.answered_by === meId))
-        const activeQuestions = filteredQuestions.filter((q) => !isDoneForMe(q) || sessionAnsweredIds[`${mode}:${q.id}`])
+        const allActive = filteredQuestions.filter((q) => !isDoneForMe(q) || sessionAnsweredIds[`${mode}:${q.id}`])
+        const activeQuestions = quickRound ? allActive.slice(0, 5) : allActive
         const completedQuestions = filteredQuestions.filter((q) => isDoneForMe(q) && !sessionAnsweredIds[`${mode}:${q.id}`])
         const renderQuizCard = (q: QuizQuestionRow) => {
             const catMeta = QUIZ_CATEGORIES.find((c) => c.id === q.category)
@@ -349,11 +361,23 @@ export function KnowMeQuizTab() {
             const bothHere = Boolean(mine && theirs)
             const realText = mode === 'about-me' ? mine?.answer : theirs?.answer
             const guessText = mode === 'about-me' ? theirs?.guess : mine?.guess
-            const isMatch = bothHere && isQuizAnswerMatch(realText, guessText)
+            const guessRow = mode === 'about-me' ? theirs : mine
+            const savedVerdict = (guessRow as { verdict?: 'yes' | 'close' | 'no' | null } | undefined)?.verdict ?? null
+            const autoMatch = bothHere && isQuizAnswerMatch(realText, guessText)
+            const verdictLabel =
+              savedVerdict === 'yes'
+                ? "Yes, that's me 💞"
+                : savedVerdict === 'close'
+                  ? 'Close enough 😘'
+                  : savedVerdict === 'no'
+                    ? 'Nope, but cute 🙈'
+                    : autoMatch
+                      ? 'Match! 💞'
+                      : 'So close! ✨'
+            const isPositive = savedVerdict === 'yes' || savedVerdict === 'close' || (!savedVerdict && autoMatch)
             const fieldKey = `${mode}:${q.id}`
             const inputId = `quiz-input-${mode}-${q.id}`
             const err = rowError[fieldKey]
-            const activeReaction = reactions[fieldKey]
 
             return (
               <article key={q.id} className="card flex flex-col gap-3">
@@ -403,8 +427,8 @@ export function KnowMeQuizTab() {
                       <span className="text-xs font-bold uppercase tracking-wide text-ink-soft">
                         {mode === 'about-me' ? `About ${myName}` : `About ${otherName}`}
                       </span>
-                      <span className={isMatch ? 'quiz-badge-match' : 'quiz-badge-close'}>
-                        {isMatch ? 'Match! 💞' : 'So close! ✨'}
+                      <span className={isPositive ? 'quiz-badge-match' : 'quiz-badge-close'}>
+                        {verdictLabel}
                       </span>
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -419,25 +443,51 @@ export function KnowMeQuizTab() {
                         <p className="mt-1 font-medium text-ink">{guessText}</p>
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
-                      <div className="flex items-center gap-1.5" role="group" aria-label="React to this answer">
-                        {QUIZ_REACTION_STICKERS.map((sticker) => (
+                    {mode === 'about-me' && (
+                      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Did they get it?">
+                        <span className="mr-1 text-xs font-semibold text-ink-soft">Did they get it?</span>
+                        {(
+                          [
+                            ['yes', "Yes, that's me 💞"],
+                            ['close', 'Close enough 😘'],
+                            ['no', 'Nope, but cute 🙈'],
+                          ] as const
+                        ).map(([v, label]) => (
                           <button
-                            key={sticker}
+                            key={v}
                             type="button"
-                            aria-pressed={activeReaction === sticker}
-                            aria-label={`React with ${sticker}`}
-                            onClick={() => toggleReaction(fieldKey, sticker)}
-                            className={
-                              activeReaction === sticker
-                                ? 'quiz-reaction-btn quiz-reaction-btn-active'
-                                : 'quiz-reaction-btn'
-                            }
+                            aria-pressed={savedVerdict === v}
+                            onClick={async () => {
+                              const { error } = await supabase.rpc('set_quiz_verdict', {
+                                p_question: q.id,
+                                p_about: meId,
+                                p_verdict: v,
+                              })
+                              if (error) {
+                                show({ message: SAVE_PROBLEM })
+                                return
+                              }
+                              softHaptic()
+                              show({ message: `Marked: ${label}` })
+                              await loaded.reload()
+                            }}
+                            className={`filter-chip !min-h-[44px] text-xs ${savedVerdict === v ? 'filter-chip-active' : ''}`}
                           >
-                            {sticker}
+                            {label}
                           </button>
                         ))}
                       </div>
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
+                      {theirs && (
+                        <ReactionBar
+                          targetTable="quiz_answers"
+                          targetId={theirs.id}
+                          reactions={reactionsMap.get(theirs.id) ?? []}
+                          onChange={handleReactionChange}
+                          compact
+                        />
+                      )}
                       {otherId && (
                         <button
                           type="button"

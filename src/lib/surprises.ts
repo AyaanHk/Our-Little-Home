@@ -1,3 +1,4 @@
+import { DEFAULT_PET_NAME } from './usePetName'
 import { roomItemFor } from './world'
 
 export type BadgeCategory = 'love' | 'habits' | 'play' | 'adventures' | 'milestones'
@@ -64,7 +65,7 @@ export const BADGES: readonly BadgeDef[] = [
   {
     key: 'voice_keeper',
     emoji: '🎙️',
-    title: 'Voice Note Keepers',
+    title: 'Falling Asleep to Your Voice',
     description: 'Little audio hugs saved on the shelf to replay whenever you miss that voice.',
     howToEarn: 'Leave 15 voice notes in the Voice Note Drawer',
     category: 'love',
@@ -196,7 +197,7 @@ export const LOVE_NOTE_UNLOCKS: readonly LoveNoteUnlockDef[] = [
 ]
 
 export function formatLoveNoteBody(note: Pick<LoveNoteUnlockDef, 'body'>, petName?: string | null): string {
-  const safeName = petName?.trim() || 'Biscuit'
+  const safeName = petName?.trim() || DEFAULT_PET_NAME
   return note.body.replaceAll('{pet}', safeName)
 }
 
@@ -209,6 +210,11 @@ export type AccentThemeId =
   | 'cotton_candy'
   | 'pet_paws'
   | 'rose_gold'
+  | 'new_year'
+  | 'valentines'
+  | 'spring_blossom'
+  | 'summer_dusk'
+  | 'cozy_winter'
 
 export interface AccentThemeDef {
   id: AccentThemeId
@@ -299,6 +305,52 @@ export const ACCENT_THEMES: readonly AccentThemeDef[] = [
     darkBg: '#241A15',
     hasPetBackdrop: true,
   },
+  // 5 distinct unlockable palettes (locked in room_unlocks via 0045_distinct_themes_unlocks.sql)
+  {
+    id: 'spring_blossom',
+    label: 'Matcha Latte',
+    unlockKey: 'theme_spring_blossom',
+    milestoneText: '300 stars or 5 confirmed selfies',
+    swatch: '#476828',
+    lightBg: '#F6F9EE',
+    darkBg: '#192414',
+  },
+  {
+    id: 'summer_dusk',
+    label: 'Peach Sherbet',
+    unlockKey: 'theme_summer_dusk',
+    milestoneText: '1,500 stars or 10 sweet notes',
+    swatch: '#B53D19',
+    lightBg: '#FFF5ED',
+    darkBg: '#2B1813',
+  },
+  {
+    id: 'cozy_winter',
+    label: 'Ocean Pearl',
+    unlockKey: 'theme_cozy_winter',
+    milestoneText: '2,500 stars or 5 letters',
+    swatch: '#0E6378',
+    lightBg: '#EEF9FB',
+    darkBg: '#0F2329',
+  },
+  {
+    id: 'valentines',
+    label: 'Cherry Mocha',
+    unlockKey: 'theme_valentines',
+    milestoneText: '4,500 stars or 30 feelings sent',
+    swatch: '#991B33',
+    lightBg: '#FBF3F1',
+    darkBg: '#261719',
+  },
+  {
+    id: 'new_year',
+    label: 'Midnight Starlight',
+    unlockKey: 'theme_new_year',
+    milestoneText: '6,500 stars or 50 days of us',
+    swatch: '#3A3F9E',
+    lightBg: '#F1F3FF',
+    darkBg: '#12152E',
+  },
 ]
 
 export interface StarMilestone {
@@ -334,6 +386,11 @@ export const STAR_REASON_LABELS: Record<string, { label: string; emoji: string; 
   question_answer: { label: 'Question of the Day', emoji: '💭', group: 'Daily Notes' },
   weekly_review: { label: 'Sunday weekly review', emoji: '📖', group: 'Daily Notes' },
   capsule_sealed: { label: 'Sealed a time capsule', emoji: '🔮', group: 'Memories' },
+  letter_sent: { label: 'Sealed a letter', emoji: '💌', group: 'Reach Out' },
+  promise_given: { label: 'Gave a little promise', emoji: '🎟️', group: 'Reach Out' },
+  voice_note: { label: 'Left a voice note', emoji: '🎙️', group: 'Reach Out' },
+  timeline_event: { label: 'Added a milestone', emoji: '✨', group: 'Memories' },
+  corkboard_pin: { label: 'Pinned a photo', emoji: '📌', group: 'Memories' },
   quiz_answer: { label: 'Know-Me Quiz', emoji: '🎲', group: 'Play Together' },
   this_or_that: { label: 'This or That', emoji: '💞', group: 'Play Together' },
   puzzle_solved: { label: 'Past puzzle bonus', emoji: '🧩', group: 'Play Together' },
@@ -389,7 +446,7 @@ export function formatAccentThemeLabel(
   petName?: string | null,
 ): string {
   if (!theme.hasPetBackdrop) return theme.label
-  const safeName = petName?.trim() || 'Biscuit'
+  const safeName = petName?.trim() || DEFAULT_PET_NAME
   return `${safeName}'s ${theme.label}`
 }
 

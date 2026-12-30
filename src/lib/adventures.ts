@@ -83,6 +83,11 @@ export interface GoalRow {
   plant_type: GoalPlantType | null
   stage: number
   completed_at: string | null
+  auto_water?: boolean
+  target_date?: string | null
+  steps?: string[] | null
+  last_watered_a?: string | null
+  last_watered_b?: string | null
 }
 
 export interface WishlistItemRow {
@@ -95,6 +100,7 @@ export interface WishlistItemRow {
   occasion: string | null
   revealed: boolean
   got_it: boolean
+  price_hint?: '1' | '2' | '3' | null
   fulfill_requested_by?: string | null
   fulfill_requested_at?: string | null
   fulfilled_at?: string | null
@@ -373,27 +379,26 @@ export function groupWishlistByOccasion<T extends Pick<WishlistItemRow, 'occasio
 export const WISHLIST_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000
 export const WISHLIST_DELETE_WINDOW_MS = 24 * 60 * 60 * 1000
 
-/** True only for the owner while unrevealed and within 24 hours of created_at. */
+/** S-39: Unrevealed wishes can be edited anytime until revealed. */
 export function canEditWishlistItem(
   item: Pick<WishlistItemRow, 'owner_id' | 'created_at' | 'revealed'>,
   meId: string,
-  now: Date = new Date(),
+  _now: Date = new Date(),
 ): boolean {
-  if (!meId || item.owner_id !== meId || item.revealed) return false
-  const createdMs = Date.parse(item.created_at)
-  if (!Number.isFinite(createdMs)) return false
-  return now.getTime() <= createdMs + WISHLIST_EDIT_WINDOW_MS
+  void _now
+  return Boolean(meId && item.owner_id === meId && !item.revealed)
 }
 
-/** True only for the owner within 24 hours of created_at when not completed or awaiting fulfillment approval. */
+/** S-39: Unrevealed wishes can be deleted anytime; revealed wishes only within 24h when not completed or pending approval. */
 export function canDeleteWishlistItem(
-  item: Pick<WishlistItemRow, 'owner_id' | 'created_at'> & Partial<Pick<WishlistItemRow, 'got_it' | 'fulfill_requested_by'>>,
+  item: Pick<WishlistItemRow, 'owner_id' | 'created_at'> & Partial<Pick<WishlistItemRow, 'revealed' | 'got_it' | 'fulfill_requested_by'>>,
   meId: string,
   now: Date = new Date(),
 ): boolean {
   if (!meId || item.owner_id !== meId) return false
   if (item.got_it === true) return false
   if (item.fulfill_requested_by) return false
+  if (item.revealed === false) return true
   const createdMs = Date.parse(item.created_at)
   if (!Number.isFinite(createdMs)) return false
   return now.getTime() <= createdMs + WISHLIST_DELETE_WINDOW_MS

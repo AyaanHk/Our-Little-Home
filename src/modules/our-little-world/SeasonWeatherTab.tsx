@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
+import { PlaceSearchInput } from '../../components/PlaceSearchInput'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { forecastFor, weatherFor, type WeatherId } from '../../lib/moods'
 import { preferredName } from '../../lib/names'
@@ -394,12 +395,21 @@ export function SeasonWeatherTab() {
               <p className="text-ink-soft">Add your coordinates below if you&apos;d like live local weather in the window.</p>
             )}
             {other && otherLive.status === 'ready' && otherLiveWeatherDef && (
-              <p className="text-xs font-semibold text-ink-soft">
-                {otherLiveWeatherDef.emoji}{' '}
-                {otherSavedPref.city ? `${otherSavedPref.city} (${preferredName(other)}): ` : `${preferredName(other)}: `}
-                {otherLiveWeatherDef.label}
-                {otherLive.tempC !== undefined ? ` · ${otherLive.tempC}°C` : ''}
-              </p>
+              <div className="flex flex-col gap-1">
+                <p className="text-xs font-semibold text-ink-soft">
+                  {otherLiveWeatherDef.emoji}{' '}
+                  {otherSavedPref.city ? `${otherSavedPref.city} (${preferredName(other)}): ` : `${preferredName(other)}: `}
+                  {otherLiveWeatherDef.label}
+                  {otherLive.tempC !== undefined ? ` · ${otherLive.tempC}°C` : ''}
+                </p>
+                {myLive.status === 'ready' && myLive.weatherId && otherLive.weatherId && (
+                  <p className="font-hand text-lg text-primary">
+                    {weatherFor(otherLive.weatherId)?.label ?? otherLive.weatherId} on {preferredName(other)}&apos;s side,{' '}
+                    {weatherFor(myLive.weatherId)?.label ?? myLive.weatherId} on mine. Come here{' '}
+                    {otherLive.weatherId === 'rainy' || myLive.weatherId === 'rainy' ? '☔' : '💗'}
+                  </p>
+                )}
+              </div>
             )}
           </div>
         )}
@@ -409,7 +419,7 @@ export function SeasonWeatherTab() {
       <form onSubmit={(e) => void handleSavePref(e)} className="card flex flex-col gap-3">
         <h2 className="text-base font-semibold">Live local weather (optional)</h2>
         <p className="text-xs text-ink-soft">
-          Off by default and saved per person. Uses free, keyless Open-Meteo once both of you opt in with your own location.
+          Want to see each other&apos;s real sky? It starts when you both say yes.
         </p>
 
         <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm font-semibold text-ink">
@@ -427,53 +437,18 @@ export function SeasonWeatherTab() {
 
         {enabled && (
           <div className="flex flex-col gap-3 rounded-2xl bg-bg p-4">
-            <label htmlFor={cityId} className="flex flex-col gap-1 text-sm font-semibold text-ink">
-              City label (optional)
-              <input
-                id={cityId}
-                type="text"
-                className="field"
-                maxLength={80}
-                placeholder="Karachi"
-                value={city}
-                onChange={(e) => {
+            <div className="flex flex-col gap-1">
+              <span className="text-sm font-semibold text-ink">Find your city</span>
+              <PlaceSearchInput
+                placeholder="Search a city or town…"
+                onSelect={(place) => {
                   setDirty(true)
-                  setCity(e.target.value)
+                  setCity(place.name)
+                  setLatText(String(place.lat))
+                  setLngText(String(place.lng))
+                  setGeoStatus(`Selected ${place.label}`)
                 }}
               />
-            </label>
-
-            <div className="grid grid-cols-2 gap-2">
-              <label htmlFor={latId} className="flex flex-col gap-1 text-sm font-semibold text-ink">
-                Latitude
-                <input
-                  id={latId}
-                  type="text"
-                  inputMode="decimal"
-                  className="field"
-                  placeholder="24.86"
-                  value={latText}
-                  onChange={(e) => {
-                    setDirty(true)
-                    setLatText(e.target.value)
-                  }}
-                />
-              </label>
-              <label htmlFor={lngId} className="flex flex-col gap-1 text-sm font-semibold text-ink">
-                Longitude
-                <input
-                  id={lngId}
-                  type="text"
-                  inputMode="decimal"
-                  className="field"
-                  placeholder="67.00"
-                  value={lngText}
-                  onChange={(e) => {
-                    setDirty(true)
-                    setLngText(e.target.value)
-                  }}
-                />
-              </label>
             </div>
 
             <button type="button" className="btn-soft self-start text-sm" onClick={handleUseLocation}>
@@ -484,6 +459,62 @@ export function SeasonWeatherTab() {
                 {geoStatus}
               </p>
             )}
+
+            <details className="rounded-xl border border-paper-line bg-paper p-3">
+              <summary className="cursor-pointer text-xs font-semibold text-ink-soft">
+                Advanced: label &amp; coordinates
+              </summary>
+              <div className="mt-3 flex flex-col gap-2">
+                <label htmlFor={cityId} className="flex flex-col gap-1 text-xs font-semibold text-ink">
+                  City label (optional)
+                  <input
+                    id={cityId}
+                    type="text"
+                    className="field text-sm"
+                    maxLength={80}
+                    placeholder="Karachi"
+                    value={city}
+                    onChange={(e) => {
+                      setDirty(true)
+                      setCity(e.target.value)
+                    }}
+                  />
+                </label>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label htmlFor={latId} className="flex flex-col gap-1 text-xs font-semibold text-ink">
+                    Latitude
+                    <input
+                      id={latId}
+                      type="text"
+                      inputMode="decimal"
+                      className="field text-sm"
+                      placeholder="24.86"
+                      value={latText}
+                      onChange={(e) => {
+                        setDirty(true)
+                        setLatText(e.target.value)
+                      }}
+                    />
+                  </label>
+                  <label htmlFor={lngId} className="flex flex-col gap-1 text-xs font-semibold text-ink">
+                    Longitude
+                    <input
+                      id={lngId}
+                      type="text"
+                      inputMode="decimal"
+                      className="field text-sm"
+                      placeholder="67.00"
+                      value={lngText}
+                      onChange={(e) => {
+                        setDirty(true)
+                        setLngText(e.target.value)
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+            </details>
           </div>
         )}
 

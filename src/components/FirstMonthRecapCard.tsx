@@ -4,8 +4,10 @@ import { useAuth } from '../app/AuthProvider'
 import { useCornerData } from '../app/CornerData'
 import { useToast } from '../app/Toast'
 import { SAVE_PROBLEM } from '../lib/errors'
+import { moodFor } from '../lib/moods'
 import { PATHS } from '../lib/paths'
-import { isFirstMonthUnlocked } from '../lib/romantic'
+import { isFirstMonthUnlocked, truncateAtWord } from '../lib/romantic'
+import { MoodOrb } from './MoodOrb'
 import { playSoftSound } from '../lib/sound'
 import { supabase } from '../lib/supabase'
 import { formatShortDate, todayIn } from '../lib/time'
@@ -18,6 +20,8 @@ interface FirstMonthRecap {
   top_mood: string | null
   favorite_note: { id: string; author_id: string; body: string; created_at: string } | null
   best_streak: number
+  days_showed_up?: number
+  selfie_days?: number
   saved_timeline_id: string | null
 }
 
@@ -76,7 +80,10 @@ export function FirstMonthRecapCard({ dismissible = true }: { dismissible?: bool
   if (loading && !recap) return null
   if (!recap) return null
 
-  const noteFirstLine = recap.favorite_note?.body?.trim().split('\n')[0]?.slice(0, 140) || null
+  const topMood = moodFor(recap.top_mood)
+  const noteFirstLine = recap.favorite_note?.body?.trim()
+    ? truncateAtWord(recap.favorite_note.body.trim().split('\n')[0], 140)
+    : null
 
   async function saveToTimeline() {
     if (saving || recap?.saved_timeline_id) return
@@ -141,16 +148,24 @@ export function FirstMonthRecapCard({ dismissible = true }: { dismissible?: bool
         </div>
         <div className="rounded-2xl bg-bg p-2.5">
           <dt className="text-xs font-semibold text-ink-soft">Top mood</dt>
-          <dd className="font-heading text-base font-semibold capitalize text-ink">
-            {recap.top_mood || '—'}
+          <dd className="mt-0.5 flex items-center justify-center gap-1.5 font-heading text-base font-semibold text-ink">
+            {topMood ? (
+              <>
+                <MoodOrb color={topMood.color} size={22} label={topMood.label} />
+                <span>{topMood.label}</span>
+              </>
+            ) : (
+              '—'
+            )}
           </dd>
         </div>
       </dl>
 
       {noteFirstLine && (
-        <p className="rounded-2xl bg-bg px-3.5 py-2.5 font-hand text-[22px] leading-snug text-ink">
-          “{noteFirstLine}”
-        </p>
+        <div className="rounded-2xl bg-bg px-3.5 py-2.5">
+          <p className="text-xs font-semibold text-ink-soft">A sweet note from this month</p>
+          <p className="font-hand text-[22px] leading-snug text-ink">“{noteFirstLine}”</p>
+        </div>
       )}
 
       <div className="flex flex-wrap items-center gap-2">

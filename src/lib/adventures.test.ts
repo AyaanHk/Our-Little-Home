@@ -140,17 +140,18 @@ describe('adventures helpers', () => {
     const past24h = new Date(baseMs + WISHLIST_DELETE_WINDOW_MS + 1)
 
     expect(canEditWishlistItem(freshPriv, 'me', at24h)).toBe(true)
-    expect(canEditWishlistItem(freshPriv, 'me', past24h)).toBe(false)
+    // S-39: unrevealed private wishes can be edited & deleted anytime; revealed stay locked
+    expect(canEditWishlistItem(freshPriv, 'me', past24h)).toBe(true)
     expect(canEditWishlistItem(freshRev, 'me', new Date(baseMs + 1000))).toBe(false)
     expect(canEditWishlistItem(freshPriv, 'other', new Date(baseMs + 1000))).toBe(false)
-    expect(canEditWishlistItem(badDate, 'me', new Date(baseMs + 1000))).toBe(false)
+    expect(canEditWishlistItem(badDate, 'me', new Date(baseMs + 1000))).toBe(true)
 
     expect(canDeleteWishlistItem(freshPriv, 'me', at24h)).toBe(true)
     expect(canDeleteWishlistItem(freshRev, 'me', at24h)).toBe(true)
-    expect(canDeleteWishlistItem(freshPriv, 'me', past24h)).toBe(false)
+    expect(canDeleteWishlistItem(freshPriv, 'me', past24h)).toBe(true)
     expect(canDeleteWishlistItem(freshRev, 'me', past24h)).toBe(false)
-    expect(canDeleteWishlistItem(freshPriv, 'other', new Date(baseMs + 1000))).toBe(false)
-    expect(canDeleteWishlistItem(badDate, 'me', new Date(baseMs + 1000))).toBe(false)
+    expect(canDeleteWishlistItem(freshRev, 'other', new Date(baseMs + 1000))).toBe(false)
+    expect(canDeleteWishlistItem(badDate, 'me', new Date(baseMs + 1000))).toBe(true)
     expect(canDeleteWishlistItem({ ...freshRev, got_it: true }, 'me', new Date(baseMs + 1000))).toBe(false)
     expect(
       canDeleteWishlistItem({ ...freshRev, fulfill_requested_by: 'other' }, 'me', new Date(baseMs + 1000)),

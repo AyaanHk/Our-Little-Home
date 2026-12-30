@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useToast } from '../../app/Toast'
+import { resolveSiteName } from '../../lib/brand'
+import { buildStoryBookHtml, openStoryBookWindow } from '../../lib/storyBook'
 import {
   EXPORT_TABLES,
   ExportError,
@@ -58,8 +60,33 @@ export function BackupExportTab() {
   const [lastMemoriesExported, setLastMemoriesExported] = useState<string | null>(() =>
     meId ? getLastMemoriesExportedAt(meId) : null,
   )
-  const [lastExported, setLastExported] = useState<string | null>(() => (meId ? getLastExportedAt(meId) : null))
+  const [lastExported, setLastExported] = useState<string | null>(() => {
+    const profileStamp = (profile as { last_exported_at?: string | null } | null)?.last_exported_at
+    return profileStamp ?? (meId ? getLastExportedAt(meId) : null)
+  })
+  const [storageUsage, setStorageUsage] = useState<{ bytes_used: number; percent: number; file_count: number } | null>(null)
+  const [buildingBook, setBuildingBook] = useState(false)
   const [busyMode, setBusyMode] = useState<BusyMode>(null)
+
+  // T-07: fetch live Supabase storage usage summary for "Our home is X% full"
+  useEffect(() => {
+    if (!meId) return
+    let alive = true
+    void Promise.resolve(supabase.rpc('storage_usage_summary'))
+      .then(({ data, error }) => {
+        if (!alive || error || !data || typeof data !== 'object') return
+        const row = data as { bytes_used?: number; percent?: number; file_count?: number }
+        setStorageUsage({
+          bytes_used: Number(row.bytes_used ?? 0),
+          percent: Number(row.percent ?? 0),
+          file_count: Number(row.file_count ?? 0),
+        })
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [meId])
 
   const [memoriesProgress, setMemoriesProgress] = useState<ExportProgress | null>(null)
   const [memoriesSummary, setMemoriesSummary] = useState<MemoriesExportSummary | null>(null)
@@ -174,6 +201,12 @@ function splitSkipped(skippedFiles: readonly ExportSkippedFile[], failedMediaCou
       if (!isPartial) {
         setLastExportedAt(profile.id, result.manifest.exportedAt)
         setLastExported(result.manifest.exportedAt)
+        // S-41: persist last_exported_at to profile so 30-day reminder follows across devices
+        void supabase
+          .from('profiles')
+          .update({ last_exported_at: result.manifest.exportedAt })
+          .eq('id', profile.id)
+          .then(() => undefined)
         toast.show({ message: 'Backup ZIP downloaded safely! 💾💗' })
       } else {
         toast.show({
@@ -220,8 +253,7 @@ function splitSkipped(skippedFiles: readonly ExportSkippedFile[], failedMediaCou
           <div>
             <h2 className="font-heading text-xl font-semibold">Export our memories &amp; media (.zip)</h2>
             <p className="text-sm text-ink-soft">
-              Download your notes, letters, capsules, voice notes, photos, and memories as readable keepsake files —
-              without any website settings or database JSON.
+              Just our words, photos and voices, ready to read.
             </p>
           </div>
 
@@ -315,8 +347,7 @@ function splitSkipped(skippedFiles: readonly ExportSkippedFile[], failedMediaCou
           <div>
             <h2 className="font-heading text-xl font-semibold">Full app backup (.zip)</h2>
             <p className="text-sm text-ink-soft">
-              Download a neat ZIP containing JSON copies of your tables, a <code>manifest.json</code> summary, and your
-              photos &amp; voice notes.
+              A complete safety copy of everything in our home.
             </p>
           </div>
 
@@ -425,6 +456,79 @@ function splitSkipped(skippedFiles: readonly ExportSkippedFile[], failedMediaCou
           </li>
         </ol>
       </details>
+
+      {/* T-07: Storage usage meter + keepalive note */}
+      <section className="card flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-heading text-base font-semibold text-ink">Our home&apos;s space</h3>
+          {storageUsage ? (
+            <span className="rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink">
+              Our home is {storageUsage.percent}% full ({Math.max(0.1, Math.round((storageUsage.bytes_used / (1024 * 1024)) * 10) / 10)} MB · {storageUsage.file_count} files)
+            </span>
+          ) : (
+            <span className="text-xs text-ink-soft">Checking space…</span>
+          )}
+        </div>
+        {storageUsage && (
+          <div className="pet-meter-track h-2.5 w-full overflow-hidden rounded-full">
+            <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, storageUsage.percent)}%` }} />
+          </div>
+        )}
+        <p className="text-xs text-ink-soft">
+          Free hosting projects stay awake when the scheduled keepalive job is enabled in GitHub Actions. Download a safety copy once a month so our memories always live with you too.
+        </p>
+      </section>
+
+      {/* N-12: Printable Story Book */}
+      <section className="card flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="font-heading text-base font-semibold text-ink">Our Story Book 📖</h3>
+          <p className="text-xs text-ink-soft">
+            A printable, PDF-ready keepsake of our notes, opened letters, milestones, and vows. Sealed &amp; private items stay out.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={buildingBook}
+          className="btn-soft !px-4 text-sm"
+          onClick={() => {
+            void (async () => {
+              setBuildingBook(true)
+              try {
+                const [notesRes, letRes, tlRes, vowsRes, feelRes, starRes] = await Promise.all([
+                  supabase.from('notes').select('created_at, body, kind').eq('is_draft', false).is('deleted_at', null).order('created_at', { ascending: true }).limit(500),
+                  supabase.from('letters').select('created_at, body, open_when_label').not('opened_at', 'is', null).order('created_at', { ascending: true }).limit(200),
+                  supabase.from('timeline_events').select('event_date, title, emoji, description').is('deleted_at', null).order('event_date', { ascending: true }).limit(300),
+                  supabase.from('little_vows').select('body').order('sort_order', { ascending: true }).limit(20),
+                  supabase.from('feelings').select('id', { count: 'exact', head: true }),
+                  supabase.from('star_ledger').select('amount').limit(1000),
+                ])
+                const totalStars = ((starRes.data ?? []) as Array<{ amount?: number }>).reduce((s, r) => s + Number(r.amount ?? 0), 0)
+                const html = buildStoryBookHtml({
+                  siteName: resolveSiteName(settings?.site_name),
+                  namesLine: preferredName(profile, 'You'),
+                  startDate: settings?.start_date ?? null,
+                  totalDays: currentDays,
+                  notes: (notesRes.data ?? []) as Array<{ created_at: string; body: string; kind: string }>,
+                  letters: (letRes.data ?? []) as Array<{ created_at: string; body: string; open_when_label?: string | null }>,
+                  timeline: (tlRes.data ?? []) as Array<{ event_date: string; title: string; emoji?: string | null; description?: string | null }>,
+                  vows: (vowsRes.data ?? []) as Array<{ body: string }>,
+                  totalKisses: Number(feelRes.count ?? 0),
+                  totalStars,
+                })
+                openStoryBookWindow(html)
+                toast.show({ message: 'Story Book ready! Print or save as PDF 📖' })
+              } catch {
+                toast.show({ message: "Couldn't build the Story Book right now. Please try again." })
+              } finally {
+                setBuildingBook(false)
+              }
+            })()
+          }}
+        >
+          {buildingBook ? 'Preparing…' : 'Open Story Book 📖'}
+        </button>
+      </section>
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -94,7 +95,7 @@ describe('AdventureWheelTab', () => {
     }))
 
     await act(async () => {
-      root.render(<AdventureWheelTab />)
+      root.render(<MemoryRouter><AdventureWheelTab /></MemoryRouter>)
     })
 
     expect(container.textContent).toContain('Next to try (6)')
@@ -231,7 +232,9 @@ describe('AdventureWheelTab', () => {
     expect(revealCard.textContent).toContain('Picked for us')
     expect(revealCard.textContent).toContain('Outdoors')
     expect(revealCard.textContent).toContain('Park picnic')
-    expect(revealCard.querySelector('button')).toBeNull()
+    // S-37: post-spin quick actions ("Let's do it", "Spin again", "Not today")
+    expect(revealCard.textContent).toContain("Let's do it")
+    expect(revealCard.textContent).toContain('Spin again')
 
     // Complete idea via "We did this!" on the idea card in Next to try -> sets rating_a only (role 'a')
     const ideaSectionAfter = container.querySelector('section[aria-label="Idea list"]')!
@@ -253,7 +256,7 @@ describe('AdventureWheelTab', () => {
     // Completed card opens tap-to-rate Sheet -> rating as role 'b' updates rating_b ONLY
     authState.profile.role = 'b'
     await act(async () => {
-      root.render(<AdventureWheelTab />)
+      root.render(<MemoryRouter><AdventureWheelTab /></MemoryRouter>)
     })
     const bakeryCard = container.querySelector('button[aria-label="Open rating for Bakery hop"]') as HTMLButtonElement
     await act(async () => {

@@ -26,7 +26,7 @@ export function SundayRecap() {
         )}
         {topReaction && (
           <span className="rounded-full bg-card2 px-3 py-1 text-ink">
-            Favourite reaction: {topReaction}
+            Favorite reaction: {topReaction}
           </span>
         )}
       </div>

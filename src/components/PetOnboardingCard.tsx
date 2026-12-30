@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useAuth } from '../app/AuthProvider'
 import { useCornerData } from '../app/CornerData'
 import { preferredName } from '../lib/names'
+import { getSoftSoundsEnabled, playSoftSound, setSoftSoundsEnabled } from '../lib/sound'
+import { DEFAULT_PET_NAME } from '../lib/usePetName'
 import { Pup } from './Pup'
 import { Sheet } from './Sheet'
 
@@ -59,7 +61,7 @@ const TOUR_STEPS: readonly TourStep[] = [
     emoji: '🎨',
     title: 'Make it feel like home',
     body: (_pet, partner) =>
-      `As you and ${partner} keep showing up together, you'll unlock 8 Day & Night themes (including my cozy pawprint theme at Pet Level 15!), 10 room treasures, and 4 secret pawprint notes from me.`,
+      `As you and ${partner} keep showing up together, you'll unlock cozy Day & Night themes (plus seasonal palettes!), 10 room treasures, and 4 secret pawprint notes from me.`,
     tip: 'You can replay this tour anytime from Settings → About.',
   },
 ]
@@ -74,8 +76,9 @@ export function PetTourSheet({
   const { profile, other, settings } = useAuth()
   const { data } = useCornerData()
   const [stepIdx, setStepIdx] = useState(0)
+  const [soundsOn, setSoundsOn] = useState<boolean>(() => getSoftSoundsEnabled())
 
-  const petName = data?.pet?.name?.trim() || settings?.pet_name?.trim() || 'Junie'
+  const petName = data?.pet?.name?.trim() || settings?.pet_name?.trim() || DEFAULT_PET_NAME
   const partnerName = preferredName(other, 'your love')
   const step = TOUR_STEPS[stepIdx] ?? TOUR_STEPS[0]
   const isFirst = stepIdx === 0
@@ -113,6 +116,21 @@ export function PetTourSheet({
             />
           ))}
         </div>
+        {isLast && (
+          <button
+            type="button"
+            aria-pressed={soundsOn}
+            onClick={() => {
+              const next = !soundsOn
+              setSoundsOn(next)
+              setSoftSoundsEnabled(next)
+              if (next) playSoftSound('chime', true)
+            }}
+            className="btn-soft !min-h-[40px] !px-4 text-xs font-semibold"
+          >
+            {soundsOn ? 'Soft sounds: On 🔔' : 'Want gentle little sounds? Turn on ✨'}
+          </button>
+        )}
         <div className="flex w-full flex-wrap items-center justify-center gap-2.5 pt-1">
           {!isFirst && (
             <button

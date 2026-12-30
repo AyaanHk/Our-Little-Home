@@ -35,6 +35,7 @@ export interface TimelineEventRow {
   description: string | null
   photo_path: string | null
   deleted_at: string | null
+  other_side?: string | null
 }
 
 export interface CorkboardItemRow {
@@ -51,7 +52,85 @@ export interface CorkboardItemRow {
   deleted_at: string | null
 }
 
-export type OnThisDayItemKind = 'note' | 'timeline'
+export interface OnThisDayRpcRow {
+  id: string
+  kind: string
+  note_kind: string | null
+  memory_date?: string | null
+  event_date?: string | null
+  author_id: string | null
+  title: string | null
+  body: string | null
+  emoji: string | null
+  photo_path: string | null
+}
+
+/** Shared parser for `on_this_day_memories` RPC row arrays (C-11, S-32). */
+export function parseOnThisDayRows(rows: unknown, todayStr: string): OnThisDayItem[] {
+  if (!Array.isArray(rows)) return []
+  const matched: OnThisDayItem[] = []
+  for (const raw of rows as OnThisDayRpcRow[]) {
+    const memDate = raw?.memory_date ?? raw?.event_date
+    if (!memDate) continue
+    const match = matchOnThisDay(todayStr, memDate)
+    if (!match) continue
+    const kind: OnThisDayItemKind =
+      raw.kind === 'timeline' ||
+      raw.kind === 'jar' ||
+      raw.kind === 'letter' ||
+      raw.kind === 'place' ||
+      raw.kind === 'voice'
+        ? raw.kind
+        : 'note'
+    const noteKind: 'sweet' | 'wish' = raw.note_kind === 'wish' ? 'wish' : 'sweet'
+    const itemId = raw.id.startsWith(`${kind}-`) ? raw.id : `${kind}-${raw.id}`
+    const defaultTitle =
+      kind === 'timeline'
+        ? 'Milestone'
+        : kind === 'jar'
+          ? 'Gratitude jar'
+          : kind === 'letter'
+            ? 'Opened love letter'
+            : kind === 'place'
+              ? 'Visited place'
+              : kind === 'voice'
+                ? 'Voice note'
+                : noteKind === 'wish'
+                  ? 'Little wish'
+                  : 'Sweet note'
+    matched.push({
+      id: itemId,
+      kind,
+      noteKind: kind === 'note' ? noteKind : undefined,
+      date: memDate,
+      match,
+      authorId: raw.author_id,
+      emoji: raw.emoji || undefined,
+      title: raw.title || defaultTitle,
+      body: raw.body,
+      photoPath: raw.photo_path,
+      bucket: 'memories',
+    })
+  }
+  return matched
+}
+
+/** Picks the best preview item for the Home card: sweet note first, then timeline story. */
+export function pickHomeOnThisDayPreview(items: OnThisDayItem[]): { snippet: string | null; photoPath: string | null; title: string | null } {
+  const sweet = items.find((i) => i.kind === 'note' && i.noteKind !== 'wish' && i.body?.trim())
+  const timeline = items.find((i) => i.kind === 'timeline' && (i.body?.trim() || i.title?.trim()))
+  const chosen = sweet ?? timeline ?? items.find((i) => i.body?.trim() || i.title?.trim()) ?? null
+  if (!chosen) return { snippet: null, photoPath: null, title: null }
+  const raw = (chosen.body?.trim() || chosen.title?.trim() || '').split('\n')[0]
+  const snippet = raw.length > 120 ? `${raw.slice(0, 120).replace(/\s+\S*$/, '')}…` : raw
+  return {
+    snippet: snippet || null,
+    photoPath: chosen.photoPath ?? null,
+    title: chosen.title ?? null,
+  }
+}
+
+export type OnThisDayItemKind = 'note' | 'timeline' | 'jar' | 'letter' | 'place' | 'voice'
 
 export interface OnThisDayMatch {
   kind: 'year' | 'month'
@@ -126,7 +205,7 @@ export const TIMELINE_EMOJIS: readonly string[] = [
 export const MAX_CORKBOARD_STICKERS = 2
 
 export const CORKBOARD_STICKERS: readonly CorkboardStickerOption[] = [
-  { id: 'tape', emoji: '🩹', label: 'Washi tape' },
+  { id: 'tape', emoji: '🎀', label: 'Washi tape' },
   { id: 'sparkle', emoji: '✨', label: 'Sparkle' },
   { id: 'heart', emoji: '💗', label: 'Heart' },
   { id: 'star', emoji: '⭐', label: 'Star' },
@@ -153,10 +232,10 @@ export function normalizeCorkboardStickers(raw: unknown): string[] {
   return out
 }
 
-export const TIMELINE_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000
+export const TIMELINE_EDIT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
 export const TIMELINE_DELETE_WINDOW_MS = 48 * 60 * 60 * 1000
 
-/** True while a timeline milestone is still within the 24-hour edit window. */
+/** True while a timeline milestone is still within the 30-day edit window (S-30). */
 export function canEditTimelineEvent(
   row: Pick<TimelineEventRow, 'created_at' | 'deleted_at'>,
   now: Date = new Date(),
@@ -405,7 +484,20 @@ export function anniversaryBannerForDay(
     return { kind: 'anniversary', days, years: yearDiff }
   }
 
-  if (days === 50 || days === 100 || days === 200 || (days >= 300 && days % 100 === 0)) {
+  if (
+    days === 7 ||
+    days === 14 ||
+    days === 30 ||
+    days === 50 ||
+    days === 100 ||
+    days === 111 ||
+    days === 200 ||
+    days === 222 ||
+    days === 333 ||
+    days === 500 ||
+    days === 1000 ||
+    (days >= 300 && days % 100 === 0)
+  ) {
     return { kind: 'days', days }
   }
 

@@ -176,8 +176,8 @@ describe('PromisesTab', () => {
     await act(async () => {
       removeBtn.click()
     })
-    const confirmBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent === 'Yes, remove',
+    const confirmBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Yes',
     ) as HTMLButtonElement
     await act(async () => {
       confirmBtn.click()

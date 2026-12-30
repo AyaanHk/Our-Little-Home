@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { ModuleHeaderAction } from '../../app/ModuleRoute'
@@ -7,6 +8,7 @@ import { CozyDatePicker } from '../../components/CozyDateTimePicker'
 import { EmptyState } from '../../components/EmptyState'
 import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
+import { PlaceSearchInput } from '../../components/PlaceSearchInput'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
 import {
@@ -77,6 +79,7 @@ export function BucketListMapTab() {
   const [tapToPlace, setTapToPlace] = useState(false)
 
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [editingPlace, setEditingPlace] = useState<BucketPlaceRow | null>(null)
   const [title, setTitle] = useState('')
   const [cityQuery, setCityQuery] = useState('')
   const [latStr, setLatStr] = useState('')
@@ -128,6 +131,41 @@ export function BucketListMapTab() {
     const chosen = pinnedPlaces.find((p) => p.id === selectedId)
     return chosen ? [...rest, chosen] : pinnedPlaces
   }, [pinnedPlaces, selectedId])
+
+  // S-36: group nearby pins into soft cluster badges when zoomed out globally
+  const clusteredPins = useMemo(() => {
+    const groups: Array<{
+      key: string
+      x: number
+      y: number
+      items: Array<BucketPlaceRow & { lat: number; lng: number }>
+    }> = []
+    for (const p of orderedPinnedPlaces) {
+      const pt = projectLatLng(p.lat, p.lng, MAP_W, MAP_H)
+      const hit = groups.find((g) => Math.hypot(g.x - pt.x, g.y - pt.y) < 18)
+      if (hit && p.id !== selectedId && !hit.items.some((i) => i.id === selectedId)) {
+        hit.items.push(p)
+        hit.x = (hit.x * (hit.items.length - 1) + pt.x) / hit.items.length
+        hit.y = (hit.y * (hit.items.length - 1) + pt.y) / hit.items.length
+      } else {
+        groups.push({ key: p.id, x: pt.x, y: pt.y, items: [p] })
+      }
+    }
+    return groups
+  }, [orderedPinnedPlaces, selectedId])
+
+  const visitedTrailPath = useMemo(() => {
+    const visited = pinnedPlaces
+      .filter((p) => p.status === 'visited')
+      .sort((a, b) => (a.visited_on ?? a.created_at).localeCompare(b.visited_on ?? b.created_at))
+    if (visited.length < 2) return ''
+    return visited
+      .map((p, idx) => {
+        const { x, y } = projectLatLng(p.lat, p.lng, MAP_W, MAP_H)
+        return `${idx === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`
+      })
+      .join(' ')
+  }, [pinnedPlaces])
 
   const selectedPlace = useMemo(
     () => filteredPlaces.find((p) => p.id === selectedId) ?? null,
@@ -260,6 +298,30 @@ export function BucketListMapTab() {
               Stamp visited ✈️
             </button>
           )}
+          {place.created_by === meId && (
+            <button
+              type="button"
+              className="btn-soft !min-h-[44px] !px-3 text-xs"
+              onClick={() => openEdit(place)}
+            >
+              Edit
+            </button>
+          )}
+          <Link
+            to={`${PATHS.datePlanner}?title=${encodeURIComponent(place.title)}`}
+            className="btn-soft inline-flex !min-h-[44px] items-center !px-3 text-xs"
+          >
+            Plan a date here 📅
+          </Link>
+          {place.status === 'visited' && (
+            <button
+              type="button"
+              className="btn-soft !min-h-[44px] !px-3 text-xs"
+              onClick={() => void addPlaceToTimeline(place)}
+            >
+              Add to our Timeline
+            </button>
+          )}
           {place.created_by === meId &&
             (confirmDeleteId === place.id ? (
               <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Confirm delete ${place.title}`}>
@@ -298,8 +360,40 @@ export function BucketListMapTab() {
     scrollPanelIntoView(mapWrapRef.current, 'start')
   }
 
+  function openEdit(place: BucketPlaceRow) {
+    setOpenDeckStatus(null)
+    setEditingPlace(place)
+    setTitle(place.title)
+    setCityQuery('')
+    setLatStr(place.lat !== null ? String(place.lat) : '')
+    setLngStr(place.lng !== null ? String(place.lng) : '')
+    setStatus(place.status)
+    setVisitedOn(place.visited_on ?? '')
+    setNote(place.note ?? '')
+    setPhotoFile(null)
+    setFormError('')
+    autoTitleRef.current = null
+    setSheetOpen(true)
+  }
+
+  async function addPlaceToTimeline(place: BucketPlaceRow) {
+    const day = place.visited_on || todayStr
+    const { error } = await supabase.from('timeline_events').insert({
+      title: `Visited ${place.title} ✈️`,
+      event_date: day,
+      emoji: '✈️',
+      description: place.note ?? null,
+    })
+    if (error) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+    show({ message: 'Added to our Timeline! ✨' })
+  }
+
   function openAdd(prefillLat?: number, prefillLng?: number) {
     setOpenDeckStatus(null)
+    setEditingPlace(null)
     if (prefillLat !== undefined && prefillLng !== undefined) {
       const guessed = nearestPlaceForCoords(prefillLat, prefillLng)
       setTitle(guessed.name)
@@ -382,6 +476,43 @@ export function BucketListMapTab() {
     setFormError('')
     try {
       const nextVisitedOn = status === 'visited' ? visitedOn || todayStr : null
+
+      if (editingPlace) {
+        let uploadedPath: string | null = null
+        if (photoFile) {
+          const compressed = await compressImage(photoFile)
+          const path = `bucket/${meId}/${makeUuid()}.${imageExtensionFor(compressed)}`
+          const { error: upErr } = await supabase.storage.from('memories').upload(path, compressed, {
+            contentType: compressed.type || 'image/webp',
+            upsert: false,
+          })
+          if (upErr) throw upErr
+          uploadedPath = path
+        }
+        const patch: Record<string, unknown> = {
+          title: trimmedTitle,
+          lat,
+          lng,
+          status,
+          visited_on: nextVisitedOn,
+          note: trimmedNote || null,
+        }
+        if (uploadedPath) patch.photo_path = uploadedPath
+        const { error: updErr } = await supabase.from('bucket_places').update(patch).eq('id', editingPlace.id)
+        if (updErr) {
+          if (uploadedPath) void supabase.storage.from('memories').remove([uploadedPath]).catch(() => undefined)
+          throw updErr
+        }
+        if (uploadedPath && editingPlace.photo_path && editingPlace.photo_path !== uploadedPath) {
+          void supabase.storage.from('memories').remove([editingPlace.photo_path]).catch(() => undefined)
+        }
+        setSheetOpen(false)
+        setEditingPlace(null)
+        softHaptic()
+        show({ message: 'Place updated! 🗺️' })
+        await Promise.all([loaded.reload(), refresh()])
+        return
+      }
 
       if (photoFile) {
         const compressed = await compressImage(photoFile)
@@ -593,9 +724,40 @@ export function BucketListMapTab() {
             <line key={`lng-${x}`} x1={x} y1="0" x2={x} y2={MAP_H} className="bucket-map-grid" />
           ))}
           {CONTINENT_PATHS.map((d, i) => (
-            <path key={`land-${i}`} d={d} className="bucket-map-land" />
+            <path key={`land-${i}`} d={d} strokeLinejoin="round" className="bucket-map-land" />
           ))}
-          {orderedPinnedPlaces.map((p) => {
+          {visitedTrailPath && (
+            <path
+              d={visitedTrailPath}
+              fill="none"
+              stroke="var(--primary)"
+              strokeWidth={2}
+              strokeDasharray="5 6"
+              opacity={0.55}
+              className="pointer-events-none"
+            />
+          )}
+          {clusteredPins.map((cluster) => {
+            if (cluster.items.length > 1) {
+              return (
+                <g
+                  key={`cluster-${cluster.key}`}
+                  transform={`translate(${cluster.x.toFixed(1)}, ${cluster.y.toFixed(1)})`}
+                  className="cursor-pointer"
+                  onClick={(ev) => {
+                    ev.stopPropagation()
+                    setSelectedId(cluster.items[0].id)
+                  }}
+                >
+                  <title>{cluster.items.map((i) => i.title).join(', ')}</title>
+                  <circle r={13} className="bucket-pin-visited" />
+                  <text y="4" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor" className="pointer-events-none">
+                    {cluster.items.length}
+                  </text>
+                </g>
+              )
+            }
+            const p = cluster.items[0]
             const { x, y } = projectLatLng(p.lat, p.lng, MAP_W, MAP_H)
             const active = selectedId === p.id
             const isVisited = p.status === 'visited'
@@ -717,14 +879,30 @@ export function BucketListMapTab() {
 
       <Sheet
         open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
-        title="Add a dream place"
+        onClose={() => {
+          setSheetOpen(false)
+          setEditingPlace(null)
+        }}
+        title={editingPlace ? 'Edit place' : 'Add a dream place'}
         autoFocusField={false}
       >
         <form data-typing-box="true" className="flex flex-col gap-3" onSubmit={(e) => void savePlace(e)}>
           <div className="flex flex-col gap-1">
+            <span className="text-sm font-semibold text-ink">Find a place online</span>
+            <PlaceSearchInput
+              placeholder="Search any city or town…"
+              onSelect={(res) => {
+                setTitle((prev) => (!prev.trim() || prev === autoTitleRef.current ? res.name : prev))
+                autoTitleRef.current = res.name
+                setLatStr(String(res.lat))
+                setLngStr(String(res.lng))
+                setCityQuery(res.label)
+              }}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
             <label htmlFor="bucket-city-search" className="text-sm font-semibold text-ink">
-              Quick city lookup
+              Quick city lookup (offline)
             </label>
             <input
               id="bucket-city-search"
@@ -874,7 +1052,7 @@ export function BucketListMapTab() {
               Cancel
             </button>
             <button type="submit" disabled={busy} className="btn-primary">
-              {busy ? 'Saving…' : 'Pin place'}
+              {busy ? 'Saving…' : editingPlace ? 'Save changes' : 'Pin place'}
             </button>
           </div>
         </form>

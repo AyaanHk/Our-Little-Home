@@ -111,16 +111,14 @@ describe('TimelinePathTab', () => {
       root.render(<TimelinePathTab />)
     })
 
-    // Collapsed by default: titles + subtle hint visible, descriptions hidden
+    // Cards start collapsed by default with titles visible, expand on click
     expect(container.textContent).toContain('Fresh walk')
     expect(container.textContent).toContain('Yesterday tea')
     expect(container.textContent).toContain('Old trip')
     expect(container.textContent).toContain('Tap to expand')
+    expect(container.textContent).not.toContain('Warm coffee')
     expect(container.textContent).toContain('Anniversary ✨')
     expect(container.textContent).toContain('1 year of us')
-    expect(container.textContent).not.toContain('Warm coffee')
-    expect(container.textContent).not.toContain('Quiet evening')
-    expect(container.textContent).not.toContain('Sunny day')
 
     // Year filter chip narrows to 2026 only
     const btn2026 = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === '2026')!
@@ -140,9 +138,11 @@ describe('TimelinePathTab', () => {
       const btn = Array.from(container.querySelectorAll('button[aria-expanded]')).find((b) =>
         b.textContent?.includes(title),
       ) as HTMLButtonElement
-      await act(async () => {
-        btn.click()
-      })
+      if (btn.getAttribute('aria-expanded') === 'false') {
+        await act(async () => {
+          btn.click()
+        })
+      }
       return btn.closest('article')!
     }
 
@@ -153,7 +153,8 @@ describe('TimelinePathTab', () => {
 
     const thirtyCard = await expandCard('Yesterday tea')
     expect(thirtyCard.textContent).toContain('Quiet evening')
-    expect(thirtyCard.textContent).not.toContain('Edit')
+    // S-30: editable within 30 days
+    expect(thirtyCard.textContent).toContain('Edit')
     expect(thirtyCard.textContent).toContain('Delete')
 
     const freshCard = await expandCard('Fresh walk')
@@ -227,10 +228,11 @@ describe('TimelinePathTab', () => {
     const nextStar = container.querySelector('[data-testid="timeline-next-star"]')
     expect(nextStar?.textContent).toContain('1 month of us, 27 sleeps to go')
 
-    // Expand the other person's fresh milestone -> creator-only Edit button is hidden
+    // Cards start collapsed by default: expand to verify Day 4 stamp + creator-only Edit button hidden on partner card
     const otherBtn = Array.from(container.querySelectorAll('button[aria-expanded]')).find((b) =>
       b.textContent?.includes("Moonie's milestone"),
     ) as HTMLButtonElement
+    expect(otherBtn.getAttribute('aria-expanded')).toBe('false')
     await act(async () => {
       otherBtn.click()
     })
@@ -238,10 +240,11 @@ describe('TimelinePathTab', () => {
     expect(otherCard.textContent).toContain('Day 4 of us')
     expect(otherCard.textContent).not.toContain('Edit')
 
-    // Expand own milestone -> Day 5 stamp + Edit + Remove photo (S12)
+    // Own milestone also starts collapsed -> expand for Day 5 stamp + Edit + Remove photo
     const mineBtn = Array.from(container.querySelectorAll('button[aria-expanded]')).find((b) =>
       b.textContent?.includes('Pic milestone'),
     ) as HTMLButtonElement
+    expect(mineBtn.getAttribute('aria-expanded')).toBe('false')
     await act(async () => {
       mineBtn.click()
     })

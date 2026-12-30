@@ -32,10 +32,15 @@ import { dismissLocalNotification, sendPushNotice } from '../../lib/notification
 import { PATHS } from '../../lib/paths'
 import { supabase } from '../../lib/supabase'
 import { dayOfUsForDate, formatShortDate, todayIn } from '../../lib/time'
+import { DraftRestoredBanner } from '../../components/DraftRestoredBanner'
+import { ReactionBar } from '../../components/ReactionBar'
+import { fetchReactionsForTargets, type ReactionRow } from '../../lib/reactions'
+import { useDraft } from '../../lib/useDraft'
 import { useLoad } from '../../lib/useLoad'
 import { softHaptic } from '../../lib/world'
 
-const TIMELINE_COLUMNS = 'id, created_at, created_by, title, event_date, emoji, description, photo_path, deleted_at'
+const PAGE_SIZE = 30
+const TIMELINE_COLUMNS = 'id, created_at, created_by, title, event_date, emoji, description, photo_path, deleted_at, other_side'
 
 type MergedEntry =
   | (TimelineEventRow & { isAnniversary?: false })
@@ -52,13 +57,19 @@ export function TimelinePathTab() {
 
   const [yearFilter, setYearFilter] = useState<string>('all')
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({})
+  const [otherSideEditingId, setOtherSideEditingId] = useState<string | null>(null)
+  const [otherSideText, setOtherSideText] = useState('')
+  const [olderRows, setOlderRows] = useState<TimelineEventRow[]>([])
+  const [hasMoreOlder, setHasMoreOlder] = useState<boolean | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [reactionsMap, setReactionsMap] = useState<Map<string, ReactionRow[]>>(new Map())
   const [nowTick, setNowTick] = useState(() => Date.now())
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editing, setEditing] = useState<TimelineEventRow | null>(null)
   const [title, setTitle] = useState('')
   const [eventDate, setEventDate] = useState(todayStr)
   const [emoji, setEmoji] = useState<string>(() => TIMELINE_EMOJIS[0] ?? '✨')
-  const [description, setDescription] = useState('')
+  const [description, setDescription, clearDescDraft, descRestoredAt] = useDraft('timeline-desc', '')
   const [photoFile, setPhotoFile] = useState<File | null>(null)
   const [removeExistingPhoto, setRemoveExistingPhoto] = useState(false)
   const [formError, setFormError] = useState('')
@@ -74,24 +85,32 @@ export function TimelinePathTab() {
     void sweepExpiredSoftDeletedMemories(meId)
   }, [meId])
 
-  const loaded = useLoad<TimelineEventRow[]>(
+  const loaded = useLoad<{ rows: TimelineEventRow[]; hasMore: boolean }>(
     async () => {
-      if (!meId) return []
+      if (!meId) return { rows: [], hasMore: false }
       const { data, error } = await supabase
         .from('timeline_events')
         .select(TIMELINE_COLUMNS)
         .is('deleted_at', null)
         .order('event_date', { ascending: false })
-        .limit(200)
+        .limit(PAGE_SIZE + 1)
       if (error) throw error
-      return (data ?? []) as TimelineEventRow[]
+      const list = (data ?? []) as TimelineEventRow[]
+      return { rows: list.slice(0, PAGE_SIZE), hasMore: list.length > PAGE_SIZE }
     },
     `timeline|${meId}`,
   )
 
-  useRealtimeTables(['timeline_events'], () => {
+  useRealtimeTables(['timeline_events', 'reactions'], () => {
     void loaded.reload()
   })
+
+  const latestRowsKey = (loaded.data?.rows ?? []).map((r) => r.id).join(',')
+  useEffect(() => {
+    const ids = latestRowsKey ? latestRowsKey.split(',') : []
+    if (ids.length === 0) return
+    void fetchReactionsForTargets('timeline_events', ids).then((map) => setReactionsMap(map))
+  }, [latestRowsKey])
 
   const anniversaries = useMemo(
     () => buildAnniversaries(settings?.start_date, todayStr),
@@ -104,9 +123,40 @@ export function TimelinePathTab() {
   )
 
   const mergedEntries = useMemo<MergedEntry[]>(() => {
-    const list: MergedEntry[] = [...(loaded.data ?? []), ...anniversaries]
+    const latest = loaded.data?.rows ?? []
+    const seen = new Set(latest.map((r) => r.id))
+    const list: MergedEntry[] = [...latest, ...olderRows.filter((r) => !seen.has(r.id)), ...anniversaries]
     return list.sort((a, b) => b.event_date.localeCompare(a.event_date))
-  }, [loaded.data, anniversaries])
+  }, [loaded.data?.rows, olderRows, anniversaries])
+
+  const hasMore = hasMoreOlder ?? Boolean(loaded.data?.hasMore)
+
+  async function loadMore() {
+    if (loadingMore || !hasMore) return
+    const latest = loaded.data?.rows ?? []
+    const seen = new Set(latest.map((r) => r.id))
+    const allUserRows = [...latest, ...olderRows.filter((r) => !seen.has(r.id))].sort((a, b) =>
+      b.event_date.localeCompare(a.event_date),
+    )
+    const last = allUserRows[allUserRows.length - 1]
+    setLoadingMore(true)
+    let q = supabase
+      .from('timeline_events')
+      .select(TIMELINE_COLUMNS)
+      .is('deleted_at', null)
+      .order('event_date', { ascending: false })
+      .limit(PAGE_SIZE + 1)
+    if (last) q = q.lt('event_date', last.event_date)
+    const { data, error } = await q
+    setLoadingMore(false)
+    if (error) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+    const batch = (data ?? []) as TimelineEventRow[]
+    setOlderRows((prev) => [...prev, ...batch.slice(0, PAGE_SIZE)])
+    setHasMoreOlder(batch.length > PAGE_SIZE)
+  }
 
   const years = useMemo(() => {
     const set = new Set<string>()
@@ -132,12 +182,40 @@ export function TimelinePathTab() {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }))
   }
 
+  const handleReactionChange = (targetId: string, updated: ReactionRow | null, userId: string) => {
+    setReactionsMap((prev) => {
+      const next = new Map(prev)
+      const list = (next.get(targetId) ?? []).filter((r) => r.user_id !== userId)
+      if (updated) list.push(updated)
+      next.set(targetId, list)
+      return next
+    })
+  }
+
+  async function saveOtherSide(entry: TimelineEventRow) {
+    if (busy) return
+    setBusy(true)
+    const { error } = await supabase
+      .from('timeline_events')
+      .update({ other_side: otherSideText.trim() || null })
+      .eq('id', entry.id)
+    setBusy(false)
+    if (error) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+    setOtherSideEditingId(null)
+    setOtherSideText('')
+    show({ message: 'Saved your side of the story 💗' })
+    await loaded.reload()
+  }
+
   function openAdd() {
     setEditing(null)
     setTitle('')
     setEventDate(todayStr)
     setEmoji(TIMELINE_EMOJIS[0] ?? '✨')
-    setDescription('')
+    clearDescDraft()
     setPhotoFile(null)
     setRemoveExistingPhoto(false)
     setFormError('')
@@ -390,7 +468,7 @@ export function TimelinePathTab() {
 
       {visibleEntries.length === 0 && !nextStar && !loaded.loading && (
         <EmptyState title="No milestones on the path yet">
-          Add your first chat, favourite trip, or any tiny moment worth remembering.
+          Add your first chat, favorite trip, or any tiny moment worth remembering.
         </EmptyState>
       )}
 
@@ -402,7 +480,7 @@ export function TimelinePathTab() {
               <span className="timeline-node timeline-node-future" aria-hidden="true" />
               <div className="timeline-next-star rounded-card px-5 py-3.5 text-sm">
                 <p className="font-heading font-semibold text-ink">
-                  ✦ {nextStar.title}, {nextStar.sleepsLeft} {nextStar.sleepsLeft === 1 ? 'sleep' : 'sleeps'} to go💖
+                  ✦ {nextStar.title}, {nextStar.sleepsLeft} {nextStar.sleepsLeft === 1 ? 'sleep' : 'sleeps'} to go 💖
                 </p>
                 <p className="text-xs text-ink-soft">
                   {formatShortDate(nextStar.event_date)} {nextStar.event_date.slice(0, 4)}
@@ -491,6 +569,57 @@ export function TimelinePathTab() {
                         />
                       )}
 
+                      {userEntry && userEntry.other_side && otherSideEditingId !== userEntry.id && (
+                        <div className="rounded-xl bg-paper-tint px-3 py-2 text-sm">
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">
+                            {mine ? `${otherName}'s side of it` : 'Your side of it'}
+                          </p>
+                          <p className="mt-0.5 font-hand text-lg text-ink">{userEntry.other_side}</p>
+                        </div>
+                      )}
+
+                      {userEntry && !mine && otherSideEditingId === userEntry.id && (
+                        <div className="flex flex-col gap-2">
+                          <textarea
+                            maxLength={600}
+                            value={otherSideText}
+                            onChange={(e) => setOtherSideText(e.target.value)}
+                            placeholder="Write your side of this memory…"
+                            className="field min-h-[70px] font-hand text-lg"
+                          />
+                          <div className="flex gap-2">
+                            <button type="button" disabled={busy} onClick={() => void saveOtherSide(userEntry)} className="btn-primary !min-h-[36px] !px-3 text-xs">
+                              Save
+                            </button>
+                            <button type="button" onClick={() => setOtherSideEditingId(null)} className="btn-soft !min-h-[36px] !px-3 text-xs">
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {userEntry && (
+                        <ReactionBar
+                          targetTable="timeline_events"
+                          targetId={userEntry.id}
+                          reactions={reactionsMap.get(userEntry.id) ?? []}
+                          onChange={handleReactionChange}
+                        />
+                      )}
+
+                      {userEntry && !mine && otherSideEditingId !== userEntry.id && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOtherSideEditingId(userEntry.id)
+                            setOtherSideText(userEntry.other_side ?? '')
+                          }}
+                          className="btn-soft w-fit !min-h-[36px] !px-3 text-xs"
+                        >
+                          {userEntry.other_side ? 'Edit my side' : 'My side of it…'}
+                        </button>
+                      )}
+
                       {userEntry && (canEdit || canDelete) && (
                         <div className="flex flex-wrap gap-2 pt-1">
                           {canEdit && (
@@ -522,6 +651,17 @@ export function TimelinePathTab() {
             )
           })}
         </div>
+      )}
+
+      {hasMore && yearFilter === 'all' && (
+        <button
+          type="button"
+          disabled={loadingMore}
+          onClick={() => void loadMore()}
+          className="btn-soft self-center text-sm"
+        >
+          {loadingMore ? 'Loading…' : 'Load more'}
+        </button>
       )}
 
       <Sheet
@@ -577,6 +717,10 @@ export function TimelinePathTab() {
             </div>
           </fieldset>
 
+          <DraftRestoredBanner
+            restoredAt={editing ? null : descRestoredAt}
+            onStartFresh={clearDescDraft}
+          />
           <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
             Story (optional)
             <textarea

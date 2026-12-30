@@ -3,7 +3,6 @@ import { markLocalProfileWrite, useAuth } from '../../app/AuthProvider'
 import { DEFAULT_SITE_NAME } from '../../lib/brand'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { scrollPanelIntoView } from '../../lib/scrollIntoView'
-import { getSoftSoundsEnabled, playSoftSound, setSoftSoundsEnabled } from '../../lib/sound'
 import {
   NOTIFICATION_MODULES,
   canPromptInstall,
@@ -18,6 +17,8 @@ import {
   type NotificationPrefs,
   type NotificationType,
 } from '../../lib/notifications'
+import { CozyTimePicker } from '../../components/CozyTimePicker'
+import { CuteSwitch } from '../../components/CuteSwitch'
 import { supabase } from '../../lib/supabase'
 
 function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
@@ -26,34 +27,6 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
     if (a[i] !== b[i]) return false
   }
   return true
-}
-
-function CuteSwitch({
-  checked,
-  disabled,
-  label,
-  onChange,
-}: {
-  checked: boolean
-  disabled?: boolean
-  label: string
-  onChange: (next: boolean) => void
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className="cute-switch"
-    >
-      <span className="cute-switch-track" aria-hidden="true">
-        <span className="cute-switch-thumb" />
-      </span>
-    </button>
-  )
 }
 
 function ChevronIcon({ up }: { up?: boolean }) {
@@ -93,7 +66,6 @@ export function NotificationsTab() {
   const [busy, setBusy] = useState(false)
   const [pushBusy, setPushBusy] = useState(false)
   const [guideOpen, setGuideOpen] = useState(false)
-  const [softSounds, setSoftSounds] = useState(() => getSoftSoundsEnabled())
   const [installReady, setInstallReady] = useState(() => canPromptInstall())
   const [installMsg, setInstallMsg] = useState('')
   const [lastExpandedModule, setLastExpandedModule] = useState<NotificationModuleId | null>(null)
@@ -313,9 +285,7 @@ export function NotificationsTab() {
         } else if (res.sent && res.sent > 0) {
           setPushMsg('Test push sent! You should see a notification in a second 🔔')
         } else if (res.failedStatus !== undefined) {
-          setPushMsg(
-            `Push server returned HTTP ${res.failedStatus}${res.failedReason ? ` (${res.failedReason})` : ''}. Double-check your VAPID keys.`,
-          )
+          setPushMsg("The ping didn't go through. Try again in a minute.")
         } else if (res.pruned && res.pruned > 0) {
           setPushMsg('This device subscription expired — tap Turn off, then Turn on again.')
         } else {
@@ -342,7 +312,7 @@ export function NotificationsTab() {
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-card2 px-4 py-3">
           <div>
             <p className="font-heading text-base font-semibold text-ink">Enable notifications</p>
-            <p className="text-xs text-ink-soft">Master switch for in-app bell &amp; phone alerts</p>
+            <p className="text-xs text-ink-soft">All little pings, on or off</p>
           </div>
           <CuteSwitch
             checked={prefs.enabled}
@@ -368,8 +338,8 @@ export function NotificationsTab() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
-                Customize each module
+              <p className="text-xs font-semibold tracking-wide text-ink-soft">
+                Choose what reaches you
               </p>
               <ul className="flex flex-col gap-3">
                 {NOTIFICATION_MODULES.map((mod) => {
@@ -520,41 +490,25 @@ export function NotificationsTab() {
                 </div>
 
                 {prefs.quietHours.enabled && (
-                  <div ref={quietHoursRef} className="scroll-panel flex flex-col gap-3">
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="flex flex-col gap-1 text-sm font-semibold">
-                        Start
-                        <input
-                          type="time"
-                          className="field"
-                          disabled={busy}
-                          value={quietStart}
-                          onChange={(e) => setQuietStart(e.target.value)}
-                          onBlur={() => saveQuietHours(quietStart, quietEnd)}
-                        />
-                      </label>
-                      <label className="flex flex-col gap-1 text-sm font-semibold">
-                        End
-                        <input
-                          type="time"
-                          className="field"
-                          disabled={busy}
-                          value={quietEnd}
-                          onChange={(e) => setQuietEnd(e.target.value)}
-                          onBlur={() => saveQuietHours(quietStart, quietEnd)}
-                        />
-                      </label>
-                    </div>
-                    {(quietStart !== prefs.quietHours.start || quietEnd !== prefs.quietHours.end) && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => saveQuietHours(quietStart, quietEnd)}
-                        className="btn-soft self-start text-sm"
-                      >
-                        Save quiet hours
-                      </button>
-                    )}
+                  <div ref={quietHoursRef} className="scroll-panel flex flex-wrap gap-4">
+                    <CozyTimePicker
+                      label="Start"
+                      value={quietStart}
+                      disabled={busy}
+                      onChange={(next) => {
+                        setQuietStart(next)
+                        saveQuietHours(next, quietEnd)
+                      }}
+                    />
+                    <CozyTimePicker
+                      label="End"
+                      value={quietEnd}
+                      disabled={busy}
+                      onChange={(next) => {
+                        setQuietEnd(next)
+                        saveQuietHours(quietStart, next)
+                      }}
+                    />
                   </div>
                 )}
               </div>
@@ -588,60 +542,19 @@ export function NotificationsTab() {
           />
         </div>
         {prefs.eveningNudge.enabled && (
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col gap-1 text-sm font-semibold">
-              Remind me around
-              <input
-                type="time"
-                className="field min-h-[44px]"
-                disabled={busy}
-                value={eveningTime}
-                onChange={(e) => setEveningTime(e.target.value)}
-                onBlur={() => {
-                  if (eveningTime !== prefs.eveningNudge.time) {
-                    void savePrefs({
-                      ...prefs,
-                      eveningNudge: { ...prefs.eveningNudge, time: eveningTime },
-                    })
-                  }
-                }}
-              />
-            </label>
-            {eveningTime !== prefs.eveningNudge.time && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void savePrefs({
-                    ...prefs,
-                    eveningNudge: { ...prefs.eveningNudge, time: eveningTime },
-                  })
-                }
-                className="btn-soft !min-h-[44px] text-sm"
-              >
-                Save time
-              </button>
-            )}
-          </div>
+          <CozyTimePicker
+            label="Remind me around"
+            value={eveningTime}
+            disabled={busy}
+            onChange={(next) => {
+              setEveningTime(next)
+              void savePrefs({
+                ...prefs,
+                eveningNudge: { ...prefs.eveningNudge, time: next },
+              })
+            }}
+          />
         )}
-      </section>
-
-      <section className="card flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">Gentle sounds</h2>
-          <p className="text-sm text-ink-soft">
-            Soft chimes when sending warmth or breaking a letter seal (respects reduced motion)
-          </p>
-        </div>
-        <CuteSwitch
-          checked={softSounds}
-          label="Gentle sounds"
-          onChange={(next) => {
-            setSoftSounds(next)
-            setSoftSoundsEnabled(next)
-            if (next) playSoftSound('chime', true)
-          }}
-        />
       </section>
 
       <section className="card flex flex-col gap-3">
@@ -655,10 +568,13 @@ export function NotificationsTab() {
         </div>
 
         {!vapidPublicKey ? (
-          <p className="text-sm text-ink-soft">
-            In-app notifications and live updates are already working! Phone push notifications can be turned on once
-            VAPID keys are added in your setup.
-          </p>
+          <div className="text-sm text-ink-soft">
+            <p>Phone alerts aren&apos;t set up yet. Ask whoever built our home 💗</p>
+            <details className="mt-1 text-xs">
+              <summary className="cursor-pointer font-semibold text-ink">Details</summary>
+              <p className="mt-1">VAPID keys can be added to the push function configuration.</p>
+            </details>
+          </div>
         ) : !support.supported ? (
           <p className="text-sm text-ink-soft">
             {support.reason === 'ios-needs-install'

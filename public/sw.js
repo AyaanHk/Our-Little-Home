@@ -1,5 +1,5 @@
 /* global self, URL, setTimeout, caches, fetch, Response */
-// sw-version: 0.9.1
+// sw-version: 1.0.0
 // Our Little Home — Web Push + safe offline app-shell service worker (Phase 8)
 // - Precaches build-generated app shell (JS/CSS/fonts/icons; excludes heic2any).
 // - Keeps the old cache until the new one is completely stored.
@@ -8,7 +8,7 @@
 // - Stale-while-revalidate for same-origin static assets.
 // - NEVER caches Supabase API, Storage, Auth, Functions, or signed URLs.
 
-const SHELL_CACHE = 'olc-shell-v0.9.1'
+const SHELL_CACHE = 'olc-shell-v1.0.0'
 const SHELL_URLS = ['./', './index.html', './manifest.webmanifest']
 const PRECACHE_MANIFEST_URL = './precache-manifest.json'
 const OFFLINE_HTML =
@@ -274,6 +274,10 @@ function notifyOpenClients(message) {
 // Local in-app dismissal (triggered by Realtime DELETE while the app is open).
 self.addEventListener('message', (event) => {
   const msg = event.data
+  if (msg && msg.type === 'SKIP_WAITING' && self.skipWaiting) {
+    self.skipWaiting()
+    return
+  }
   if (msg && msg.action === 'dismiss' && typeof msg.tag === 'string' && msg.tag.trim()) {
     event.waitUntil(closeNotificationsByTag(msg.tag.trim(), true))
   }

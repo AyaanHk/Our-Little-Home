@@ -8,6 +8,7 @@ import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
+import { sendPushNotice } from '../../lib/notifications'
 import {
   PLAYLIST_VIBES,
   playlistSourceLabel,
@@ -19,6 +20,8 @@ import {
 import { playSoftSound } from '../../lib/sound'
 import { supabase } from '../../lib/supabase'
 import { formatShortDate } from '../../lib/time'
+import { ReactionBar } from '../../components/ReactionBar'
+import { fetchReactionsForTargets, type ReactionRow } from '../../lib/reactions'
 import { useLoad } from '../../lib/useLoad'
 import { softHaptic } from '../../lib/world'
 
@@ -38,7 +41,9 @@ export function OurPlaylistTab() {
   const { show } = useToast()
 
   const [vibeFilter, setVibeFilter] = useState<'all' | PlaylistVibe>('all')
+  const [searchQuery, setSearchQuery] = useState('')
   const [composerOpen, setComposerOpen] = useState(false)
+  const [reactionsMap, setReactionsMap] = useState<Map<string, ReactionRow[]>>(new Map())
   const [editing, setEditing] = useState<PlaylistItemRow | null>(null)
   const [title, setTitle] = useState('')
   const [artist, setArtist] = useState('')
@@ -73,6 +78,22 @@ export function OurPlaylistTab() {
   }, [])
 
   const { data: items, loading, failed, reload } = useLoad(loader, `playlist:${playlistTick}`)
+
+  useEffect(() => {
+    const ids = (items ?? []).map((i) => i.id)
+    if (ids.length === 0) return
+    void fetchReactionsForTargets('playlist_items', ids).then((map) => setReactionsMap(map))
+  }, [items])
+
+  const handleReactionChange = (targetId: string, updated: ReactionRow | null, userId: string) => {
+    setReactionsMap((prev) => {
+      const next = new Map(prev)
+      const list = (next.get(targetId) ?? []).filter((r) => r.user_id !== userId)
+      if (updated) list.push(updated)
+      next.set(targetId, list)
+      return next
+    })
+  }
 
   useEffect(() => {
     if (!composerOpen) return
@@ -134,6 +155,15 @@ export function OurPlaylistTab() {
     softHaptic()
     playSoftSound('chime')
     show({ message: editing ? 'Song updated 🎵' : 'Added to our playlist 🎵' })
+    if (!editing) {
+      void sendPushNotice({
+        type: 'playlist',
+        tag: `playlist-${payload.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'song'}`,
+        title: `${preferredName(profile, 'Your love')} added a song for us 🎵`,
+        body: payload.title,
+        url: '/our-little-world/our-playlist',
+      })
+    }
     setComposerOpen(false)
     setEditing(null)
     await reload()
@@ -159,7 +189,35 @@ export function OurPlaylistTab() {
   }
 
   const allSongs = items ?? []
-  const filtered = vibeFilter === 'all' ? allSongs : allSongs.filter((s) => s.vibe === vibeFilter)
+  const byVibe = vibeFilter === 'all' ? allSongs : allSongs.filter((s) => s.vibe === vibeFilter)
+  const qLower = searchQuery.trim().toLowerCase()
+  const filtered = qLower
+    ? byVibe.filter(
+        (s) =>
+          s.title.toLowerCase().includes(qLower) ||
+          (s.artist ?? '').toLowerCase().includes(qLower) ||
+          (s.note ?? '').toLowerCase().includes(qLower),
+      )
+    : byVibe
+
+  async function nudgePlaySong(song: PlaylistItemRow) {
+    if (!other) return
+    const { error } = await supabase.from('feelings').insert({
+      to_id: other.id,
+      type: 'thinking-of-you',
+      note: `Play this for me: ${song.title}`,
+    })
+    if (!error) {
+      softHaptic()
+      show({ message: `Asked ${preferredName(other, 'your love')} to play "${song.title}" 🎵` })
+      void sendPushNotice({
+        type: 'playlist',
+        title: `${preferredName(profile, 'Your love')} says play this for me 🎵`,
+        body: song.title,
+        url: '/our-little-world/our-playlist',
+      })
+    }
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -173,10 +231,26 @@ export function OurPlaylistTab() {
           <span aria-hidden="true">+</span> Add a song <span aria-hidden="true">🎵</span>
         </button>
       </ModuleHeaderAction>
+      {allSongs.length > 0 && (
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search songs, artists, or notes…"
+          aria-label="Search playlist"
+          className="field min-h-[40px] max-w-sm text-sm"
+        />
+      )}
 
       {missingMigration && (
         <div role="status" className="card bg-card2 text-sm text-ink-soft">
-          Run <code>supabase/migrations/0037_v091_cozy_extras.sql</code> in Supabase SQL Editor to turn on Our Playlist.
+          <p>This part of our home is still being built 🧱</p>
+          <details className="mt-2 text-xs">
+            <summary className="cursor-pointer font-semibold text-ink">Details</summary>
+            <p className="mt-1">
+              Ask whoever set up Our Little Home to apply migration <code>0037_v091_cozy_extras.sql</code>.
+            </p>
+          </details>
         </div>
       )}
 
@@ -254,6 +328,13 @@ export function OurPlaylistTab() {
                   <p className="text-xs text-ink-soft">
                     Added by {addedByName(item.created_by)} · {formatShortDate(item.created_at, tz)}
                   </p>
+                  <ReactionBar
+                    targetTable="playlist_items"
+                    targetId={item.id}
+                    reactions={reactionsMap.get(item.id) ?? []}
+                    onChange={handleReactionChange}
+                    compact
+                  />
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -266,6 +347,15 @@ export function OurPlaylistTab() {
                     >
                       Open link <span aria-hidden="true">↗</span>
                     </a>
+                  )}
+                  {other && (
+                    <button
+                      type="button"
+                      onClick={() => void nudgePlaySong(item)}
+                      className="btn-soft !min-h-[44px] !px-3 text-xs font-semibold"
+                    >
+                      Play this for me 🎵
+                    </button>
                   )}
                   {canEdit && (
                     <button

@@ -247,7 +247,7 @@ describe('OnThisDayTab', () => {
     expect(container.textContent).toContain('1 month ago')
 
     const hugBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Send a hug from this memory'),
+      b.textContent?.includes('Send to Moonie'),
     )!
     await act(async () => {
       hugBtn.click()

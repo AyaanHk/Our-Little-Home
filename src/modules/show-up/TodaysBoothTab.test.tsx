@@ -60,6 +60,7 @@ vi.mock('../../app/AuthProvider', () => ({
 }))
 
 vi.mock('../../app/CornerData', () => ({
+  useRealtimeTables: vi.fn(),
   useCornerData: () => ({
     data: {
       day: TODAY,
@@ -131,6 +132,14 @@ vi.mock('../../lib/supabase', () => ({
       }),
     },
     from: (table: string) => {
+      if (table === 'photo_strips') {
+        const emptyChain = {
+          select: () => emptyChain,
+          eq: () => emptyChain,
+          maybeSingle: () => Promise.resolve({ data: null, error: null }),
+        }
+        return emptyChain
+      }
       if (table !== 'selfies') throw new Error(`Unexpected table: ${table}`)
       return {
         insert: (row: Partial<SelfieRow>) => {
@@ -216,40 +225,61 @@ describe('TodaysBoothTab', () => {
     })
   }
 
-  it('keeps the other person locked before posting, uploads uncompressed original file, and deletes replaced file on retake', async () => {
-    store.selfies = [makeRow({ id: 's-other', author_id: OTHER_ID })]
-    await renderBooth()
+  it('keeps the other person locked before posting, re-encodes selfies to strip metadata (S-16), and deletes replaced file on retake', async () => {
+    const origCreateImageBitmap = globalThis.createImageBitmap
+    const origGetContext = HTMLCanvasElement.prototype.getContext
+    const origToBlob = HTMLCanvasElement.prototype.toBlob
+    globalThis.createImageBitmap = vi.fn(async () => ({
+      width: 2400,
+      height: 1800,
+      close: vi.fn(),
+    })) as unknown as typeof createImageBitmap
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
+      drawImage: vi.fn(),
+    })) as unknown as typeof HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.toBlob = function (cb: BlobCallback) {
+      cb(new Blob(['stripped'], { type: 'image/jpeg' }))
+    }
 
-    expect(container.textContent).toContain("Post your selfie first to reveal Moonie's hello")
+    try {
+      store.selfies = [makeRow({ id: 's-other', author_id: OTHER_ID })]
+      await renderBooth()
 
-    const fileInput = container.querySelector('input[aria-label="Choose a selfie photo"]') as HTMLInputElement
-    const originalFile = new File([new Uint8Array(2048)], 'raw-hello.png', { type: 'image/png' })
-    Object.defineProperty(fileInput, 'files', { value: [originalFile], configurable: true })
+      expect(container.textContent).toContain("Post your selfie first to reveal Moonie's hello")
 
-    await act(async () => {
-      fileInput.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+      const fileInput = container.querySelector('input[aria-label="Choose a selfie photo"]') as HTMLInputElement
+      const originalFile = new File([new Uint8Array(2048)], 'raw-hello.png', { type: 'image/png' })
+      Object.defineProperty(fileInput, 'files', { value: [originalFile], configurable: true })
 
-    expect(uploadMock).toHaveBeenCalledTimes(1)
-    const [bucket, firstPath, uploadedFile] = uploadMock.mock.calls[0]
-    expect(bucket).toBe('selfies')
-    expect(firstPath).toMatch(new RegExp(`^${ME_ID}/${TODAY}/.+\\.png$`))
-    expect(uploadedFile).toBe(originalFile) // untouched original File — no compression
-    expect(refreshCornerMock).toHaveBeenCalled()
-    expect(container.textContent).toContain('Selfie posted')
+      await act(async () => {
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }))
+      })
 
-    // Re-render with updated store (pending selfie) and retake: only centered Retake photo button shows, and old storage file is removed
-    await renderBooth()
-    expect(container.textContent).toContain('Waiting for a little thumbs-up')
-    expect(container.textContent).toContain('Retake photo')
-    expect(container.textContent).not.toContain('Camera 📸')
-    const retakeFile = new File([new Uint8Array(1024)], 'retake.png', { type: 'image/png' })
-    Object.defineProperty(fileInput, 'files', { value: [retakeFile], configurable: true })
+      expect(uploadMock).toHaveBeenCalledTimes(1)
+      const [bucket, firstPath, uploadedFile] = uploadMock.mock.calls[0]
+      expect(bucket).toBe('selfies')
+      expect(firstPath).toMatch(new RegExp(`^${ME_ID}/${TODAY}/.+\\.jpg$`))
+      expect((uploadedFile as File).type).toBe('image/jpeg') // metadata-stripped JPEG (S-16 / D-3)
+      expect(refreshCornerMock).toHaveBeenCalled()
+      expect(container.textContent).toContain('Selfie posted')
 
-    await act(async () => {
-      fileInput.dispatchEvent(new Event('change', { bubbles: true }))
-    })
-    expect(removeMock).toHaveBeenCalledWith('selfies', [firstPath])
+      // Re-render with updated store (pending selfie) and retake: both Take a new one & Choose a photo show, old file removed
+      await renderBooth()
+      expect(container.textContent).toContain('Waiting for a little thumbs-up')
+      expect(container.textContent).toContain('Take a new one')
+      expect(container.textContent).toContain('Choose a photo')
+      const retakeFile = new File([new Uint8Array(1024)], 'retake.png', { type: 'image/png' })
+      Object.defineProperty(fileInput, 'files', { value: [retakeFile], configurable: true })
+
+      await act(async () => {
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      expect(removeMock).toHaveBeenCalledWith('selfies', [firstPath])
+    } finally {
+      globalThis.createImageBitmap = origCreateImageBitmap
+      HTMLCanvasElement.prototype.getContext = origGetContext
+      HTMLCanvasElement.prototype.toBlob = origToBlob
+    }
   })
 
   it('supports confirming with warmer microcopy, reaction sticker + comment, and Polaroid framing', async () => {
@@ -264,7 +294,7 @@ describe('TodaysBoothTab', () => {
     const sticker = container.querySelector('button[aria-label="React with 💗"]') as HTMLButtonElement
     const noteInput = container.querySelector('input[type="text"]') as HTMLInputElement
     const confirmBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes("Yes, that's you"),
+      b.textContent?.includes('I see you, gorgeous'),
     ) as HTMLButtonElement
     expect(confirmBtn).toBeTruthy()
 

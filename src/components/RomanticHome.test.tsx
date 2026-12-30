@@ -187,7 +187,8 @@ describe('Stage 4 romantic components (R1, R2, R3, R6, R8)', () => {
         </MemoryRouter>,
       )
     })
-    expect(container.textContent).toContain('Moonie sent you 1 little feeling')
+    expect(container.textContent).toContain('While you were away, Moonie left you…')
+    expect(container.textContent).toContain('1 little feeling from Moonie')
     expect(container.textContent).toContain('2 new notes from Moonie')
   })
 

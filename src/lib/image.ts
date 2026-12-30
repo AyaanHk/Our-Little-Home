@@ -16,35 +16,70 @@ export class ImageError extends Error {
 }
 
 export const SELFIE_MAX_BYTES = 25 * 1024 * 1024
+export const SELFIE_MAX_EDGE = 2048
 const SELFIE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
 export function isHeic(file: File): boolean {
   return /^image\/hei[cf]$/i.test(file.type) || /\.hei[cf]$/i.test(file.name)
 }
 
-/** Validates a selfie and returns the file to upload, with no compression and no resizing. */
+/**
+ * S-16 / D-3: Validates a selfie, converts HEIC if needed, ALWAYS redraws onto a canvas
+ * to strip EXIF/GPS location data, and caps the long side at 2,048 px at high quality (0.90).
+ */
 export async function prepareSelfie(file: File): Promise<File> {
   if (file.size === 0) throw new ImageError('That file looks empty. Could you pick another photo?')
   if (file.size > SELFIE_MAX_BYTES) throw new ImageError('That photo is bigger than 25 MB. Could you pick a smaller one?')
 
+  let source: File = file
   if (isHeic(file)) {
-    const { default: heic2any } = await import('heic2any')
-    let out: Blob | Blob[]
-    try {
-      out = await heic2any({ blob: file, toType: 'image/jpeg', quality: 1 })
-    } catch {
-      throw new ImageError("We couldn't open that iPhone photo. Could you try taking it again?")
+    // K-09: Try native decode first (Safari opens HEIC directly, skipping the 1.35 MB heic2any chunk).
+    let nativeOk = false
+    if (typeof createImageBitmap === 'function') {
+      try {
+        const probe = await createImageBitmap(file)
+        probe.close()
+        nativeOk = true
+      } catch {
+        nativeOk = false
+      }
     }
-    const blob = Array.isArray(out) ? out[0] : out
-    const converted = new File([blob], file.name.replace(/\.hei[cf]$/i, '') + '.jpg', { type: 'image/jpeg' })
-    if (converted.size > SELFIE_MAX_BYTES) throw new ImageError('That photo is bigger than 25 MB. Could you pick a smaller one?')
-    return converted
-  }
-
-  if (!SELFIE_TYPES.includes(file.type)) {
+    if (!nativeOk) {
+      const { default: heic2any } = await import('heic2any')
+      let out: Blob | Blob[]
+      try {
+        out = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.95 })
+      } catch {
+        throw new ImageError("We couldn't open that iPhone photo. Could you try taking it again?")
+      }
+      const blob = Array.isArray(out) ? out[0] : out
+      source = new File([blob], file.name.replace(/\.hei[cf]$/i, '') + '.jpg', { type: 'image/jpeg' })
+      if (source.size > SELFIE_MAX_BYTES) throw new ImageError('That photo is bigger than 25 MB. Could you pick a smaller one?')
+    }
+  } else if (!SELFIE_TYPES.includes(file.type)) {
     throw new ImageError('Please pick a photo (JPEG, PNG, WebP or an iPhone photo).')
   }
-  return file
+
+  // Always re-encode through canvas to strip EXIF/GPS metadata & cap at 2048px long edge.
+  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') {
+    throw new ImageError("Your browser couldn't safely prepare that photo.")
+  }
+  const bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' })
+  const { width, height } = fitWithin(bitmap.width, bitmap.height, SELFIE_MAX_EDGE)
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) {
+    bitmap.close()
+    throw new ImageError("Your browser couldn't prepare that photo.")
+  }
+  ctx.drawImage(bitmap, 0, 0, width, height)
+  bitmap.close()
+
+  const blob = await canvasToBlob(canvas, 'image/jpeg', 0.9)
+  if (!blob) throw new ImageError("Your browser couldn't prepare that photo.")
+  return new File([blob], source.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' })
 }
 
 /** Scales (w, h) down so the long edge is at most max. Never scales up. */

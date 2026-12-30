@@ -5,6 +5,7 @@ const StarsTab = lazy(() => import('./StarsTab').then((m) => ({ default: m.Stars
 const UnlockablesTab = lazy(() => import('./UnlockablesTab').then((m) => ({ default: m.UnlockablesTab })))
 const DailySurpriseBoxTab = lazy(() => import('./DailySurpriseBoxTab').then((m) => ({ default: m.DailySurpriseBoxTab })))
 const BadgesTab = lazy(() => import('./BadgesTab').then((m) => ({ default: m.BadgesTab })))
+const LoveReasonsTab = lazy(() => import('./LoveReasonsTab').then((m) => ({ default: m.LoveReasonsTab })))
 
 export const moduleDef: ModuleDef = {
   id: 'surprises',
@@ -17,6 +18,7 @@ export const moduleDef: ModuleDef = {
     { id: 'stars', label: 'Stars', component: StarsTab },
     { id: 'unlockables', label: 'Unlockables', component: UnlockablesTab },
     { id: 'daily-surprise-box', label: 'Daily Surprise Box', component: DailySurpriseBoxTab },
+    { id: '100-reasons', label: '100 Reasons', component: LoveReasonsTab },
     { id: 'badges', label: 'Badges', component: BadgesTab },
   ],
 }

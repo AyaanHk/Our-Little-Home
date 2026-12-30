@@ -42,7 +42,15 @@ async function fetchUnlocks(): Promise<string[]> {
 export function UnlockablesTab() {
   const { profile, settings, refresh } = useAuth()
   const { data: corner } = useCornerData()
-  const { accent, resolved, setAccent } = useTheme()
+  const {
+    accent,
+    resolved,
+    setAccent,
+    previewAccent,
+    previewSecondsLeft,
+    startPreviewAccent,
+    stopPreviewAccent,
+  } = useTheme()
   const toast = useToast()
   const [openNote, setOpenNote] = useState<LoveNoteUnlockDef | null>(null)
   const [savingTheme, setSavingTheme] = useState<AccentThemeId | null>(null)
@@ -163,6 +171,27 @@ export function UnlockablesTab() {
           </p>
         </div>
 
+        {previewAccent && (() => {
+          const prevDef = ACCENT_THEMES.find((t) => t.id === previewAccent)
+          const prevLabel = prevDef ? formatAccentThemeLabel(prevDef, petName) : previewAccent
+          return (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-primary bg-paper-tint px-3.5 py-2.5 text-sm font-semibold text-ink"
+            >
+              <span>Previewing {prevLabel} · {previewSecondsLeft}s left ✨</span>
+              <button
+                type="button"
+                onClick={() => stopPreviewAccent()}
+                className="btn-soft !min-h-[36px] !px-3 text-xs"
+              >
+                End preview
+              </button>
+            </div>
+          )
+        })()}
+
         <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 md:grid-cols-3">
           {ACCENT_THEMES.map((theme) => {
             const unlocked = theme.unlockKey === null || unlockedSet.has(theme.unlockKey)
@@ -207,12 +236,28 @@ export function UnlockablesTab() {
                     onClick={() => void applyTheme(theme.id)}
                     className={`${active ? 'btn-primary' : 'btn-soft'} w-full !min-h-[44px] !px-3 text-sm`}
                   >
-                    {active ? 'Active ✓' : savingTheme === theme.id ? 'Applying…' : 'Apply'}
+                    {active ? 'Wearing it now 💗' : savingTheme === theme.id ? 'Applying…' : 'Apply'}
+                  </button>
+                ) : previewAccent === theme.id ? (
+                  <button
+                    type="button"
+                    aria-pressed="true"
+                    onClick={() => stopPreviewAccent()}
+                    className="btn-primary w-full !min-h-[44px] !px-3 text-xs font-semibold"
+                  >
+                    Previewing ({previewSecondsLeft}s) · Stop
                   </button>
                 ) : (
-                  <span className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-card px-3 text-xs font-semibold text-ink-soft">
-                    Still ours to find ✨
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      startPreviewAccent(theme.id, 10_000)
+                      toast.show({ message: `Trying ${displayLabel} for 10 seconds ✨`, durationMs: 3000 })
+                    }}
+                    className="btn-soft w-full !min-h-[44px] !px-3 text-xs font-semibold"
+                  >
+                    Try for 10s ✨
+                  </button>
                 )}
               </div>
             )

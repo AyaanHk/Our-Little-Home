@@ -71,7 +71,16 @@ vi.mock('../../lib/notifications', async (importOriginal) => {
 
 vi.mock('../../lib/supabase', () => ({
   supabase: {
-    rpc: () => Promise.resolve({ data: state.upcoming, error: null }),
+    rpc: (name: string, args?: unknown) => {
+      if (name === 'open_letter') {
+        updateMock(args)
+        return Promise.resolve({ data: { id: (args as { p_letter_id?: string })?.p_letter_id }, error: null })
+      }
+      if (name === 'open_when_letters_meta') {
+        return Promise.resolve({ data: [], error: null })
+      }
+      return Promise.resolve({ data: state.upcoming, error: null })
+    },
     from: () => ({
       select: () => ({
         eq: (col: string, val: string) => ({
@@ -139,7 +148,7 @@ describe('MailboxTab', () => {
     await act(async () => {
       openBtn.click()
     })
-    expect(updateMock).toHaveBeenCalledTimes(1)
+    expect(updateMock).toHaveBeenCalledWith({ p_letter_id: 'l1' })
 
     // Opened letter uses stationery-paper sketch class
     expect(container.querySelector('.stationery-blush.stationery-paper')).not.toBeNull()

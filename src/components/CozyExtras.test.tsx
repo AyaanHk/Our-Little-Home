@@ -272,12 +272,19 @@ describe('v0.9.1 cozy extras', () => {
     expect(container.textContent).toContain('Our 2026 so far')
     expect(container.textContent).toContain('42')
     expect(container.textContent).toContain('My favorite line of the year')
+    // C-01: unfinished year hides Save button
+    expect(container.textContent).toContain('We can tuck this year away on 31 December')
 
+    // On 31 December, Save button appears and transitions to "Refresh our recap"
+    vi.setSystemTime(new Date('2026-12-31T18:00:00Z'))
+    await act(async () => {
+      root.render(<MemoryRouter key="dec31"><YearInReviewTab /></MemoryRouter>)
+    })
     const saveBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Save 2026 to Timeline'),
     )!
     await act(async () => saveBtn.click())
     expect(rpcMock).toHaveBeenCalledWith('save_year_in_review_to_timeline', { p_year: 2026 })
-    expect(container.textContent).toContain('Saved 2026 to Timeline ✓')
+    expect(container.textContent).toContain('Refresh our recap')
   })
 })

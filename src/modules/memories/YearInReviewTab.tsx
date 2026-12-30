@@ -4,6 +4,8 @@ import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { MoodOrb } from '../../components/MoodOrb'
+import { truncateAtWord } from '../../lib/romantic'
 import { moodFor } from '../../lib/moods'
 import { feelingMetaFor } from '../../lib/reachOut'
 import { playSoftSound } from '../../lib/sound'
@@ -11,6 +13,7 @@ import { supabase } from '../../lib/supabase'
 import { formatShortDate } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
 import { softHaptic } from '../../lib/world'
+import { YearInReviewStory, type StorySlide } from './YearInReviewStory'
 
 interface YearInReviewData {
   year: number
@@ -23,6 +26,7 @@ interface YearInReviewData {
   top_feeling: string | null
   selfie_days: number
   best_streak: number
+  days_showed_up?: number
   top_mood: string | null
   letters_opened: number
   capsules_opened: number
@@ -66,6 +70,7 @@ export function YearInReviewTab() {
 
   const [selectedYear, setSelectedYear] = useState<number>(fallbackYear)
   const [saving, setSaving] = useState(false)
+  const [storyOpen, setStoryOpen] = useState(false)
   const [savedIdOverride, setSavedIdOverride] = useState<Record<number, string>>({})
   const [missingMigration, setMissingMigration] = useState(false)
 
@@ -97,27 +102,55 @@ export function YearInReviewTab() {
 
   const savedTimelineId = savedIdOverride[selectedYear] ?? recap?.saved_timeline_id ?? null
 
+  const localMonthDay = (() => {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: tz,
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(new Date())
+      const m = Number(parts.find((p) => p.type === 'month')?.value ?? 0)
+      const d = Number(parts.find((p) => p.type === 'day')?.value ?? 0)
+      return { month: m, day: d }
+    } catch {
+      const now = new Date()
+      return { month: now.getUTCMonth() + 1, day: now.getUTCDate() }
+    }
+  })()
+
+  const isYearFinished =
+    selectedYear < currentYear ||
+    (selectedYear === currentYear && localMonthDay.month === 12 && localMonthDay.day === 31)
+
   async function saveToTimeline() {
-    if (saving || savedTimelineId) return
+    if (saving || !isYearFinished) return
     setSaving(true)
     const { data: row, error: saveErr } = await supabase.rpc('save_year_in_review_to_timeline', {
       p_year: selectedYear,
     })
     setSaving(false)
     if (saveErr) {
-      show({ message: SAVE_PROBLEM })
+      show({ message: saveErr.message?.includes('31 December') ? saveErr.message : SAVE_PROBLEM })
       return
     }
     const id = (row as { id?: string } | null)?.id ?? 'saved'
+    const wasRefresh = Boolean(savedTimelineId)
     setSavedIdOverride((prev) => ({ ...prev, [selectedYear]: id }))
     softHaptic()
     playSoftSound('chime')
-    show({ message: `Saved Our ${selectedYear} in Review to the Timeline 💗` })
+    show({
+      message: wasRefresh
+        ? `Refreshed Our ${selectedYear} in Review on the Timeline 💗`
+        : `Saved Our ${selectedYear} in Review to the Timeline 💗`,
+    })
+    void reload()
   }
 
   const topMood = recap?.top_mood ? moodFor(recap.top_mood) : null
   const topFeeling = recap?.top_feeling ? feelingMetaFor(recap.top_feeling) : null
-  const noteFirstLine = recap?.favorite_note?.body?.trim().split('\n')[0]?.slice(0, 180) || null
+  const noteFirstLine = recap?.favorite_note?.body?.trim()
+    ? truncateAtWord(recap.favorite_note.body.trim().split('\n')[0], 180)
+    : null
   const isEmptyYear =
     recap != null &&
     recap.sweet_notes_count === 0 &&
@@ -147,7 +180,13 @@ export function YearInReviewTab() {
 
       {missingMigration && (
         <div role="status" className="card bg-card2 text-sm text-ink-soft">
-          Run <code>supabase/migrations/0037_v091_cozy_extras.sql</code> in Supabase SQL Editor to unlock Year in Review.
+          <p>This part of our home is still being built 🧱</p>
+          <details className="mt-2 text-xs">
+            <summary className="cursor-pointer font-semibold text-ink">Details</summary>
+            <p className="mt-1">
+              Ask whoever set up Our Little Home to apply migration <code>0037_v091_cozy_extras.sql</code> and <code>0038_stage1_year_review_fix.sql</code>.
+            </p>
+          </details>
         </div>
       )}
 
@@ -171,18 +210,54 @@ export function YearInReviewTab() {
                   Every unlocked note, smile, warmth tap, and milestone we shared in {recap.year}.
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={saving || Boolean(savedTimelineId)}
-                onClick={() => void saveToTimeline()}
-                className={savedTimelineId ? 'btn-soft !min-h-[44px] !px-4 text-sm' : 'btn-primary !min-h-[44px] !px-4 text-sm'}
-              >
-                {savedTimelineId
-                  ? `Saved ${recap.year} to Timeline ✓`
-                  : saving
-                    ? 'Saving…'
-                    : `Save ${recap.year} to Timeline 💗`}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                {!isEmptyYear && (
+                  <button
+                    type="button"
+                    onClick={() => setStoryOpen(true)}
+                    className="btn-soft !min-h-[44px] !px-4 text-sm"
+                  >
+                    Watch our story ▶
+                  </button>
+                )}
+                {isYearFinished ? (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void saveToTimeline()}
+                    className={savedTimelineId ? 'btn-soft !min-h-[44px] !px-4 text-sm' : 'btn-primary !min-h-[44px] !px-4 text-sm'}
+                  >
+                    {saving
+                      ? 'Saving…'
+                      : savedTimelineId
+                        ? 'Refresh our recap'
+                        : `Save ${recap.year} to Timeline 💗`}
+                  </button>
+                ) : (
+                  <p className="rounded-full bg-bg px-4 py-2 text-sm font-semibold text-ink-soft">
+                    We can tuck this year away on 31 December 💗
+                  </p>
+                )}
+              </div>
+              {storyOpen && (
+                <YearInReviewStory
+                  year={recap.year}
+                  petName={settings?.pet_name?.trim() || 'Biscuit'}
+                  onClose={() => setStoryOpen(false)}
+                  slides={(
+                    [
+                      { id: 'cover', emoji: '💗', title: 'We shared so much love', big: String(recap.feelings_count), subtitle: `Warmth taps sent throughout ${recap.year}` },
+                      { id: 'notes', emoji: '📝', title: 'Sweet little notes', big: String(recap.sweet_notes_count), subtitle: 'Every word tucked away to re-read' },
+                      { id: 'selfies', emoji: '📸', title: 'Days we both smiled', big: String(recap.selfie_days), subtitle: 'Showing up for each other every day' },
+                      { id: 'streak', emoji: '🔥', title: 'Longest streak', big: `${recap.best_streak}d`, subtitle: 'Little habits that kept us close' },
+                      { id: 'letters', emoji: '💌', title: 'Letters opened', big: String(recap.letters_opened), subtitle: 'Wax seals broken with happy sighs' },
+                      { id: 'places', emoji: '🗺️', title: 'Places stamped', big: String(recap.places_visited), subtitle: 'Adventures we pinned together' },
+                      { id: 'goals', emoji: '🌷', title: 'Goals bloomed', big: String(recap.goals_bloomed), subtitle: 'Dreams we grew side by side' },
+                      { id: 'stars', emoji: '⭐', title: 'Stars gathered', big: String(recap.stars_earned), subtitle: 'Every shared smile counted together' },
+                    ] as StorySlide[]
+                  ).filter((s) => s.big !== '0' && s.big !== '0d')}
+                />
+              )}
             </div>
 
             {isEmptyYear ? (
@@ -201,19 +276,24 @@ export function YearInReviewTab() {
                     <dd className="mt-0.5 font-heading text-2xl font-semibold text-ink">{recap.sweet_notes_count}</dd>
                   </div>
                   <div className="rounded-2xl bg-bg p-3 text-center">
-                    <dt className="text-xs font-semibold text-ink-soft">Selfie days</dt>
+                    <dt className="text-xs font-semibold text-ink-soft">Days we both smiled</dt>
                     <dd className="mt-0.5 font-heading text-2xl font-semibold text-ink">{recap.selfie_days}</dd>
                   </div>
                   <div className="rounded-2xl bg-bg p-3 text-center">
                     <dt className="text-xs font-semibold text-ink-soft">Best streak</dt>
                     <dd className="mt-0.5 font-heading text-2xl font-semibold text-ink">{recap.best_streak}d</dd>
+                    {typeof recap.days_showed_up === 'number' && recap.days_showed_up > 0 && (
+                      <p className="mt-0.5 text-xs text-ink-soft">
+                        {recap.days_showed_up} days we showed up here
+                      </p>
+                    )}
                   </div>
                 </dl>
 
                 {noteFirstLine && recap.favorite_note && (
                   <div className="rounded-2xl bg-bg p-4">
                     <p className="text-xs font-semibold text-ink-soft">
-                      Favorite sweet note · {formatShortDate(recap.favorite_note.created_at, tz)}
+                      A sweet note from this year · {formatShortDate(recap.favorite_note.created_at, tz)}
                     </p>
                     <p className="mt-1 font-hand text-2xl leading-snug text-ink">
                       &ldquo;{noteFirstLine}&rdquo;
@@ -279,8 +359,13 @@ export function YearInReviewTab() {
                 {(topMood || topFeeling) && (
                   <div className="rounded-2xl bg-bg p-3">
                     <dt className="text-xs font-semibold text-ink-soft">Top mood / warmth</dt>
-                    <dd className="mt-0.5 text-sm font-semibold text-ink">
-                      {topMood ? topMood.label : ''}
+                    <dd className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm font-semibold text-ink">
+                      {topMood && (
+                        <>
+                          <MoodOrb color={topMood.color} size={20} label={topMood.label} />
+                          <span>{topMood.label}</span>
+                        </>
+                      )}
                       {topMood && topFeeling ? ' · ' : ''}
                       {topFeeling ? `${topFeeling.emoji} ${topFeeling.label}` : ''}
                     </dd>

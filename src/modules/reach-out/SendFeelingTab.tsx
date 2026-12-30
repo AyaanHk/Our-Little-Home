@@ -27,15 +27,17 @@ import { supabase } from '../../lib/supabase'
 import { whenLabel } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
 import { softHaptic } from '../../lib/world'
+import { BECAUSE_CHIPS } from '../../lib/contentPack'
+import { usePetName } from '../../lib/usePetName'
 import { ReachOutHeader } from './ReachOutHeader'
 
 const PAGE_SIZE = 25
 const HOLD_HUG_MS = 650
 
 export function SendFeelingTab() {
-  const { profile, other, settings } = useAuth()
+  const { profile, other } = useAuth()
   const { data: corner, refresh } = useCornerData()
-  const petName = corner?.pet?.name?.trim() || settings?.pet_name?.trim() || 'Biscuit'
+  const petName = usePetName()
   const { show } = useToast()
   const [busy, setBusy] = useState(false)
   const [holdingHug, setHoldingHug] = useState(false)
@@ -75,7 +77,7 @@ export function SendFeelingTab() {
   if (!profile) return null
   if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />
 
-  const otherName = preferredName(other, 'the other person')
+  const otherName = preferredName(other, 'your love')
   const myName = preferredName(profile, 'You')
   const latestRows = loaded.data?.rows ?? []
   const seenIds = new Set(latestRows.map((r) => r.id))
@@ -228,7 +230,7 @@ export function SendFeelingTab() {
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-          {FEELING_BUTTONS.map((item) => {
+          {FEELING_BUTTONS.filter((i) => i.type !== 'custom').map((item) => {
             const isHug = item.type === 'hug'
             const isFlower = item.type === 'flower'
             return (
@@ -251,34 +253,46 @@ export function SendFeelingTab() {
                   }
                   void sendFeeling(item)
                 }}
-                className={`relative flex min-h-[88px] flex-col items-center justify-start gap-1 rounded-2xl bg-card2 px-3 pb-3 pt-3.5 text-center font-heading text-sm font-semibold text-ink transition-transform active:scale-95 disabled:opacity-60 ${
+                className={`feeling-sticker relative flex min-h-[82px] flex-col items-center justify-center gap-1 px-3 py-3 text-center font-heading text-sm font-semibold text-ink disabled:opacity-60 ${
                   isHug && holdingHug ? 'big-hug-ring' : ''
                 }`}
               >
-                <span aria-hidden="true" className="inline-flex h-8 items-center justify-center text-2xl leading-none">
-                  {isHug && holdingHug ? '💞🫶' : item.emoji}
+                <span aria-hidden="true" className="inline-flex h-10 items-center justify-center text-[32px] leading-none">
+                  {isHug && holdingHug ? '💞' : item.emoji}
                 </span>
-                <span>{isHug && holdingHug ? 'Holding…' : item.label}</span>
-                <span className="min-h-[1rem] text-xs font-normal text-ink-soft">
-                  {isHug && !holdingHug ? 'hold for big hug' : isFlower ? 'pick a bloom' : ''}
-                </span>
+                <span className="line-clamp-1 leading-tight">{isHug && holdingHug ? 'Holding…' : item.label}</span>
               </button>
             )
           })}
         </div>
 
-        <label className="field-cap flex flex-col gap-1 text-sm font-semibold text-ink-soft">
-          <span>because… (optional)</span>
-          <input
-            type="text"
-            className="field min-h-[44px] text-sm font-normal text-ink"
-            maxLength={280}
-            disabled={!other}
-            placeholder="because you made me smile today"
-            value={becauseNote}
-            onChange={(e) => setBecauseNote(e.target.value)}
-          />
-        </label>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick reasons">
+            {BECAUSE_CHIPS.map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                disabled={!other}
+                onClick={() => setBecauseNote(chip)}
+                className={`filter-chip !min-h-[44px] text-xs ${becauseNote === chip ? 'filter-chip-active' : ''}`}
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
+          <label className="field-cap flex flex-col gap-1 text-sm font-semibold text-ink-soft">
+            <span>because… (optional)</span>
+            <input
+              type="text"
+              className="field min-h-[44px] text-sm font-normal text-ink"
+              maxLength={280}
+              disabled={!other}
+              placeholder="because you made me smile today"
+              value={becauseNote}
+              onChange={(e) => setBecauseNote(e.target.value)}
+            />
+          </label>
+        </div>
       </section>
 
       <section className="card flex flex-col gap-3">
@@ -331,24 +345,48 @@ export function SendFeelingTab() {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {row.seen_at ? (
                         <span className="rounded-full bg-done px-3 py-1 text-xs font-semibold text-ink">
-                          ✓ Seen
+                          Felt it 💗
                         </span>
                       ) : isMine ? (
                         <span className="rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink-soft">
-                          Waiting…
+                          On its way to their heart
                         </span>
                       ) : (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void markSeen(row.id)}
-                          className="btn-primary !min-h-[44px] !px-4 text-sm"
-                        >
-                          Got it 💗
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              const k = feelingMetaFor('kiss')
+                              if (k) void sendFeeling(k)
+                            }}
+                            className="btn-kiss !min-h-[44px] rounded-full !px-3 text-xs font-semibold"
+                          >
+                            Kiss back 😘
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              const h = feelingMetaFor('hug')
+                              if (h) void sendFeeling(h)
+                            }}
+                            className="btn-soft !min-h-[44px] !px-3 text-xs font-semibold"
+                          >
+                            Hug back 🫂
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void markSeen(row.id)}
+                            className="btn-primary !min-h-[44px] !px-4 text-sm"
+                          >
+                            Got it 💗
+                          </button>
+                        </>
                       )}
                     </div>
                   </li>

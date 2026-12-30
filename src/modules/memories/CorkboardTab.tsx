@@ -6,6 +6,7 @@ import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
+import { MemorySlideshow } from '../../components/MemorySlideshow'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
@@ -30,6 +31,8 @@ import { dismissLocalNotification, sendPushNotice } from '../../lib/notification
 import { PATHS } from '../../lib/paths'
 import { uploadWithRollback } from '../../lib/storage'
 import { supabase } from '../../lib/supabase'
+import { ReactionBar } from '../../components/ReactionBar'
+import { fetchReactionsForTargets, type ReactionRow } from '../../lib/reactions'
 import { useLoad } from '../../lib/useLoad'
 import { softHaptic } from '../../lib/world'
 
@@ -65,7 +68,9 @@ export function CorkboardTab() {
   const [pins, setPins] = useState<CorkboardItemRow[]>([])
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [activePinId, setActivePinId] = useState<string | null>(null)
+  const [reactionsMap, setReactionsMap] = useState<Map<string, ReactionRow[]>>(new Map())
   const [captionDraft, setCaptionDraft] = useState('')
+  const [slideshowOpen, setSlideshowOpen] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [prevVisitIso, setPrevVisitIso] = useState<string | null>(null)
@@ -82,6 +87,13 @@ export function CorkboardTab() {
       // Ignore storage access errors in private browsing.
     }
   }, [meId])
+
+  useEffect(() => {
+    if (!activePinId) return
+    void fetchReactionsForTargets('corkboard_items', [activePinId]).then((map) =>
+      setReactionsMap((prev) => new Map([...prev, ...map])),
+    )
+  }, [activePinId])
 
   useEffect(() => {
     const timers = saveTimersRef.current
@@ -477,7 +489,42 @@ export function CorkboardTab() {
     await Promise.all([loaded.reload(), refresh()])
   }
 
-  const stickerEmoji = (id: string) => CORKBOARD_STICKERS.find((s) => s.id === id)?.emoji ?? id
+  const renderSticker = (id: string) => {
+    if (id === 'tape') {
+      return (
+        <svg viewBox="0 0 44 16" aria-label="Washi tape" className="h-4 w-11 opacity-85 drop-shadow-sm">
+          <path d="M2 2 L42 1 L40 15 L1 14 Z" fill="#f7c8d6" />
+          <path d="M8 2 L14 14 M22 1 L28 15 M35 1 L39 14" stroke="#fff7fb" strokeWidth="1.5" strokeOpacity="0.6" />
+        </svg>
+      )
+    }
+    return CORKBOARD_STICKERS.find((s) => s.id === id)?.emoji ?? id
+  }
+
+  async function tidyBoard() {
+    if (pins.length === 0) return
+    const cols = pins.length <= 2 ? pins.length : pins.length <= 6 ? 3 : 4
+    const rows = Math.ceil(pins.length / cols)
+    for (let i = 0; i < pins.length; i += 1) {
+      const col = i % cols
+      const row = Math.floor(i / cols)
+      const x = Math.round(((col + 0.5) / cols) * 84 + 8)
+      const y = Math.round(((row + 0.5) / rows) * 76 + 12)
+      const rotation = i % 2 === 0 ? -2 : 2
+      applyPinUpdate(pins[i].id, { x, y, rotation, z: i + 1 }, true)
+    }
+    show({ message: 'Board tidied up for us ✨' })
+  }
+
+  const handleReactionChange = (targetId: string, updated: ReactionRow | null, userId: string) => {
+    setReactionsMap((prev) => {
+      const next = new Map(prev)
+      const list = (next.get(targetId) ?? []).filter((r) => r.user_id !== userId)
+      if (updated) list.push(updated)
+      next.set(targetId, list)
+      return next
+    })
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -493,20 +540,53 @@ export function CorkboardTab() {
           />
         </label>
       </ModuleHeaderAction>
-      <div className="px-1">
-        <p className="text-sm text-ink-soft">
-          Drag Polaroids around, tap any pin to add captions or stickers, and arrange together.
-        </p>
-        {hasFreshPins && (
-          <p className="mt-1 text-xs font-semibold text-primary">
-            psst, something new on the board ✨
+      <div className="flex items-start justify-between gap-3 px-1">
+        <div className="min-w-0 flex-1 pr-1">
+          <p className="text-sm leading-snug text-ink-soft">
+            Drag Polaroids around, tap any pin to add captions or stickers, and arrange together.
           </p>
+          {hasFreshPins && (
+            <p className="mt-1 text-xs font-semibold text-primary">
+              psst, something new on the board ✨
+            </p>
+          )}
+        </div>
+        {pins.length > 0 && (
+          <div className="flex shrink-0 flex-col items-stretch gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+            <button
+              type="button"
+              onClick={() => setSlideshowOpen(true)}
+              className="btn-soft !min-h-[38px] whitespace-nowrap !px-3 text-xs font-semibold"
+            >
+              Play our story ▶
+            </button>
+            {pins.length > 1 && (
+              <button
+                type="button"
+                onClick={() => void tidyBoard()}
+                className="btn-soft !min-h-[38px] whitespace-nowrap !px-3 text-xs font-semibold"
+              >
+                Tidy up for us ✨
+              </button>
+            )}
+          </div>
         )}
       </div>
 
+      <MemorySlideshow
+        open={slideshowOpen}
+        onClose={() => setSlideshowOpen(false)}
+        items={pins.map((p) => ({
+          id: p.id,
+          bucket: 'memories',
+          photo_path: p.photo_path,
+          caption: p.caption || 'A favorite moment together',
+        }))}
+      />
+
       {pins.length === 0 && !loaded.loading && (
         <EmptyState title="The board's feeling a bit bare">
-          Got a favourite snapshot? Pin it above — drag it anywhere, tilt it gently, and decorate with cute stickers. 📌
+          Got a favorite snapshot? Pin it above — drag it anywhere, tilt it gently, and decorate with cute stickers. 📌
         </EmptyState>
       )}
 
@@ -540,7 +620,7 @@ export function CorkboardTab() {
                     aria-hidden="true"
                     className="cork-corner-sticker cork-corner-sticker-left"
                   >
-                    {stickerEmoji(stickersToShow[0])}
+                    {renderSticker(stickersToShow[0])}
                   </span>
                 )}
                 {stickersToShow[1] && (
@@ -549,7 +629,7 @@ export function CorkboardTab() {
                     aria-hidden="true"
                     className="cork-corner-sticker cork-corner-sticker-right"
                   >
-                    {stickerEmoji(stickersToShow[1])}
+                    {renderSticker(stickersToShow[1])}
                   </span>
                 )}
                 <div
@@ -749,12 +829,19 @@ export function CorkboardTab() {
                         active ? 'bg-primary text-on-primary shadow-soft' : 'bg-bg text-ink'
                       }`}
                     >
-                      {st.emoji} {st.label}
+                      {st.id === 'tape' ? renderSticker('tape') : st.emoji} {st.label}
                     </button>
                   )
                 })}
               </div>
             </div>
+
+            <ReactionBar
+              targetTable="corkboard_items"
+              targetId={activePin.id}
+              reactions={reactionsMap.get(activePin.id) ?? []}
+              onChange={handleReactionChange}
+            />
 
             {activeMine && (
               <div className="border-t border-line pt-3">

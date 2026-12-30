@@ -61,14 +61,16 @@ describe('memories pure helpers', () => {
     expect(normalizeCorkboardStickers('bad')).toEqual([])
   })
 
-  it('enforces 24h edit window and 48h delete window for timeline milestones', () => {
+  it('enforces 30-day edit window (S-30) and 48h delete window for timeline milestones', () => {
     const now = new Date('2026-12-26T12:00:00Z')
     const fresh = { created_at: '2026-12-26T01:00:00Z', created_by: 'me', deleted_at: null }
     const thirtyHoursOld = { created_at: '2026-12-25T06:00:00Z', created_by: 'me', deleted_at: null }
+    const thirtyOneDaysOld = { created_at: '2026-11-24T10:00:00Z', created_by: 'me', deleted_at: null }
     const fiftyHoursOld = { created_at: '2026-12-24T10:00:00Z', created_by: 'me', deleted_at: null }
 
     expect(canEditTimelineEvent(fresh, now)).toBe(true)
-    expect(canEditTimelineEvent(thirtyHoursOld, now)).toBe(false)
+    expect(canEditTimelineEvent(thirtyHoursOld, now)).toBe(true)
+    expect(canEditTimelineEvent(thirtyOneDaysOld, now)).toBe(false)
     expect(canEditTimelineEvent({ ...fresh, deleted_at: now.toISOString() }, now)).toBe(false)
 
     expect(canDeleteTimelineEvent(fresh, 'me', now)).toBe(true)

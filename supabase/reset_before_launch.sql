@@ -46,6 +46,14 @@
 --  35. supabase/migrations/0035_romantic_upgrades.sql
 --  36. supabase/migrations/0036_phase9_qa_fixes.sql
 --  37. supabase/migrations/0037_v091_cozy_extras.sql
+--  38. supabase/migrations/0038_stage1_year_review_fix.sql
+--  39. supabase/migrations/0039_stage2_trust_fixes.sql
+--  40. supabase/migrations/0040_stage4_content_moods_feelings.sql
+--  41. supabase/migrations/0041_stage5_special_dates_visits.sql
+--  42. supabase/migrations/0042_stage6_reactions_letters_memories_strips.sql
+--  43. supabase/migrations/0043_stage7_planner_surprises_reasons_goals.sql
+--  44. supabase/migrations/0044_stage8_stage9_world_vows_doodles_search.sql
+--  45. supabase/migrations/0045_distinct_themes_unlocks.sql
 -- Then run:
 --   select public.setup_two_profiles();
 -- =============================================================================
@@ -71,6 +79,18 @@ drop policy if exists "memories+voice: remove own" on storage.objects;
 
 -- Drop all application tables (CASCADE drops table triggers, policies, indexes, constraints).
 drop table if exists
+  public.doodles,
+  public.little_vows,
+  public.love_reasons,
+  public.planted_surprises,
+  public.surprise_pool,
+  public.wishlist_claims,
+  public.trivia_rounds,
+  public.date_plans,
+  public.photo_strips,
+  public.reactions,
+  public.special_dates,
+  public.custom_feelings,
   public.playlist_items,
   public.goodnight_tucks,
   public.module_seen, public.quiet_push_queue,
@@ -195,7 +215,39 @@ drop function if exists
   -- 0037_v091_cozy_extras.sql
   public.playlist_items_guard(),
   public.year_in_review(int),
-  public.save_year_in_review_to_timeline(int);
+  public.save_year_in_review_to_timeline(int),
+  -- 0039_stage2_trust_fixes.sql
+  public.show_up_streak_in_range(date, date),
+  public.set_quiz_verdict(uuid, uuid, text),
+  public.playlist_items_events_trg(),
+  public.playlist_items_cleanup_events_trg(),
+  -- 0040_stage4_content_moods_feelings.sql
+  public.custom_feelings_guard(),
+  -- 0041_stage5_special_dates_visits.sql
+  public.special_dates_guard(),
+  -- 0042_stage6_reactions_letters_memories_strips.sql
+  public.reactions_guard(),
+  public.upsert_reaction(text, uuid, text, text, boolean),
+  public.cleanup_reactions_trg(),
+  public.open_when_letters_meta(),
+  public.open_letter(uuid),
+  public.voice_notes_delete_guard(),
+  public.photo_strips_guard(),
+  -- 0043_stage7_planner_surprises_reasons_goals.sql
+  public.date_plans_guard(),
+  public.unwater_goal(uuid),
+  public.wishlist_claims_guard(),
+  public.has_hidden_surprise_today(date),
+  public.find_planted_surprise(text, date),
+  public.reveal_todays_love_reason(date),
+  -- 0044_stage8_stage9_world_vows_doodles_search.sql
+  public.record_pet_treat_score(int),
+  public.append_pet_diary(text, date),
+  public.set_pet_second_species(text),
+  public.tuck_partner_in_ritual(date, text, text, text, boolean),
+  public.little_vows_guard(),
+  public.search_home(text),
+  public.storage_usage_summary();
 
 notify pgrst, 'reload schema';
 commit;

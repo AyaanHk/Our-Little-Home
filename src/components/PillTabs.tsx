@@ -15,7 +15,7 @@ export function PillTabs({ module, active }: { module: ModuleDef; active: string
     setFadeRight(el.scrollLeft < maxScroll - 2)
   }, [])
 
-  // Horizontally center/reveal the active tab without moving the page vertically.
+  // Horizontally center/reveal the active tab without moving the page vertically (UI-09).
   useEffect(() => {
     const el = navRef.current
     if (!el) return
@@ -43,8 +43,24 @@ export function PillTabs({ module, active }: { module: ModuleDef; active: string
     }
   }, [updateFades])
 
+  const nudge = (dir: -1 | 1) => {
+    const el = navRef.current
+    if (!el) return
+    el.scrollBy({ left: dir * 180, behavior: 'smooth' })
+  }
+
   return (
     <div className="pill-tabs-wrap relative -mx-4">
+      {fadeLeft && (
+        <button
+          type="button"
+          onClick={() => nudge(-1)}
+          aria-label="Scroll sections left"
+          className="absolute left-1 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-bg text-sm font-bold text-ink shadow-soft transition-transform active:scale-95"
+        >
+          ‹
+        </button>
+      )}
       <nav
         ref={navRef}
         aria-label={`${module.name} sections`}
@@ -66,6 +82,16 @@ export function PillTabs({ module, active }: { module: ModuleDef; active: string
           ))}
         </ul>
       </nav>
+      {fadeRight && (
+        <button
+          type="button"
+          onClick={() => nudge(1)}
+          aria-label="Scroll sections right"
+          className="absolute right-1 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-bg text-sm font-bold text-ink shadow-soft transition-transform active:scale-95"
+        >
+          ›
+        </button>
+      )}
     </div>
   )
 }

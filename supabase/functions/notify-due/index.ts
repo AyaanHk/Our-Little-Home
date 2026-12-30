@@ -21,6 +21,8 @@ const DEFAULT_ITEM_BY_TYPE: Record<string, boolean> = {
   battery: true,
   carePackages: true,
   pet: true,
+  playlist: true,
+  dates: true,
   capsules: true,
   timeline: true,
   corkboard: true,
@@ -49,6 +51,8 @@ const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {
   battery: true,
   carePackages: true,
   pet: false,
+  playlist: true,
+  dates: true,
   capsules: true,
   timeline: true,
   corkboard: true,
@@ -839,6 +843,214 @@ Deno.serve(async (req) => {
     }
   }
 
+  // 6. S-16: 18:00 local reminder if partner posted a selfie still awaiting confirmation
+  let selfiesReminded = 0
+  if (vapidConfigured) {
+    try {
+      const eveningProfiles = profiles.filter((p) => {
+        const tz = p.timezone || 'UTC'
+        const prefs =
+          p.notification_prefs && typeof p.notification_prefs === 'object' && !Array.isArray(p.notification_prefs)
+            ? p.notification_prefs
+            : {}
+        if (!isPushAllowedForType(prefs, 'selfies') || isQuietNow(prefs, tz, nowDate)) return false
+        const parts = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hour12: false }).formatToParts(nowDate)
+        const localHour = Number(parts.find((part) => part.type === 'hour')?.value ?? 0) % 24
+        return localHour >= 18
+      })
+      if (eveningProfiles.length > 0) {
+        const { data: pendingSelfies } = await admin
+          .from('selfies')
+          .select('id, author_id, day, status, reminded_at')
+          .eq('status', 'pending')
+          .is('reminded_at', null)
+          .limit(20)
+        for (const sf of (pendingSelfies ?? []) as Array<{ id: string; author_id: string; day: string }>) {
+          const recipient = eveningProfiles.find((p) => p.id !== sf.author_id)
+          if (!recipient) continue
+          const subs = subsByUser.get(recipient.id) ?? []
+          if (subs.length === 0) continue
+          const res = await deliverWebPush(
+            subs,
+            {
+              title: 'A selfie is waiting for you 📸',
+              body: 'Tap to say "I see you" before it floats away.',
+              url: '/show-up/todays-booth',
+              type: 'selfies',
+              tag: `selfie-rem-${sf.id}`,
+            },
+            { publicKey: vapidPublic, privateKey: vapidPrivate, subject: vapidSubject },
+          )
+          res.expiredIds.forEach((id) => expiredSubIds.add(id))
+          if (res.sent > 0) {
+            await admin.from('selfies').update({ reminded_at: nowIso }).eq('id', sf.id)
+            selfiesReminded += 1
+          }
+        }
+      }
+    } catch {
+      // Safe if 0042 has not been applied yet.
+    }
+  }
+
+  // 7. S-04: Gentle 7-day reminder for unfulfilled redeemed promises
+  let promisesReminded = 0
+  if (vapidConfigured) {
+    try {
+      const weekAgoIso = new Date(nowDate.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString()
+      const { data: overduePromises } = await admin
+        .from('promises')
+        .select('id, from_id, to_id, title, redeemed_at, fulfilled_at, reminded_at, is_request')
+        .not('redeemed_at', 'is', null)
+        .is('fulfilled_at', null)
+        .is('reminded_at', null)
+        .eq('is_request', false)
+        .lte('redeemed_at', weekAgoIso)
+        .limit(20)
+      for (const pr of (overduePromises ?? []) as Array<{ id: string; from_id: string; title: string }>) {
+        const giver = byId.get(pr.from_id)
+        if (!giver) continue
+        const tz = giver.timezone || 'UTC'
+        const prefs =
+          giver.notification_prefs && typeof giver.notification_prefs === 'object' && !Array.isArray(giver.notification_prefs)
+            ? giver.notification_prefs
+            : {}
+        if (!isPushAllowedForType(prefs, 'promises') || isQuietNow(prefs, tz, nowDate)) continue
+        const subs = subsByUser.get(giver.id) ?? []
+        if (subs.length === 0) continue
+        const res = await deliverWebPush(
+          subs,
+          {
+            title: 'A little promise reminder 🎟️',
+            body: `Your love asked for "${pr.title}" a week ago.`,
+            url: '/reach-out/little-promises',
+            type: 'promises',
+            tag: `promise-rem-${pr.id}`,
+          },
+          { publicKey: vapidPublic, privateKey: vapidPrivate, subject: vapidSubject },
+        )
+        res.expiredIds.forEach((id) => expiredSubIds.add(id))
+        if (res.sent > 0) {
+          await admin.from('promises').update({ reminded_at: nowIso }).eq('id', pr.id)
+          promisesReminded += 1
+        }
+      }
+    } catch {
+      // Safe if 0042 has not been applied yet.
+    }
+  }
+
+  // 8. N-01: 09:00 local reminder for special_dates (birthdays go only to the partner!)
+  let specialDatesReminded = 0
+  if (vapidConfigured) {
+    try {
+      const { data: sDates } = await admin
+        .from('special_dates')
+        .select('id, title, kind, month, day, reminded, for_user_id')
+        .limit(100)
+      for (const sd of (sDates ?? []) as Array<{
+        id: string
+        title: string
+        kind: string
+        month: number
+        day: number
+        reminded: Record<string, string> | null
+        for_user_id: string | null
+      }>) {
+        const currentYear = String(nowDate.getUTCFullYear())
+        const remindedMap = sd.reminded && typeof sd.reminded === 'object' ? sd.reminded : {}
+        let changed = false
+        for (const p of profiles) {
+          if (sd.kind === 'birthday' && sd.for_user_id && p.id === sd.for_user_id) continue
+          const tz = p.timezone || 'UTC'
+          const todayLocal = localDayIn(tz, nowDate)
+          const [y, m, d] = todayLocal.split('-').map(Number)
+          if (m !== sd.month || d !== sd.day) continue
+          const localHour = localHourIn(tz, nowDate)
+          if (localHour < 9) continue
+          const stampKey = `${y}:${p.id}`
+          if (remindedMap[stampKey] || remindedMap[currentYear] === todayLocal) continue
+          const prefs =
+            p.notification_prefs && typeof p.notification_prefs === 'object' && !Array.isArray(p.notification_prefs)
+              ? p.notification_prefs
+              : {}
+          if (!isPushAllowedForType(prefs, 'dates') || isQuietNow(prefs, tz, nowDate)) continue
+          const subs = subsByUser.get(p.id) ?? []
+          if (subs.length === 0) continue
+          const res = await deliverWebPush(
+            subs,
+            {
+              title: sd.kind === 'birthday' ? `🎂 Today is ${sd.title}!` : `💖 ${sd.title} is today!`,
+              body: 'Open Our Little Home to celebrate together.',
+              url: '/',
+              type: 'dates',
+              tag: `special-date-${sd.id}-${todayLocal}`,
+            },
+            { publicKey: vapidPublic, privateKey: vapidPrivate, subject: vapidSubject },
+          )
+          res.expiredIds.forEach((id) => expiredSubIds.add(id))
+          if (res.sent > 0) {
+            remindedMap[stampKey] = todayLocal
+            changed = true
+            specialDatesReminded += 1
+          }
+        }
+        if (changed) {
+          await admin.from('special_dates').update({ reminded: remindedMap }).eq('id', sd.id)
+        }
+      }
+    } catch {
+      // Safe if 0041 has not been applied yet.
+    }
+  }
+
+  // 9. N-03: 3-hour-before reminder for confirmed date_plans
+  let datePlansReminded = 0
+  if (vapidConfigured) {
+    try {
+      const soonIso = new Date(nowDate.getTime() + 3 * 60 * 60 * 1000).toISOString()
+      const { data: duePlans } = await admin
+        .from('date_plans')
+        .select('id, title, starts_at, reminded_at')
+        .lte('starts_at', soonIso)
+        .gt('starts_at', nowIso)
+        .is('reminded_at', null)
+        .limit(20)
+      for (const dp of (duePlans ?? []) as Array<{ id: string; title: string; starts_at: string }>) {
+        let sentAny = false
+        for (const p of profiles) {
+          const tz = p.timezone || 'UTC'
+          const prefs =
+            p.notification_prefs && typeof p.notification_prefs === 'object' && !Array.isArray(p.notification_prefs)
+              ? p.notification_prefs
+              : {}
+          if (!isPushAllowedForType(prefs, 'dates') || isQuietNow(prefs, tz, nowDate)) continue
+          const subs = subsByUser.get(p.id) ?? []
+          if (subs.length === 0) continue
+          const res = await deliverWebPush(
+            subs,
+            {
+              title: 'Date reminder 💕',
+              body: `"${dp.title}" starts soon!`,
+              url: '/adventures/date-planner',
+              type: 'dates',
+              tag: `date-plan-${dp.id}`,
+            },
+            { publicKey: vapidPublic, privateKey: vapidPrivate, subject: vapidSubject },
+          )
+          res.expiredIds.forEach((id) => expiredSubIds.add(id))
+          if (res.sent > 0) sentAny = true
+        }
+        if (sentAny) {
+          await admin.from('date_plans').update({ reminded_at: nowIso }).eq('id', dp.id)
+          datePlansReminded += 1
+        }
+      }
+    } catch {
+      // Safe if 0043 has not been applied yet.
+    }
+  }
+
   if (expiredSubIds.size > 0) {
     await admin.from('push_subscriptions').delete().in('id', [...expiredSubIds])
   }
@@ -850,6 +1062,10 @@ Deno.serve(async (req) => {
     onThisDayNotified,
     quietSummariesSent,
     eveningNudgesSent,
+    selfiesReminded,
+    promisesReminded,
+    specialDatesReminded,
+    datePlansReminded,
     deferredQuiet,
     pruned: expiredSubIds.size,
   })

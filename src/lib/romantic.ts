@@ -1,5 +1,6 @@
 import type { CornerData } from './cornerData'
 import { addMonthsClamped } from './memories'
+import { moodFor, weatherFor } from './moods'
 import { localClockParts } from './reachOut'
 
 export type SkyPart = 'dawn' | 'day' | 'sunset' | 'night'
@@ -118,22 +119,70 @@ export interface AwaySummaryItem {
  * visible fields on `CornerData` — never reveals sealed letters, locked capsules,
  * or unrevealed wishlist items. Returns [] when nothing new happened.
  */
+/** Truncates text cleanly on a word boundary with an ellipsis (C-06). */
+export function truncateAtWord(text: string, maxLen: number): string {
+  const clean = text.trim()
+  if (clean.length <= maxLen) return clean
+  const slice = clean.slice(0, maxLen)
+  const lastSpace = slice.lastIndexOf(' ')
+  return `${(lastSpace > maxLen * 0.4 ? slice.slice(0, lastSpace) : slice).trimEnd()}…`
+}
+
+export interface AwaySummaryPaths {
+  feelings: string
+  notes: string
+  mood: string
+  letters: string
+  capsules: string
+  wishlist: string
+  voice?: string
+  promises?: string
+  comfort?: string
+  quiz?: string
+}
+
+/**
+ * R3 / C-07: Builds a gentle "While you were away" summary strictly from already-unlocked,
+ * visible fields on `CornerData` — never leaks raw mood/weather IDs, sealed letters,
+ * locked capsules, or unrevealed wishlist items.
+ * Order: letters, voice notes, feelings, care packages, promises, notes, tucks, quiz, mood.
+ */
 export function buildAwaySummary(
   data: CornerData | null,
   meId: string,
   otherId: string | null,
   otherName: string,
-  paths: {
-    feelings: string
-    notes: string
-    mood: string
-    letters: string
-    capsules: string
-    wishlist: string
-  },
+  paths: AwaySummaryPaths,
 ): AwaySummaryItem[] {
   if (!data || !meId) return []
   const items: AwaySummaryItem[] = []
+
+  if (data.lettersWaiting > 0) {
+    items.push({
+      id: 'letters',
+      emoji: '💌',
+      text:
+        data.lettersWaiting === 1
+          ? `1 delivered letter from ${otherName} is ready to open`
+          : `${data.lettersWaiting} delivered letters are ready to open`,
+      to: paths.letters,
+    })
+  }
+
+  const unplayedVoice = (data.recentVoiceNotes ?? []).filter(
+    (v) => v.from_id !== meId && !v.listened_at,
+  ).length
+  if (unplayedVoice > 0) {
+    items.push({
+      id: 'voice',
+      emoji: '🎙️',
+      text:
+        unplayedVoice === 1
+          ? `1 voice note from ${otherName}`
+          : `${unplayedVoice} voice notes from ${otherName}`,
+      to: paths.voice ?? paths.letters,
+    })
+  }
 
   if (data.feelingsUnseen > 0) {
     items.push({
@@ -141,9 +190,34 @@ export function buildAwaySummary(
       emoji: '💗',
       text:
         data.feelingsUnseen === 1
-          ? `${otherName} sent you 1 little feeling`
-          : `${otherName} sent you ${data.feelingsUnseen} little feelings`,
+          ? `1 little feeling from ${otherName}`
+          : `${data.feelingsUnseen} little feelings from ${otherName}`,
       to: paths.feelings,
+    })
+  }
+
+  if (data.carePackagesUnseen > 0) {
+    items.push({
+      id: 'carePackages',
+      emoji: '🎁',
+      text:
+        data.carePackagesUnseen === 1
+          ? `1 care package from ${otherName}`
+          : `${data.carePackagesUnseen} care packages from ${otherName}`,
+      to: paths.comfort ?? paths.feelings,
+    })
+  }
+
+  if ((data.unredeemedPromisesForMe ?? 0) > 0) {
+    const c = data.unredeemedPromisesForMe ?? 0
+    items.push({
+      id: 'promises',
+      emoji: '🎟️',
+      text:
+        c === 1
+          ? `1 little promise waiting for you`
+          : `${c} little promises waiting for you`,
+      to: paths.promises ?? paths.feelings,
     })
   }
 
@@ -159,35 +233,57 @@ export function buildAwaySummary(
     })
   }
 
+  const tuckForMe = (data.goodnightTucks ?? []).find(
+    (t) => t.to_id === meId && t.from_id !== meId,
+  )
+  if (tuckForMe) {
+    items.push({
+      id: 'tucks',
+      emoji: '🌙',
+      text: `${otherName} tucked you in`,
+      to: paths.mood,
+    })
+  }
+
+  if ((data.quizWaiting ?? 0) > 0) {
+    const c = data.quizWaiting ?? 0
+    items.push({
+      id: 'quiz',
+      emoji: '🎲',
+      text:
+        c === 1
+          ? `1 Know-Me Quiz question waiting for you`
+          : `${c} Know-Me Quiz questions waiting for you`,
+      to: paths.quiz ?? paths.notes,
+    })
+  }
+
   if (otherId) {
     const partnerMood = data.moods.find((m) => m.author_id === otherId)
     if (partnerMood && (partnerMood.orb_color || partnerMood.weather)) {
-      const detail = partnerMood.weather ? `${partnerMood.weather}` : partnerMood.orb_color
+      const m = moodFor(partnerMood.orb_color)
+      const w = weatherFor(partnerMood.weather)
+      let text = `${otherName} checked in today`
+      if (m && w) {
+        text = `${otherName} is feeling ${m.label} today, ${w.label.toLowerCase()} ${w.emoji}`
+      } else if (m) {
+        text = `${otherName} is feeling ${m.label} today`
+      } else if (w) {
+        text = `${otherName}'s sky is ${w.label.toLowerCase()} today ${w.emoji}`
+      }
       items.push({
         id: 'mood',
-        emoji: '🫧',
-        text: `${otherName} checked in today${detail ? ` (${detail})` : ''}`,
+        emoji: w?.emoji ?? '🫧',
+        text,
         to: paths.mood,
       })
     }
   }
 
-  if (data.lettersWaiting > 0) {
-    items.push({
-      id: 'letters',
-      emoji: '✉️',
-      text:
-        data.lettersWaiting === 1
-          ? `1 delivered letter from ${otherName} is ready to open`
-          : `${data.lettersWaiting} delivered letters are ready to open`,
-      to: paths.letters,
-    })
-  }
-
   if (data.capsulesWaiting > 0) {
     items.push({
       id: 'capsules',
-      emoji: '🎁',
+      emoji: '🔮',
       text:
         data.capsulesWaiting === 1
           ? '1 unlocked time capsule is ready to open'

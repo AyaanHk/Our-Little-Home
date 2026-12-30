@@ -42,7 +42,7 @@ export const POSE_PROMPTS: readonly string[] = [
   'Hold up something soft or cozy',
   'Double peace signs!',
   'Close your eyes and give your happiest smile',
-  'Hold up your favourite snack or mug right now',
+  'Hold up your favorite snack or mug right now',
   'Dramatic surprised face as if a puppy just walked in',
   'Peek-a-boo with one hand half-covering your smile',
   'Raise one eyebrow like a tiny detective',
@@ -59,7 +59,7 @@ export const POSE_PROMPTS: readonly string[] = [
   'Just you, right now, exactly as you are',
 ]
 
-export const REACTION_STICKERS = ['💗', '🥹', '✨', '🌸', '☀️', '🫶'] as const
+export const REACTION_STICKERS = ['😍', '🥰', '😂', '🫠', '💗', '🥹'] as const
 
 const DAY_MS = 86_400_000
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/

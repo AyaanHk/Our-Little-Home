@@ -1,60 +1,69 @@
-import { useEffect, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
-import { Sheet } from './Sheet'
-import { PATHS } from '../lib/paths'
+import { useEffect, useState, type ReactNode } from 'react'
 
-const ACTIONS = [
-  { to: PATHS.sendFeeling, emoji: '🤗', label: 'Send a feeling' },
-  { to: PATHS.addNote, emoji: '📝', label: 'Add a note' },
-  { to: PATHS.selfie, emoji: '📸', label: "Post today's selfie" },
-]
-
-/** The little floating heart on phones. Hidden on Settings and softly shrinks/fades while scrolling. */
-export function Fab() {
-  const [open, setOpen] = useState(false)
-  const [scrolling, setScrolling] = useState(false)
-  const location = useLocation()
+/**
+ * Mobile thumb-reach floating action pill positioned just above the bottom nav bar (UI-07 / K-01).
+ * Automatically hides while the user is typing in any text input/textarea/contenteditable.
+ */
+export function Fab({
+  label,
+  emoji,
+  onClick,
+  children,
+}: {
+  label?: string
+  emoji?: string
+  onClick?: () => void
+  children?: ReactNode
+}) {
+  const [typing, setTyping] = useState(false)
 
   useEffect(() => {
-    let timer: number | undefined
-    const onScroll = () => {
-      setScrolling(true)
-      if (timer !== undefined) window.clearTimeout(timer)
-      timer = window.setTimeout(() => setScrolling(false), 600)
+    const checkFocus = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) {
+        setTyping(false)
+        return
+      }
+      const tag = target.tagName
+      setTyping(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable)
     }
-    window.addEventListener('scroll', onScroll, { passive: true })
+    const onIn = (e: FocusEvent) => checkFocus(e.target)
+    const onOut = () => {
+      window.setTimeout(() => checkFocus(document.activeElement), 80)
+    }
+    document.addEventListener('focusin', onIn)
+    document.addEventListener('focusout', onOut)
     return () => {
-      window.removeEventListener('scroll', onScroll)
-      if (timer !== undefined) window.clearTimeout(timer)
+      document.removeEventListener('focusin', onIn)
+      document.removeEventListener('focusout', onOut)
     }
   }, [])
 
-  if (location.pathname.startsWith('/settings')) return null
+  if (typing) return null
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label="Quick actions"
-        className={`app-fab app-fab-glow btn-primary fixed right-4 z-40 !h-12 !w-12 !min-h-0 !px-0 text-xl transition-all duration-200 sm:!h-14 sm:!w-14 sm:text-2xl lg:hidden ${
-          scrolling && !open ? 'app-fab-scrolling' : ''
-        }`}
-      >
-        <span aria-hidden="true">💗</span>
-      </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Quick actions">
-        <ul className="flex flex-col gap-2">
-          {ACTIONS.map((a) => (
-            <li key={a.to}>
-              <Link to={a.to} onClick={() => setOpen(false)} className="flex min-h-[56px] items-center gap-3 rounded-2xl bg-card2 px-4 font-heading text-lg font-medium">
-                <span aria-hidden="true" className="text-2xl">{a.emoji}</span>
-                {a.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </Sheet>
-    </>
+    <div
+      className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4 lg:hidden"
+      style={{ bottom: 'calc(76px + env(safe-area-inset-bottom, 0px))' }}
+    >
+      {children ? (
+        <div className="pointer-events-auto">{children}</div>
+      ) : (
+        <button
+          type="button"
+          onClick={onClick}
+          className="btn-primary pointer-events-auto !min-h-[48px] !px-5 shadow-lift"
+        >
+          {emoji && (
+            <span
+              aria-hidden="true"
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/90 text-sm leading-none"
+            >
+              {emoji}
+            </span>
+          )}
+          <span>{label}</span>
+        </button>
+      )}
+    </div>
   )
 }

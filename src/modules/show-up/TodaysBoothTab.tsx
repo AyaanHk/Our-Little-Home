@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react'
-import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
-import { useCornerData } from '../../app/CornerData'
+import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { LoadError } from '../../components/LoadError'
+import { LoveBurst } from '../../components/LoveBurst'
 import { Pup } from '../../components/Pup'
 import { SignedImage } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
@@ -11,11 +11,12 @@ import { ImageError, prepareSelfie } from '../../lib/image'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
 import { PATHS } from '../../lib/paths'
+import { createPhotoStripBlob, type PhotoStripRow } from '../../lib/photoStrip'
 import { fetchImageFile, isAppleMobile, saveFileToPhone, selfieFilename } from '../../lib/saveToPhone'
 import { expiryInfo } from '../../lib/selfieExpiry'
 import { POSE_PROMPTS, REACTION_STICKERS, poseForDay, type SelfieStatus } from '../../lib/showUp'
 import { supabase } from '../../lib/supabase'
-import { todayIn } from '../../lib/time'
+import { formatShortDate, todayIn } from '../../lib/time'
 import { softHaptic } from '../../lib/world'
 
 function mimeFromPath(path: string | null): string {
@@ -46,13 +47,13 @@ const BURST_HEARTS = [
 ]
 
 export function TodaysBoothTab() {
-  const { profile, other } = useAuth()
+  const { profile, other, settings, refresh: refreshAuth } = useAuth()
   const { data: corner, loading, failed, refresh: refreshCorner } = useCornerData()
   const { show: showToast } = useToast()
 
   const day = corner?.day ?? (profile ? todayIn(profile.timezone) : todayIn('UTC'))
   const myName = preferredName(profile)
-  const otherName = preferredName(other, 'your favourite person')
+  const otherName = preferredName(other, 'your love')
   const petName = corner?.pet?.name ?? 'Biscuit'
   const promptText = poseForDay(day) || POSE_PROMPTS[0]
 
@@ -69,6 +70,27 @@ export function TodaysBoothTab() {
   const [comment, setComment] = useState('')
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [celebrateKey, setCelebrateKey] = useState(0)
+  const [burstActive, setBurstActive] = useState(false)
+  const [stripRow, setStripRow] = useState<PhotoStripRow | null>(null)
+  const [stripBusy, setStripBusy] = useState(false)
+
+  const loadTodayStrip = async () => {
+    const { data, error } = await supabase
+      .from('photo_strips')
+      .select('id, created_at, day, photo_path, yes_a, yes_b, created_by')
+      .eq('day', day)
+      .maybeSingle()
+    if (!error) setStripRow((data as PhotoStripRow | null) ?? null)
+  }
+
+  useEffect(() => {
+    void loadTodayStrip()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [day])
+
+  useRealtimeTables(['photo_strips'], () => {
+    void loadTodayStrip()
+  })
 
   // Keep 24h expiry labels accurate while the tab is open without extra network requests.
   useEffect(() => {
@@ -241,6 +263,7 @@ export function TodaysBoothTab() {
       if (nextStatus === 'confirmed') {
         if (mySelfie?.status === 'confirmed') {
           setCelebrateKey((k) => k + 1)
+          setBurstActive(true)
           showToast({ message: `Both confirmed — ${petName} got fed! 🍓` })
           void sendPushNotice({
             type: 'selfies',
@@ -285,8 +308,105 @@ export function TodaysBoothTab() {
   const bothRevealed = Boolean(mySelfie && theirSelfie)
   const bothConfirmed = mySelfie?.status === 'confirmed' && theirSelfie?.status === 'confirmed'
 
+  async function hidePosePromptInline() {
+    if (!profile) return
+    const { error } = await supabase.from('profiles').update({ skip_pose_prompt: true }).eq('id', profile.id)
+    if (error) {
+      showToast({ message: SAVE_PROBLEM })
+      return
+    }
+    await refreshAuth()
+    showToast({
+      message: 'Pose prompt tucked away',
+      actionLabel: 'Undo',
+      onAction: () => {
+        void supabase.from('profiles').update({ skip_pose_prompt: false }).eq('id', profile.id).then(() => refreshAuth())
+      },
+    })
+  }
+
+  async function toggleKeepStrip() {
+    if (!profile || !mySelfie?.storage_path || !theirSelfie?.storage_path || stripBusy) return
+    setStripBusy(true)
+    try {
+      const myRole = profile.role === 'a' ? 'yes_a' : 'yes_b'
+      const otherRole = profile.role === 'a' ? 'yes_b' : 'yes_a'
+      let row = stripRow
+      if (!row) {
+        const { data, error } = await supabase
+          .from('photo_strips')
+          .insert({ day, [myRole]: true })
+          .select('id, created_at, day, photo_path, yes_a, yes_b, created_by')
+          .single()
+        if (error) throw error
+        row = data as PhotoStripRow
+        setStripRow(row)
+        showToast({ message: `You said yes! Waiting for ${otherName} to keep today's strip 📸` })
+        return
+      }
+      if (!row[myRole]) {
+        const bothYes = Boolean(row[otherRole])
+        if (bothYes && !row.photo_path) {
+          const [resA, resB] = await Promise.all([
+            supabase.storage.from('selfies').createSignedUrl(mySelfie.storage_path, 300),
+            supabase.storage.from('selfies').createSignedUrl(theirSelfie.storage_path, 300),
+          ])
+          if (resA.error || resB.error || !resA.data?.signedUrl || !resB.data?.signedUrl) {
+            throw new Error('Could not sign selfies for strip')
+          }
+          const startMs = settings?.start_date ? Date.parse(`${settings.start_date}T00:00:00Z`) : Number.NaN
+          const dayMs = Date.parse(`${day}T00:00:00Z`)
+          const dayNum = Number.isFinite(startMs) && Number.isFinite(dayMs) ? Math.max(1, Math.floor((dayMs - startMs) / 86_400_000) + 1) : null
+          const caption = dayNum ? `${formatShortDate(day)} · day ${dayNum} of us` : formatShortDate(day)
+          const blob = await createPhotoStripBlob(resA.data.signedUrl, resB.data.signedUrl, caption)
+          const path = `strips/${profile.id}/${day}.jpg`
+          const { error: upErr } = await supabase.storage.from('memories').upload(path, blob, {
+            contentType: 'image/jpeg',
+            upsert: true,
+          })
+          if (upErr) throw upErr
+          const { data: updated, error: updErr } = await supabase
+            .from('photo_strips')
+            .update({ [myRole]: true, photo_path: path })
+            .eq('id', row.id)
+            .select('id, created_at, day, photo_path, yes_a, yes_b, created_by')
+            .single()
+          if (updErr) throw updErr
+          setStripRow(updated as PhotoStripRow)
+          setBurstActive(true)
+          showToast({ message: 'Photo booth strip saved to Faces Over Time 📸💗' })
+        } else {
+          const { data: updated, error: updErr } = await supabase
+            .from('photo_strips')
+            .update({ [myRole]: true })
+            .eq('id', row.id)
+            .select('id, created_at, day, photo_path, yes_a, yes_b, created_by')
+            .single()
+          if (updErr) throw updErr
+          setStripRow(updated as PhotoStripRow)
+          showToast({ message: `Waiting for ${otherName} to say yes too 📸` })
+        }
+      }
+    } catch {
+      showToast({ message: SAVE_PROBLEM })
+    } finally {
+      setStripBusy(false)
+    }
+  }
+
+  const canConfirmTheirSelfie = Boolean(
+    theirSelfie?.status === 'pending' &&
+      (theirHasLivePhoto ||
+        (theirSelfie.image_deleted_at &&
+          nowMs <= Date.parse(theirSelfie.image_deleted_at) + 24 * 60 * 60 * 1000)),
+  )
+  const myStripYes = Boolean(stripRow && (profile.role === 'a' ? stripRow.yes_a : stripRow.yes_b))
+  const otherStripYes = Boolean(stripRow && (profile.role === 'a' ? stripRow.yes_b : stripRow.yes_a))
+  const canOfferStrip = Boolean(bothConfirmed && myHasLivePhoto && theirHasLivePhoto)
+
   return (
     <div className="flex flex-col gap-4">
+      <LoveBurst kind="stars" active={burstActive} onDone={() => setBurstActive(false)} />
       {failed && rows && <LoadError compact onRetry={() => void refreshCorner()} />}
 
       {bothConfirmed && (
@@ -313,6 +433,35 @@ export function TodaysBoothTab() {
           <p className="font-heading text-base font-semibold text-ink">
             You both showed up today — {petName} is spinning with joy! 💗
           </p>
+          {canOfferStrip && (
+            <div className="mt-1 flex flex-col items-center gap-2">
+              {stripRow?.photo_path ? (
+                <p className="rounded-full bg-paper-tint px-3 py-1 text-xs font-semibold text-primary">
+                  Today&apos;s photo booth strip is saved in Faces Over Time 📸💗
+                </p>
+              ) : (
+                <>
+                  <p className="text-xs text-ink-soft">
+                    {myStripYes
+                      ? `Waiting for ${otherName} to say yes too…`
+                      : otherStripYes
+                        ? `${otherName} wants to keep a little strip of today!`
+                        : 'Keep a little strip of today? (Both must say yes)'}
+                  </p>
+                  {!myStripYes && (
+                    <button
+                      type="button"
+                      disabled={stripBusy}
+                      onClick={() => void toggleKeepStrip()}
+                      className="btn-soft !min-h-[40px] !px-4 text-xs font-semibold"
+                    >
+                      {stripBusy ? 'Saving strip…' : 'Keep a little strip 📸'}
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </section>
       )}
 
@@ -322,9 +471,13 @@ export function TodaysBoothTab() {
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Pose of the day</p>
             <p className="mt-0.5 font-heading text-lg font-semibold text-ink [overflow-wrap:anywhere]">{promptText}</p>
           </div>
-          <Link to="/settings/profile" className="inline-flex min-h-[44px] items-center text-sm text-ink-soft underline">
+          <button
+            type="button"
+            onClick={() => void hidePosePromptInline()}
+            className="inline-flex min-h-[44px] items-center text-sm text-ink-soft underline"
+          >
             Hide prompt
-          </Link>
+          </button>
         </section>
       )}
 
@@ -371,7 +524,7 @@ export function TodaysBoothTab() {
             {!mySelfie ? (
               <div className="flex flex-col items-center gap-3 rounded-2xl bg-bg p-5 text-center">
                 <p className="w-full min-w-0 text-sm text-ink-soft [overflow-wrap:anywhere]">
-                  Share a quick hello for today. Original quality is kept — photos gently float away after 24 hours.
+                  Share a quick hello for today. Photos gently float away after 24 hours, with location data always removed.
                 </p>
                 <div className="flex flex-wrap justify-center gap-2">
                   <button
@@ -446,14 +599,22 @@ export function TodaysBoothTab() {
                 )}
 
                 {canRetake && (
-                  <div className="flex justify-center pt-1">
+                  <div className="flex flex-wrap justify-center gap-2 pt-1">
                     <button
                       type="button"
-                      className="btn-soft"
+                      className="btn-soft text-xs"
+                      disabled={busy}
+                      onClick={() => cameraInputRef.current?.click()}
+                    >
+                      {busy ? 'Uploading…' : 'Take a new one 📸'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-soft text-xs"
                       disabled={busy}
                       onClick={() => galleryInputRef.current?.click()}
                     >
-                      {busy ? 'Uploading…' : 'Retake photo ↻'}
+                      Choose a photo
                     </button>
                   </div>
                 )}
@@ -602,10 +763,10 @@ export function TodaysBoothTab() {
                       <button
                         type="button"
                         className="btn-primary"
-                        disabled={busy || !theirHasLivePhoto}
+                        disabled={busy || !canConfirmTheirSelfie}
                         onClick={() => void handleReview('confirmed')}
                       >
-                        Yes, that&apos;s you 💗
+                        {theirHasLivePhoto ? 'I see you, gorgeous 😍' : 'I saw it 💗'}
                       </button>
                       <button
                         type="button"

@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
+import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
-import { selfieFilename } from '../../lib/saveToPhone'
+import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
+import type { PhotoStripRow } from '../../lib/photoStrip'
+import { selfieFilename } from '../../lib/saveToPhone'
 import { expiryInfo } from '../../lib/selfieExpiry'
 import { buildMonthGrid, sameDayLastMonth, type SelfieRow } from '../../lib/showUp'
 import { supabase } from '../../lib/supabase'
@@ -40,23 +43,29 @@ function mimeFromPath(path: string | null): string {
 interface FacesPayload {
   monthRows: SelfieRow[]
   lastMonthRows: SelfieRow[]
+  strips: PhotoStripRow[]
+  allStrips: PhotoStripRow[]
 }
 
 export function FacesOverTimeTab() {
-  const { profile, other } = useAuth()
+  const { profile, other, settings } = useAuth()
   const { data: corner } = useCornerData()
+  const { show } = useToast()
 
   const today = corner?.day ?? (profile ? todayIn(profile.timezone) : todayIn('UTC'))
+  const startDate = settings?.start_date ?? ''
+  const [startYear, startMonth] = startDate ? startDate.split('-').map(Number) : [NaN, NaN]
   const [todayYear, todayMonth] = today.split('-').map(Number)
 
   const [viewYear, setViewYear] = useState(todayYear)
   const [viewMonth0, setViewMonth0] = useState(todayMonth - 1)
   const [selectedDay, setSelectedDay] = useState<string | null>(null)
+  const [flipOpen, setFlipOpen] = useState(false)
+  const [flipIdx, setFlipIdx] = useState(0)
 
   const lastMonthDay = useMemo(() => sameDayLastMonth(today), [today])
   const bounds = useMemo(() => monthBounds(viewYear, viewMonth0), [viewYear, viewMonth0])
 
-  // Month-scoped query (at most 62 rows) instead of a fixed global 120-row cap; no duplicate polling interval.
   const fetcher = useCallback(async (): Promise<FacesPayload> => {
     const monthPromise = supabase
       .from('selfies')
@@ -65,13 +74,25 @@ export function FacesOverTimeTab() {
       .lte('day', bounds.end)
       .order('day', { ascending: false })
 
+    const stripPromise = (async () => {
+      try {
+        const q = supabase
+          .from('photo_strips')
+          .select('id, created_at, day, photo_path, yes_a, yes_b, created_by')
+        if (typeof q?.not !== 'function') return { data: [], error: null }
+        return await q.not('photo_path', 'is', null).order('day', { ascending: true })
+      } catch {
+        return { data: [], error: null }
+      }
+    })()
+
     const needSeparateLastMonth =
       Boolean(lastMonthDay) && (lastMonthDay! < bounds.start || lastMonthDay! > bounds.end)
     const lastMonthPromise = needSeparateLastMonth
       ? supabase.from('selfies').select('*').eq('day', lastMonthDay!)
       : null
 
-    const [monthRes, lastRes] = await Promise.all([monthPromise, lastMonthPromise])
+    const [monthRes, lastRes, stripRes] = await Promise.all([monthPromise, lastMonthPromise, stripPromise])
     if (monthRes.error) throw monthRes.error
     const monthRows = (monthRes.data ?? []) as SelfieRow[]
     const lastMonthRows = needSeparateLastMonth
@@ -79,7 +100,9 @@ export function FacesOverTimeTab() {
       : lastMonthDay
         ? monthRows.filter((r) => r.day === lastMonthDay)
         : []
-    return { monthRows, lastMonthRows }
+    const allStrips = !stripRes.error && Array.isArray(stripRes.data) ? (stripRes.data as PhotoStripRow[]) : []
+    const strips = allStrips.filter((s) => s.day >= bounds.start && s.day <= bounds.end)
+    return { monthRows, lastMonthRows, strips, allStrips }
   }, [bounds.end, bounds.start, lastMonthDay])
 
   const { data: payload, loading, failed, reload } = useLoad(
@@ -87,9 +110,19 @@ export function FacesOverTimeTab() {
     `faces:${viewYear}-${viewMonth0}:${profile?.id ?? ''}`,
   )
 
-  useRealtimeTables(['selfies'], () => {
+  useRealtimeTables(['selfies', 'photo_strips'], () => {
     void reload()
   })
+
+  // R-05: Flipbook timer ("Play our faces")
+  const allStrips = payload?.allStrips ?? []
+  useEffect(() => {
+    if (!flipOpen || allStrips.length <= 1) return
+    const id = window.setInterval(() => {
+      setFlipIdx((i) => (i + 1) % allStrips.length)
+    }, 1800)
+    return () => window.clearInterval(id)
+  }, [flipOpen, allStrips.length])
 
   // Refresh the current month view when CornerData receives updated today selfies.
   const todaySig = useMemo(
@@ -127,8 +160,26 @@ export function FacesOverTimeTab() {
   if (failed && !payload) return <LoadError onRetry={() => void reload()} />
 
   const atCurrentMonth = viewYear > todayYear || (viewYear === todayYear && viewMonth0 >= todayMonth - 1)
+  const atStartMonth =
+    Number.isFinite(startYear) &&
+    Number.isFinite(startMonth) &&
+    (viewYear < startYear || (viewYear === startYear && viewMonth0 <= startMonth - 1))
+  const stripByDay = new Map((payload?.strips ?? []).map((s) => [s.day, s]))
+  const selectedStrip = selectedDay ? stripByDay.get(selectedDay) ?? null : null
   const myName = preferredName(profile)
   const otherName = preferredName(other, 'The other person')
+
+  async function deleteStrip(strip: PhotoStripRow) {
+    if (!strip.photo_path) return
+    const { error } = await supabase.from('photo_strips').delete().eq('id', strip.id)
+    if (error) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+    await supabase.storage.from('memories').remove([strip.photo_path]).catch(() => undefined)
+    show({ message: 'Photo booth strip removed for both of you ☁️' })
+    await reload()
+  }
 
   function stepMonth(delta: number) {
     const d = new Date(Date.UTC(viewYear, viewMonth0 + delta, 1))
@@ -179,11 +230,26 @@ export function FacesOverTimeTab() {
               type="button"
               className="btn-soft !min-h-[44px] !min-w-[44px] !px-3"
               aria-label="Previous month"
+              disabled={atStartMonth}
               onClick={() => stepMonth(-1)}
             >
               ‹
             </button>
-            <h2 className="text-lg font-semibold">{monthLabel(viewYear, viewMonth0)}</h2>
+            <div className="flex flex-col items-center gap-0.5">
+              <h2 className="text-lg font-semibold">{monthLabel(viewYear, viewMonth0)}</h2>
+              {allStrips.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFlipIdx(0)
+                    setFlipOpen(true)
+                  }}
+                  className="text-xs font-semibold text-primary underline"
+                >
+                  Play our faces ({allStrips.length}) ▶
+                </button>
+              )}
+            </div>
             <button
               type="button"
               className="btn-soft !min-h-[44px] !min-w-[44px] !px-3"
@@ -205,10 +271,11 @@ export function FacesOverTimeTab() {
 
           <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
             {weeks.flat().map((cell, idx) => {
-              if (!cell.day || cell.dayNumber === null) {
+              if (!cell.day || cell.dayNumber === null || (startDate && cell.day < startDate)) {
                 return <div key={`pad-${idx}`} aria-hidden="true" className="min-h-[44px] sm:min-h-[52px]" />
               }
-              const hasAny = Boolean(cell.mine || cell.theirs)
+              const dayStrip = stripByDay.get(cell.day)
+              const hasAny = Boolean(cell.mine || cell.theirs || dayStrip)
               const tone = cell.bothConfirmed
                 ? 'cal-done'
                 : cell.anyConfirmed
@@ -243,6 +310,9 @@ export function FacesOverTimeTab() {
                   <span className={`font-heading text-xs font-semibold leading-none sm:text-sm ${hasAny ? 'text-ink' : 'text-ink-soft'}`}>
                     {cell.dayNumber}
                   </span>
+                  {dayStrip?.photo_path && (
+                    <span className="text-[10px] leading-none" aria-label="Saved photo strip">📸</span>
+                  )}
                   <span className="flex items-center justify-center gap-1" aria-hidden="true">
                     <span
                       data-dot="me"
@@ -299,6 +369,28 @@ export function FacesOverTimeTab() {
         size={selectedHasLivePhoto ? 'media' : 'default'}
       >
         <div className="flex flex-col gap-4">
+          {selectedStrip?.photo_path && (
+            <div className="flex flex-col gap-2 rounded-2xl bg-card p-4 shadow-soft">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-heading text-base font-semibold">Our photo booth strip 📸</p>
+                <button
+                  type="button"
+                  onClick={() => void deleteStrip(selectedStrip)}
+                  className="btn-soft !min-h-[34px] !px-3 text-xs"
+                >
+                  Delete strip
+                </button>
+              </div>
+              <SignedImage
+                bucket="memories"
+                path={selectedStrip.photo_path}
+                alt={`Our photo booth strip on ${selectedStrip.day}`}
+                fit="contain"
+                expandable
+                downloadName={`our-strip-${selectedStrip.day}.jpg`}
+              />
+            </div>
+          )}
           {selectedRows.map((r) => {
             const who = nameFor(r.author_id)
             const exp = expiryInfo(r.image_expires_at)
@@ -346,6 +438,38 @@ export function FacesOverTimeTab() {
             )
           })}
         </div>
+      </Sheet>
+
+      <Sheet open={flipOpen} onClose={() => setFlipOpen(false)} title="Play our faces 📸" size="media">
+        {allStrips.length > 0 && (
+          <div className="flex flex-col items-center gap-3">
+            <SignedImage
+              bucket="memories"
+              path={allStrips[flipIdx % allStrips.length].photo_path!}
+              alt={`Photo strip from ${allStrips[flipIdx % allStrips.length].day}`}
+              fit="contain"
+            />
+            <p className="font-heading text-sm font-semibold text-ink">
+              {formatShortDate(allStrips[flipIdx % allStrips.length].day)} · {flipIdx + 1} of {allStrips.length}
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="btn-soft text-xs"
+                onClick={() => setFlipIdx((i) => (i - 1 + allStrips.length) % allStrips.length)}
+              >
+                ‹ Prev
+              </button>
+              <button
+                type="button"
+                className="btn-soft text-xs"
+                onClick={() => setFlipIdx((i) => (i + 1) % allStrips.length)}
+              >
+                Next ›
+              </button>
+            </div>
+          </div>
+        )}
       </Sheet>
     </div>
   )

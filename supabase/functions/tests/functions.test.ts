@@ -412,6 +412,9 @@ describe('cleanup-selfies', () => {
       orphanedBucketPhotos: 0,
       orphanedAdventurePhotos: 0,
       orphanedAvatarPhotos: 0,
+      orphanedStripPhotos: 0,
+      orphanedSurprisePhotos: 0,
+      orphanedDoodlePhotos: 0,
     })
     expect(h.state.removed).toEqual([])
     expect(h.state.rpcCalls).toContain('purge_deleted_notes')
@@ -435,11 +438,16 @@ describe('cleanup-selfies', () => {
       orphanedBucketPhotos: 0,
       orphanedAdventurePhotos: 0,
       orphanedAvatarPhotos: 0,
+      orphanedStripPhotos: 0,
+      orphanedSurprisePhotos: 0,
+      orphanedDoodlePhotos: 0,
     })
     expect(h.state.removed).toEqual([{ bucket: 'selfies', paths: ['A/d/a.jpg', 'B/d/b.jpg'] }])
     const pending = h.state.updates.find((u) => u.ids.includes('1'))!
     const confirmed = h.state.updates.find((u) => u.ids.includes('2'))!
-    expect(pending.patch).toMatchObject({ storage_path: null, status: 'retry' })
+    // S-16: pending selfies stay 'pending' for 24h after photo expires so partner can still confirm.
+    expect(pending.patch).toMatchObject({ storage_path: null })
+    expect(pending.patch).not.toHaveProperty('status')
     expect(confirmed.patch).toMatchObject({ storage_path: null })
     expect(confirmed.patch).not.toHaveProperty('status')
   })
@@ -490,6 +498,9 @@ describe('cleanup-selfies', () => {
       orphanedBucketPhotos: 0,
       orphanedAdventurePhotos: 0,
       orphanedAvatarPhotos: 0,
+      orphanedStripPhotos: 0,
+      orphanedSurprisePhotos: 0,
+      orphanedDoodlePhotos: 0,
     })
     expect(h.state.removed).toEqual([
       { bucket: 'voice', paths: ['capsules/A/orphan-cap-voice.webm'] },
@@ -596,6 +607,9 @@ describe('cleanup-selfies', () => {
       orphanedBucketPhotos: 1,
       orphanedAdventurePhotos: 1,
       orphanedAvatarPhotos: 1,
+      orphanedStripPhotos: 0,
+      orphanedSurprisePhotos: 0,
+      orphanedDoodlePhotos: 0,
     })
     expect(h.state.removed).toEqual([
       { bucket: 'selfies', paths: ['A/2026-12-10/orphan-old.jpg'] },
@@ -963,6 +977,10 @@ describe('notify-due', () => {
         onThisDayNotified: 0,
         quietSummariesSent: 0,
         eveningNudgesSent: 0,
+        selfiesReminded: 0,
+        promisesReminded: 0,
+        specialDatesReminded: 0,
+        datePlansReminded: 0,
         deferredQuiet: 0,
         pruned: 0,
       })
@@ -996,6 +1014,10 @@ describe('notify-due', () => {
           onThisDayNotified: 0,
           quietSummariesSent: 0,
           eveningNudgesSent: 0,
+          selfiesReminded: 0,
+          promisesReminded: 0,
+          specialDatesReminded: 0,
+          datePlansReminded: 0,
           deferredQuiet: 1,
           pruned: 0,
         })
@@ -1047,6 +1069,10 @@ describe('notify-due', () => {
         onThisDayNotified: 1,
         quietSummariesSent: 0,
         eveningNudgesSent: 0,
+        selfiesReminded: 0,
+        promisesReminded: 0,
+        specialDatesReminded: 0,
+        datePlansReminded: 0,
         deferredQuiet: 0,
         pruned: 0,
       })
@@ -1151,7 +1177,7 @@ describe('notify-due', () => {
     for (const key of [
       'quiz: true',
       'thisOrThat: true',
-      'trivia: true',
+      'playlist: true',
       'bucketList: true',
       'adventureWheel: true',
       'goalsGarden: true',
@@ -1176,7 +1202,7 @@ describe('notify-due', () => {
     const sendPushItems = parseMap(sendPush, 'DEFAULT_ITEM_BY_TYPE')
     const sharedPush = parseMap(shared, 'DEFAULT_PUSH_BY_TYPE')
     const sendPushPush = parseMap(sendPush, 'DEFAULT_PUSH_BY_TYPE')
-    expect(Object.keys(sharedItems)).toHaveLength(30)
+    expect(Object.keys(sharedItems)).toHaveLength(31)
     expect(sendPushItems).toEqual(sharedItems)
     expect(sendPushPush).toEqual(sharedPush)
 

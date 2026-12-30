@@ -89,12 +89,12 @@ describe('KnowMeQuizTab', () => {
     expect(container.textContent).toContain('Match! 💞')
     expect(container.textContent).toContain('Hot chai')
     expect(container.textContent).toContain('Saving your spot until Moonie')
-    const stickerBtn = container.querySelector('button[aria-label="React with 🥰"]') as HTMLButtonElement
+    const stickerBtn = container.querySelector('button[aria-label="React to this"]') as HTMLButtonElement
     expect(stickerBtn).not.toBeNull()
     await act(async () => {
       stickerBtn.click()
     })
-    expect(stickerBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(stickerBtn.getAttribute('aria-expanded')).toBe('true')
 
     // Mode-scoped draft: typing in About me for q2 must NOT bleed into Guess Moonie
     const aboutMeQ1 = container.querySelector('#quiz-input-about-me-q1')

@@ -9,6 +9,11 @@ interface ImageLightboxProps {
   src: string
   alt: string
   filename: string
+  caption?: string | null
+  hearted?: boolean
+  onToggleHeart?: () => void
+  onPrev?: () => void
+  onNext?: () => void
   onClose: () => void
 }
 
@@ -16,10 +21,22 @@ const CLOSE_MS = 180
 const REDUCED_CLOSE_MS = 120
 
 /** Full-screen accessible image lightbox with Save to device, backdrop dismissal, and smooth transitions. */
-export function ImageLightbox({ open, src, alt, filename, onClose }: ImageLightboxProps) {
+export function ImageLightbox({
+  open,
+  src,
+  alt,
+  filename,
+  caption,
+  hearted,
+  onToggleHeart,
+  onPrev,
+  onNext,
+  onClose,
+}: ImageLightboxProps) {
   const { show } = useToast()
   const [closing, setClosing] = useState(false)
   const [saving, setSaving] = useState(false)
+  const swipeStartRef = useRef<number | null>(null)
 
   const closeBtnRef = useRef<HTMLButtonElement>(null)
   const saveBtnRef = useRef<HTMLButtonElement>(null)
@@ -89,6 +106,14 @@ export function ImageLightbox({ open, src, alt, filename, onClose }: ImageLightb
         requestClose()
         return
       }
+      if (e.key === 'ArrowLeft' && onPrev) {
+        onPrev()
+        return
+      }
+      if (e.key === 'ArrowRight' && onNext) {
+        onNext()
+        return
+      }
       if (e.key === 'Tab') {
         const focusables = [closeBtnRef.current, saveBtnRef.current].filter(
           (el): el is HTMLButtonElement => Boolean(el && !el.disabled),
@@ -114,7 +139,7 @@ export function ImageLightbox({ open, src, alt, filename, onClose }: ImageLightb
       clearCloseTimer()
       previous?.focus()
     }
-  }, [open, requestClose, clearCloseTimer])
+  }, [open, requestClose, clearCloseTimer, onPrev, onNext])
 
   async function handleSave() {
     if (saving) return
@@ -162,7 +187,32 @@ export function ImageLightbox({ open, src, alt, filename, onClose }: ImageLightb
         </button>
       </div>
 
-      <div className="pointer-events-none flex min-h-0 w-full flex-1 items-center justify-center">
+      <div
+        className="pointer-events-none flex min-h-0 w-full flex-1 items-center justify-center gap-2"
+        onPointerDown={(e) => {
+          swipeStartRef.current = e.clientX
+        }}
+        onPointerUp={(e) => {
+          if (swipeStartRef.current === null) return
+          const dx = e.clientX - swipeStartRef.current
+          swipeStartRef.current = null
+          if (dx > 60 && onPrev) onPrev()
+          if (dx < -60 && onNext) onNext()
+        }}
+      >
+        {onPrev && (
+          <button
+            type="button"
+            aria-label="Previous photo"
+            onClick={(e) => {
+              e.stopPropagation()
+              onPrev()
+            }}
+            className="btn-soft pointer-events-auto !min-h-[44px] !min-w-[44px] !px-2 shadow-lift"
+          >
+            ←
+          </button>
+        )}
         <img
           src={src}
           alt={alt}
@@ -171,21 +221,52 @@ export function ImageLightbox({ open, src, alt, filename, onClose }: ImageLightb
             closing ? 'lightbox-img-out' : 'lightbox-img-in'
           }`}
         />
+        {onNext && (
+          <button
+            type="button"
+            aria-label="Next photo"
+            onClick={(e) => {
+              e.stopPropagation()
+              onNext()
+            }}
+            className="btn-soft pointer-events-auto !min-h-[44px] !min-w-[44px] !px-2 shadow-lift"
+          >
+            →
+          </button>
+        )}
       </div>
 
-      <div className="pointer-events-none flex w-full shrink-0 items-center justify-center">
-        <button
-          ref={saveBtnRef}
-          type="button"
-          disabled={saving}
-          onClick={(e) => {
-            e.stopPropagation()
-            void handleSave()
-          }}
-          className="btn-primary pointer-events-auto shadow-lift"
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </button>
+      <div className="pointer-events-none flex w-full shrink-0 flex-col items-center gap-2">
+        {caption && (
+          <p className="max-w-lg text-center font-hand text-2xl text-white drop-shadow">{caption}</p>
+        )}
+        <div className="flex items-center gap-2">
+          {onToggleHeart && (
+            <button
+              type="button"
+              aria-pressed={Boolean(hearted)}
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggleHeart()
+              }}
+              className="btn-soft pointer-events-auto shadow-lift"
+            >
+              {hearted ? '💗 Kept' : '🤍 Heart'}
+            </button>
+          )}
+          <button
+            ref={saveBtnRef}
+            type="button"
+            disabled={saving}
+            onClick={(e) => {
+              e.stopPropagation()
+              void handleSave()
+            }}
+            className="btn-primary pointer-events-auto shadow-lift"
+          >
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+        </div>
       </div>
     </div>,
     document.body,

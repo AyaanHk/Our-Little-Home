@@ -18,7 +18,8 @@ import { formatShortDate } from '../../lib/time'
 import { useLoad } from '../../lib/useLoad'
 import { softHaptic } from '../../lib/world'
 
-const GOAL_COLUMNS = 'id, created_at, created_by, title, target, progress, plant_type, stage, completed_at'
+const GOAL_COLUMNS =
+  'id, created_at, created_by, title, target, progress, plant_type, stage, completed_at, auto_water, target_date, steps, last_watered_a, last_watered_b'
 
 function PlantIllustration({ type, stage }: { type: GoalPlantType | null; stage: number }) {
   const petalColor: Record<GoalPlantType, string> = {
@@ -141,6 +142,12 @@ export function GoalsGardenTab() {
   const [title, setTitle] = useState('')
   const [plantType, setPlantType] = useState<GoalPlantType>('tulip')
   const [target, setTarget] = useState('10')
+  const [autoWater, setAutoWater] = useState(false)
+  const [targetDate, setTargetDate] = useState('')
+  const [editingGoal, setEditingGoal] = useState<GoalRow | null>(null)
+  const [editTitle, setEditTitle] = useState('')
+  const [editTargetDate, setEditTargetDate] = useState('')
+  const [editAutoWater, setEditAutoWater] = useState(false)
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -198,6 +205,13 @@ export function GoalsGardenTab() {
       }
       show({
         message: justBloomed ? `🌸 "${goal.title}" bloomed into a flower!` : `Watered "${goal.title}" 🌱`,
+        actionLabel: 'Undo',
+        durationMs: 10_000,
+        onAction: () => {
+          void supabase
+            .rpc('unwater_goal', { p_goal_id: goal.id })
+            .then(() => Promise.all([loaded.reload(), refresh()]))
+        },
       })
       if (justBloomed) {
         void sendPushNotice({
@@ -214,7 +228,8 @@ export function GoalsGardenTab() {
         queueWater()
         return
       }
-      show({ message: SAVE_PROBLEM })
+      const msg = (err as { message?: string } | null)?.message ?? ''
+      show({ message: /hour/i.test(msg) ? 'This plant just had a drink — try again in an hour 🌱' : SAVE_PROBLEM })
     } finally {
       setWateringId(null)
     }
@@ -241,10 +256,14 @@ export function GoalsGardenTab() {
         plant_type: plantType,
         target: numTarget,
         progress: 0,
+        auto_water: autoWater,
+        target_date: targetDate || null,
       })
       if (error) throw error
       setTitle('')
       setTarget('10')
+      setAutoWater(false)
+      setTargetDate('')
       setSheetOpen(false)
       softHaptic()
       show({ message: 'Planted a new seed! 🌱' })
@@ -254,6 +273,28 @@ export function GoalsGardenTab() {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function saveEditGoal(e: FormEvent) {
+    e.preventDefault()
+    if (!editingGoal || busy) return
+    setBusy(true)
+    const { error } = await supabase
+      .from('goals')
+      .update({
+        title: editTitle.trim().slice(0, 80) || editingGoal.title,
+        target_date: editTargetDate || null,
+        auto_water: editAutoWater,
+      })
+      .eq('id', editingGoal.id)
+    setBusy(false)
+    if (error) {
+      show({ message: SAVE_PROBLEM })
+      return
+    }
+    setEditingGoal(null)
+    show({ message: 'Goal updated 🌱' })
+    await loaded.reload()
   }
 
   async function deleteGoal(goal: GoalRow) {
@@ -291,7 +332,7 @@ export function GoalsGardenTab() {
         </button>
       </ModuleHeaderAction>
       <p className="px-1 text-sm text-ink-soft">
-        Confirmed daily selfies automatically water every active plant — or tap Water whenever you make progress!
+        Our garden grows when we show up for each other 🌱 — or tap Water whenever you make progress!
       </p>
 
       {/* Active plants */}
@@ -333,6 +374,18 @@ export function GoalsGardenTab() {
                     onClick={() => void waterGoal(goal)}
                   >
                     {wateringId === goal.id ? 'Watering…' : 'Water 🌱'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-soft !min-h-[44px] !px-3 text-xs"
+                    onClick={() => {
+                      setEditingGoal(goal)
+                      setEditTitle(goal.title)
+                      setEditTargetDate(goal.target_date ?? '')
+                      setEditAutoWater(Boolean(goal.auto_water))
+                    }}
+                  >
+                    Edit
                   </button>
                   {goal.created_by === meId &&
                     (confirmDeleteId === goal.id ? (
@@ -455,6 +508,33 @@ export function GoalsGardenTab() {
             </div>
           </div>
 
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-semibold text-ink">How should it grow?</span>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                aria-pressed={autoWater}
+                onClick={() => setAutoWater(true)}
+                className={autoWater ? 'btn-primary !px-3 text-xs' : 'btn-soft !px-3 text-xs'}
+              >
+                Grows when we show up for each other
+              </button>
+              <button
+                type="button"
+                aria-pressed={!autoWater}
+                onClick={() => setAutoWater(false)}
+                className={!autoWater ? 'btn-primary !px-3 text-xs' : 'btn-soft !px-3 text-xs'}
+              >
+                Grows when we do it
+              </button>
+            </div>
+          </div>
+
+          <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
+            Target date (optional)
+            <input type="date" className="field" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
+          </label>
+
           {formError && (
             <p role="alert" className="text-sm font-semibold text-primary">
               {formError}
@@ -468,6 +548,27 @@ export function GoalsGardenTab() {
             <button type="submit" disabled={busy} className="btn-primary">
               {busy ? 'Planting…' : 'Plant seed 🌱'}
             </button>
+          </div>
+        </form>
+      </Sheet>
+
+      <Sheet open={Boolean(editingGoal)} onClose={() => setEditingGoal(null)} title="Edit goal">
+        <form className="flex flex-col gap-3" onSubmit={(e) => void saveEditGoal(e)}>
+          <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
+            Goal name
+            <input className="field" maxLength={80} required value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
+            Target date (optional)
+            <input type="date" className="field" value={editTargetDate} onChange={(e) => setEditTargetDate(e.target.value)} />
+          </label>
+          <label className="flex min-h-[40px] items-center gap-2 text-sm font-semibold text-ink">
+            <input type="checkbox" checked={editAutoWater} onChange={(e) => setEditAutoWater(e.target.checked)} className="h-4 w-4 accent-[var(--primary)]" />
+            Grows when we both show up
+          </label>
+          <div className="flex gap-2">
+            <button type="submit" disabled={busy} className="btn-primary">Save</button>
+            <button type="button" className="btn-soft" onClick={() => setEditingGoal(null)}>Cancel</button>
           </div>
         </form>
       </Sheet>

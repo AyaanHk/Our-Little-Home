@@ -108,9 +108,14 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+const QUIZ_STOP_WORDS = new Set([
+  'the', 'a', 'an', 'my', 'your', 'our', 'me', 'you', 'i', 'we', 'us', 'it', 'is',
+  'and', 'or', 'to', 'of', 'in', 'on', 'at', 'with', 'for', 'when', 'that', 'this',
+])
+
 /**
- * Checks whether a quiz guess matches the real answer without letting tiny
- * single-letter/two-letter substrings (like "a" or "i") count as a false match.
+ * Checks whether a quiz guess matches the real answer without letting stop words
+ * (like "the" or "your") or tiny substrings trigger a false match (C-09).
  */
 export function isQuizAnswerMatch(real: string | null | undefined, guess: string | null | undefined): boolean {
   const realNorm = normalizeAnswerText(real)
@@ -119,14 +124,26 @@ export function isQuizAnswerMatch(real: string | null | undefined, guess: string
   if (realNorm === guessNorm) return true
   if (realNorm.length < 3 || guessNorm.length < 3) return false
 
-  const [shorter, longer] = realNorm.length <= guessNorm.length ? [realNorm, guessNorm] : [guessNorm, realNorm]
-  const boundaryRe = new RegExp(`(^|\\s)${escapeRegExp(shorter)}(\\s|$)`)
-  if (boundaryRe.test(longer)) return true
+  const realMeaningful = Array.from(
+    new Set(realNorm.split(' ').filter((t) => t && !QUIZ_STOP_WORDS.has(t))),
+  )
+  const guessMeaningful = Array.from(
+    new Set(guessNorm.split(' ').filter((t) => t && !QUIZ_STOP_WORDS.has(t))),
+  )
+  if (realMeaningful.length === 0 || guessMeaningful.length === 0) return false
 
-  const realTokens = Array.from(new Set(realNorm.split(' ').filter(Boolean)))
-  const guessTokens = Array.from(new Set(guessNorm.split(' ').filter(Boolean)))
-  const shorterTokens = realTokens.length <= guessTokens.length ? realTokens : guessTokens
-  const longerSet = new Set(realTokens.length <= guessTokens.length ? guessTokens : realTokens)
+  const realClean = realMeaningful.join(' ')
+  const guessClean = guessMeaningful.join(' ')
+  if (realClean === guessClean) return true
+
+  const [shorter, longer] = realClean.length <= guessClean.length ? [realClean, guessClean] : [guessClean, realClean]
+  if (shorter.length >= 3) {
+    const boundaryRe = new RegExp(`(^|\\s)${escapeRegExp(shorter)}(\\s|$)`)
+    if (boundaryRe.test(longer)) return true
+  }
+
+  const shorterTokens = realMeaningful.length <= guessMeaningful.length ? realMeaningful : guessMeaningful
+  const longerSet = new Set(realMeaningful.length <= guessMeaningful.length ? guessMeaningful : realMeaningful)
   const overlap = shorterTokens.filter((t) => longerSet.has(t))
   const hasMeaningfulToken = overlap.some((t) => t.length >= 3)
   return hasMeaningfulToken && overlap.length / Math.max(1, shorterTokens.length) >= 0.5

@@ -5,6 +5,7 @@ export const ORB_SHAPES: OrbShape[] = ['round', 'cloud', 'flower', 'star', 'hear
 const NAMED: Record<string, string> = {
   blush: '#FFD6E0', rose: '#F4A6BC', berry: '#E8799A', lavender: '#E4D9FF',
   periwinkle: '#B9B4F5', butter: '#FFF1B8', peach: '#FFD9C0', mint: '#D4F1E4', sky: '#CFE8FF',
+  flirty: '#F9B8CE', missing_you: '#C9C4F7', butterflies: '#FFE4A3', needy: '#F6CBE0',
 }
 
 /** A palette name or #RRGGBB becomes a fill colour. Anything else (or nothing) is null: "no mood shared yet". */

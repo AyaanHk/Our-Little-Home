@@ -3,6 +3,7 @@ import { PATHS } from './paths'
 import { flowerOptionFor } from './reachOut'
 import { badgeFor, unlockableMetaFor } from './surprises'
 import { todayIn, whenPhrase } from './time'
+import { DEFAULT_PET_NAME } from './usePetName'
 import { roomItemFor } from './world'
 
 export interface FeedItem {
@@ -28,6 +29,17 @@ const FEELINGS: Record<string, { emoji: string; label: string }> = {
   kiss: { emoji: '💋', label: 'a kiss' },
   'call-me': { emoji: '📞', label: 'a "call me"' },
   flower: { emoji: '💐', label: 'a flower' },
+  forehead_kiss: { emoji: '😘', label: 'a forehead kiss' },
+  cuddle: { emoji: '🫂', label: 'a cuddle' },
+  i_love_you: { emoji: '❤️', label: 'an "I love you"' },
+  good_morning: { emoji: '☀️', label: 'a good morning' },
+  goodnight_kiss: { emoji: '🌙', label: 'a goodnight kiss' },
+  so_cute: { emoji: '🥹', label: "a \"you're so cute\"" },
+  come_here: { emoji: '🫶', label: 'a "come here"' },
+  im_sorry: { emoji: '🤍', label: 'a gentle sorry' },
+  holding_you: { emoji: '💞', label: 'a warm hold' },
+  save_dance: { emoji: '💃', label: 'a dance invite' },
+  custom: { emoji: '💌', label: 'something sweet' },
 }
 
 const DEDUPE_WINDOW_MS = 60_000
@@ -54,7 +66,7 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
     ms: Date.parse(f.created_at),
   }))
 
-  const petName = d.pet?.name?.trim() || 'Biscuit'
+  const petName = d.pet?.name?.trim() || DEFAULT_PET_NAME
 
   for (const e of d.events) {
     if (!isTodayIso(e.created_at)) continue
@@ -289,6 +301,21 @@ export function buildFeed(d: CornerData | null, names: Record<string, string>, m
       const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
       const text = title ? `We did this: ${title}` : 'Finished an adventure together!'
       items.push({ key: `event-${e.id}`, emoji: '🎡', text, to: PATHS.adventureWheel })
+      continue
+    }
+
+    if (e.type === 'playlist_added') {
+      const who = (e.actor_id && names[e.actor_id]) || 'Your love'
+      const title = typeof e.payload?.title === 'string' ? e.payload.title.trim() : ''
+      const text =
+        e.actor_id === meId
+          ? title
+            ? `You added a song for us: ${title}`
+            : 'You added a song for us'
+          : title
+            ? `${who} added a song for us: ${title}`
+            : `${who} added a song for us`
+      items.push({ key: `event-${e.id}`, emoji: '🎵', text, to: '/our-little-world/our-playlist' })
     }
   }
 

@@ -10,6 +10,8 @@ import { sendPushNotice } from '../../lib/notifications'
 import { PATHS } from '../../lib/paths'
 import { supabase } from '../../lib/supabase'
 import { formatShortDate, todayIn } from '../../lib/time'
+import { DraftRestoredBanner } from '../../components/DraftRestoredBanner'
+import { useDraft } from '../../lib/useDraft'
 import { useLoad } from '../../lib/useLoad'
 
 interface TodaysQuestion {
@@ -60,14 +62,15 @@ export function QuestionTab() {
   const { data: corner, refresh } = useCornerData()
   const { show } = useToast()
 
-  const [answerText, setAnswerText] = useState('')
+  const [answerText, setAnswerText, clearAnswerDraft, answerRestoredAt] = useDraft('daily-question', '')
   const [newQuestion, setNewQuestion] = useState('')
   const [busyAnswer, setBusyAnswer] = useState(false)
   const [busyQuestion, setBusyQuestion] = useState(false)
   const [archiveLimit, setArchiveLimit] = useState(5)
+  const [archiveSearch, setArchiveSearch] = useState('')
 
   const day = corner?.day ?? (profile ? todayIn(profile.timezone) : '')
-  const otherName = preferredName(other, 'the other person')
+  const otherName = preferredName(other, 'your love')
   const cachedQuestionRef = useRef<{ day: string; question: TodaysQuestion } | null>(null)
 
   const todayLoad = useLoad<TodayData>(
@@ -156,7 +159,7 @@ export function QuestionTab() {
       show({ message: SAVE_PROBLEM })
       return
     }
-    setAnswerText('')
+    clearAnswerDraft()
     void sendPushNotice({
       type: 'questions',
       title: `${preferredName(profile, 'Someone')} answered today's question 💭`,
@@ -183,7 +186,16 @@ export function QuestionTab() {
   }
 
   const archive = archiveLoad.data ?? []
-  const visibleArchive = archive.slice(0, archiveLimit)
+  const needle = archiveSearch.trim().toLowerCase()
+  const filteredArchive = needle
+    ? archive.filter(
+        (e) =>
+          e.question_text.toLowerCase().includes(needle) ||
+          (e.myAnswer ?? '').toLowerCase().includes(needle) ||
+          (e.otherAnswer ?? '').toLowerCase().includes(needle),
+      )
+    : archive
+  const visibleArchive = filteredArchive.slice(0, archiveLimit)
 
   return (
     <div className="flex flex-col gap-5">
@@ -207,6 +219,7 @@ export function QuestionTab() {
 
           {!myAnswer ? (
             <form onSubmit={submitAnswer} className="flex flex-col gap-3">
+              <DraftRestoredBanner restoredAt={answerRestoredAt} onStartFresh={clearAnswerDraft} />
               <label className="flex flex-col gap-1 text-sm font-semibold">
                 Your answer
                 <textarea
@@ -258,16 +271,33 @@ export function QuestionTab() {
         </section>
       ) : null}
 
-      {/* Past questions archive */}
+      {/* Past questions archive (S-14: searchable) */}
       <section aria-label="Past questions" className="card flex flex-col gap-3">
-        <h2 className="text-xl font-semibold">Past questions</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-semibold">Past questions</h2>
+          {archive.length > 0 && (
+            <input
+              type="search"
+              value={archiveSearch}
+              onChange={(e) => {
+                setArchiveSearch(e.target.value)
+                setArchiveLimit(5)
+              }}
+              placeholder="Search past answers…"
+              aria-label="Search past answers"
+              className="field min-h-[38px] max-w-[240px] py-1 text-sm"
+            />
+          )}
+        </div>
         {archiveLoad.failed && !archiveLoad.data ? (
           <LoadError onRetry={() => void archiveLoad.reload()} />
         ) : (
           <>
             {archiveLoad.failed && <LoadError compact onRetry={() => void archiveLoad.reload()} />}
-            {archive.length === 0 ? (
-              <p className="text-ink-soft">Past questions will collect here day by day.</p>
+            {filteredArchive.length === 0 ? (
+              <p className="text-ink-soft">
+                {needle ? 'No past answers match that search.' : 'Past questions will collect here day by day.'}
+              </p>
             ) : (
               <>
                 <ul className="flex flex-col gap-3">
@@ -296,7 +326,7 @@ export function QuestionTab() {
                     </li>
                   ))}
                 </ul>
-                {archive.length > archiveLimit && (
+                {filteredArchive.length > archiveLimit && (
                   <button
                     type="button"
                     className="btn-soft self-start text-sm"

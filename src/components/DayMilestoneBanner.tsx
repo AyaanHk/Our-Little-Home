@@ -12,7 +12,7 @@ interface FirstNoteRow {
   created_at: string
 }
 
-export const DAY_MILESTONES = [50, 100, 200, 365] as const
+export const DAY_MILESTONES = [7, 14, 30, 50, 100, 111, 200, 222, 333, 365, 500, 1000] as const
 
 function copyForMilestone(info: DayMilestoneInfo, petName: string): { title: string; subtitle: string } {
   if (info.kind === 'anniversary') {

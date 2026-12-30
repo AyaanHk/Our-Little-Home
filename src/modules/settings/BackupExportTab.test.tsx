@@ -80,7 +80,7 @@ describe('BackupExportTab', () => {
     })
 
     expect(container.textContent).toContain('Export our memories & media (.zip)')
-    expect(container.textContent).toContain('without any website settings')
+    expect(container.textContent).toContain('Just our words, photos and voices')
     expect(container.textContent).toContain('monthly keepsake snapshot')
 
     const btn = Array.from(container.querySelectorAll('button')).find((b) =>

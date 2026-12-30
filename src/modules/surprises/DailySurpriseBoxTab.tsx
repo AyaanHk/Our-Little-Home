@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
@@ -6,6 +6,7 @@ import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
+import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
@@ -56,6 +57,13 @@ export function DailySurpriseBoxTab() {
   const [unwrapping, setUnwrapping] = useState(false)
   const [dareBusy, setDareBusy] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const [hiddenSpots, setHiddenSpots] = useState<string[]>([])
+  const [foundSurprise, setFoundSurprise] = useState<{ body?: string | null; spot?: string } | null>(null)
+  const [hideSheetOpen, setHideSheetOpen] = useState(false)
+  const [hideBody, setHideBody] = useState('')
+  const [hideSpot, setHideSpot] = useState<'box' | 'window' | 'mailbox' | 'collar'>('box')
+  const [hideDay, setHideDay] = useState('')
+  const [hideBusy, setHideBusy] = useState(false)
   const unwrapTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -77,7 +85,54 @@ export function DailySurpriseBoxTab() {
     useCallback(() => fetchSurprises(), []),
     `daily-surprises|${meId}`,
   )
-  useRealtimeTables(['daily_surprises'], load.reload)
+  useRealtimeTables(['daily_surprises', 'planted_surprises'], load.reload)
+
+  useEffect(() => {
+    if (!meId) return
+    let alive = true
+    void supabase.rpc('has_hidden_surprise_today', { p_day: today }).then(({ data, error }) => {
+      if (!alive || error || !data || typeof data !== 'object') return
+      const spots = (data as { spots?: unknown }).spots
+      setHiddenSpots(Array.isArray(spots) ? spots.map(String) : [])
+    })
+    return () => {
+      alive = false
+    }
+  }, [meId, today])
+
+  async function submitHiddenSurprise(e: FormEvent) {
+    e.preventDefault()
+    if (!otherId || !hideBody.trim() || hideBusy) return
+    setHideBusy(true)
+    const { error } = await supabase.from('planted_surprises').insert({
+      for_id: otherId,
+      kind: 'words',
+      body: hideBody.trim().slice(0, 500),
+      spot: hideSpot,
+      on_day: hideDay || null,
+    })
+    setHideBusy(false)
+    if (error) {
+      toast.show({ message: SAVE_PROBLEM })
+      return
+    }
+    setHideBody('')
+    setHideDay('')
+    setHideSheetOpen(false)
+    toast.show({ message: `Hid a secret surprise for ${otherName} 🎁` })
+  }
+
+  async function openHiddenSpot(spot: string) {
+    const { data, error } = await supabase.rpc('find_planted_surprise', { p_spot: spot, p_day: today })
+    if (error || !data) {
+      toast.show({ message: 'It already slipped away — check again tomorrow!' })
+      return
+    }
+    setFoundSurprise(data as { body?: string | null; spot?: string })
+    setHiddenSpots((prev) => prev.filter((s) => s !== spot))
+    playSoftSound('open')
+    softHaptic()
+  }
 
   const rows = load.data ?? []
   const todayRow = rows.find((r) => r.day === today) ?? null
@@ -161,6 +216,51 @@ export function DailySurpriseBoxTab() {
 
   return (
     <div className="flex flex-col gap-5">
+      {hiddenSpots.length > 0 && (
+        <section className="card flex flex-wrap items-center justify-between gap-2 bg-paper-tint">
+          <div>
+            <p className="font-heading text-base font-semibold text-ink">
+              Someone hid something in our home 👀
+            </p>
+            <p className="text-xs text-ink-soft">Tap a glowing spot to open your secret surprise!</p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {hiddenSpots.map((spot) => (
+              <button
+                key={spot}
+                type="button"
+                onClick={() => void openHiddenSpot(spot)}
+                className="btn-primary !min-h-[38px] !px-3 text-xs"
+              >
+                {spot === 'window' ? '🪟 Window' : spot === 'mailbox' ? '📬 Mailbox' : spot === 'collar' ? '🐾 Collar' : '🎁 Box'}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {foundSurprise && (
+        <section className="card flex flex-col items-center gap-2 bg-paper-tint p-5 text-center">
+          <span className="pill text-xs font-semibold text-primary">Secret surprise found! 🎁</span>
+          <p className="font-hand text-2xl text-ink">{foundSurprise.body || 'Made just for you 💗'}</p>
+          <button type="button" onClick={() => setFoundSurprise(null)} className="btn-soft !min-h-[36px] !px-3 text-xs">
+            Tuck away
+          </button>
+        </section>
+      )}
+
+      {otherId && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => setHideSheetOpen(true)}
+            className="btn-soft !min-h-[38px] !px-3 text-xs font-semibold"
+          >
+            Hide a surprise for {otherName} 🎁
+          </button>
+        </div>
+      )}
+
       {!openedByMe ? (
         <section className="surprise-box-stage mx-auto w-full max-w-2xl gap-4 text-center">
           <div className={`relative inline-flex items-center justify-center ${unwrapping ? 'surprise-box-unwrapping' : ''}`}>
@@ -316,6 +416,43 @@ export function DailySurpriseBoxTab() {
           </ul>
         )}
       </section>
+
+      <Sheet open={hideSheetOpen} onClose={() => setHideSheetOpen(false)} title={`Hide a surprise for ${otherName}`}>
+        <form onSubmit={(e) => void submitHiddenSurprise(e)} className="flex flex-col gap-3">
+          <p className="text-xs text-ink-soft">
+            {otherName} won&apos;t see this exists until they find it on the day you choose.
+          </p>
+          <textarea
+            maxLength={500}
+            required
+            value={hideBody}
+            onChange={(e) => setHideBody(e.target.value)}
+            placeholder="Write a secret sweet note or dare…"
+            className="field min-h-[90px] font-hand text-xl"
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {(['box', 'window', 'mailbox', 'collar'] as const).map((spot) => (
+              <button
+                key={spot}
+                type="button"
+                aria-pressed={hideSpot === spot}
+                onClick={() => setHideSpot(spot)}
+                className={`pill !min-h-[38px] !px-3.5 text-xs font-semibold ${hideSpot === spot ? 'pill-active' : ''}`}
+              >
+                {spot === 'window' ? '🪟 Window' : spot === 'mailbox' ? '📬 Mailbox' : spot === 'collar' ? '🐾 Pup collar' : '🎁 Surprise box'}
+              </button>
+            ))}
+          </div>
+          <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
+            Reveal on day (optional)
+            <input type="date" className="field text-sm" value={hideDay} onChange={(e) => setHideDay(e.target.value)} />
+          </label>
+          <div className="flex gap-2">
+            <button type="submit" disabled={hideBusy} className="btn-primary">Hide it 🤫</button>
+            <button type="button" onClick={() => setHideSheetOpen(false)} className="btn-soft">Cancel</button>
+          </div>
+        </form>
+      </Sheet>
     </div>
   )
 }

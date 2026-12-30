@@ -19,21 +19,65 @@ vi.mock('heic2any', () => ({
 
 const file = (name: string, type: string, bytes = 10) => new File([new Uint8Array(bytes)], name, { type })
 
-describe('prepareSelfie (no compression)', () => {
-  it('returns the very same file for JPEG, PNG and WebP', async () => {
-    for (const [n, t] of [['a.jpg', 'image/jpeg'], ['b.png', 'image/png'], ['c.webp', 'image/webp']]) {
-      const f = file(n, t, 4_000_000)
-      expect(await prepareSelfie(f)).toBe(f)
+describe('prepareSelfie (EXIF strip + 2048px cap, S-16 / D-3)', () => {
+  const mockCanvas = (w = 3000, h = 2000) => {
+    const origCreateImageBitmap = globalThis.createImageBitmap
+    const origGetContext = HTMLCanvasElement.prototype.getContext
+    const origToBlob = HTMLCanvasElement.prototype.toBlob
+    const drawImage = vi.fn()
+    globalThis.createImageBitmap = vi.fn(async () => ({
+      width: w,
+      height: h,
+      close: vi.fn(),
+    })) as unknown as typeof createImageBitmap
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
+      drawImage,
+    })) as unknown as typeof HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.toBlob = function (cb: BlobCallback) {
+      cb(new Blob(['stripped'], { type: 'image/jpeg' }))
+    }
+    return {
+      drawImage,
+      restore: () => {
+        globalThis.createImageBitmap = origCreateImageBitmap
+        HTMLCanvasElement.prototype.getContext = origGetContext
+        HTMLCanvasElement.prototype.toBlob = origToBlob
+      },
+    }
+  }
+
+  it('re-encodes JPEG, PNG and WebP through canvas to strip metadata and cap at 2048px', async () => {
+    const m = mockCanvas(4000, 3000)
+    try {
+      for (const [n, t] of [['a.jpg', 'image/jpeg'], ['b.png', 'image/png'], ['c.webp', 'image/webp']]) {
+        const f = file(n, t, 4_000_000)
+        const out = await prepareSelfie(f)
+        expect(out).not.toBe(f)
+        expect(out.type).toBe('image/jpeg')
+      }
+      expect(m.drawImage).toHaveBeenCalledTimes(3)
+    } finally {
+      m.restore()
     }
   })
-  it('converts iPhone HEIC to a JPEG', async () => {
-    const out = await prepareSelfie(file('IMG_0001.HEIC', 'image/heic'))
-    expect(out.type).toBe('image/jpeg')
-    expect(out.name).toBe('IMG_0001.jpg')
+  it('converts iPhone HEIC to a metadata-stripped JPEG', async () => {
+    const m = mockCanvas(1200, 1600)
+    try {
+      const out = await prepareSelfie(file('IMG_0001.HEIC', 'image/heic'))
+      expect(out.type).toBe('image/jpeg')
+      expect(out.name).toBe('IMG_0001.jpg')
+    } finally {
+      m.restore()
+    }
   })
   it('recognises HEIC by file name when the type is empty', async () => {
-    const out = await prepareSelfie(file('IMG_0002.heif', ''))
-    expect(out.type).toBe('image/jpeg')
+    const m = mockCanvas(1200, 1600)
+    try {
+      const out = await prepareSelfie(file('IMG_0002.heif', ''))
+      expect(out.type).toBe('image/jpeg')
+    } finally {
+      m.restore()
+    }
   })
   it('rejects non-image files with a friendly message', async () => {
     await expect(prepareSelfie(file('notes.pdf', 'application/pdf'))).rejects.toThrow(ImageError)

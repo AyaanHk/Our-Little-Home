@@ -18,13 +18,14 @@ export const DEFAULT_ITEM_BY_TYPE: Record<string, boolean> = {
   carePackages: true,
   pet: true,
   room: true,
+  playlist: true,
+  dates: true,
   capsules: true,
   timeline: true,
   corkboard: true,
   onThisDay: true,
   quiz: true,
   thisOrThat: true,
-  trivia: true,
   bucketList: true,
   adventureWheel: true,
   goalsGarden: true,
@@ -51,13 +52,14 @@ export const DEFAULT_PUSH_BY_TYPE: Record<string, boolean> = {
   carePackages: true,
   pet: false,
   room: false,
+  playlist: true,
+  dates: true,
   capsules: true,
   timeline: true,
   corkboard: true,
   onThisDay: true,
   quiz: true,
   thisOrThat: false,
-  trivia: true,
   bucketList: true,
   adventureWheel: false,
   goalsGarden: true,
@@ -82,7 +84,7 @@ export const ALLOWED_TYPES = new Set(Object.keys(DEFAULT_ITEM_BY_TYPE))
 
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/
 export const TAG_RE =
-  /^(note|promise|voice|letter|capsule|feeling|timeline|corkboard|quiz|tot|goal|bucket|adventure|wishlist|surprise|badge|unlock)-[a-zA-Z0-9-]{1,64}$/
+  /^(note|promise|voice|letter|capsule|feeling|timeline|corkboard|quiz|tot|mood|playlist|goal|bucket|adventure|wishlist|surprise|badge|unlock|date)-[a-zA-Z0-9-]{1,64}$/
 const ALLOWED_PUSH_HOST_RE =
   /^(fcm\.googleapis\.com|[a-z0-9-]+\.push\.services\.mozilla\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/i
 

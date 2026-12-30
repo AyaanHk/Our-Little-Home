@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { ModuleHeaderAction } from '../../app/ModuleRoute'
@@ -9,6 +9,8 @@ import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
+import { QUIZ_PUSH_COOLDOWN_MS, shouldSendThrottledPush } from '../../lib/pushThrottle'
+import { todayIn } from '../../lib/time'
 import { PATHS } from '../../lib/paths'
 import { matchThisOrThat, type ThisOrThatChoiceRow, type ThisOrThatPairRow } from '../../lib/play'
 import { supabase } from '../../lib/supabase'
@@ -42,6 +44,7 @@ export function ThisOrThatTab() {
 
   const [view, setView] = useState<'play' | 'all' | 'mismatches'>('play')
   const [cardIndex, setCardIndex] = useState(0)
+  const initializedIndexRef = useRef(false)
   const [pickingId, setPickingId] = useState<string | null>(null)
   const [burstPairId, setBurstPairId] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
@@ -77,6 +80,14 @@ export function ThisOrThatTab() {
   const pairs = useMemo(() => loaded.data?.pairs ?? [], [loaded.data?.pairs])
   const choices = useMemo(() => loaded.data?.choices ?? [], [loaded.data?.choices])
   const summary = useMemo(() => matchThisOrThat(pairs, choices, meId), [pairs, choices, meId])
+
+  // S-34: start on the first unanswered card once loaded
+  useEffect(() => {
+    if (initializedIndexRef.current || pairs.length === 0) return
+    initializedIndexRef.current = true
+    const firstUnanswered = pairs.findIndex((p) => !choices.some((c) => c.pair_id === p.id && c.user_id === meId))
+    if (firstUnanswered >= 0) setCardIndex(firstUnanswered)
+  }, [pairs, choices, meId])
   const mismatchPairs = useMemo(() => {
     return pairs.filter((pair) => {
       const list = choices.filter((c) => c.pair_id === pair.id)
@@ -132,15 +143,21 @@ export function ThisOrThatTab() {
         window.setTimeout(() => {
           setBurstPairId((cur) => (cur === pair.id ? null : cur))
         }, 1600)
+        // S-34: gently advance after a match celebration
+        window.setTimeout(() => {
+          setCardIndex((i) => (i + 1 < pairs.length ? i + 1 : i))
+        }, 1200)
       }
       show({ message: `Picked ${choice === 'a' ? pair.option_a : pair.option_b} ✨` })
-      void sendPushNotice({
-        type: 'thisOrThat',
-        title: `💞 ${myName} played This or That`,
-        body: `${pair.option_a} or ${pair.option_b}? Pick yours to reveal!`,
-        url: PATHS.thisOrThat,
-        tag: `tot-${pair.id}`,
-      })
+      if (shouldSendThrottledPush(`tot|${meId}`, QUIZ_PUSH_COOLDOWN_MS)) {
+        void sendPushNotice({
+          type: 'thisOrThat',
+          title: `💞 ${myName} is playing This or That`,
+          body: `${pair.option_a} or ${pair.option_b}? Pick yours to reveal!`,
+          url: PATHS.thisOrThat,
+          tag: `tot-${todayIn(profile?.timezone ?? 'UTC')}`,
+        })
+      }
       await Promise.all([loaded.reload(), refresh()])
     } catch {
       show({ message: SAVE_PROBLEM })
@@ -412,7 +429,7 @@ export function ThisOrThatTab() {
                   ))}
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   disabled={Boolean(mine) || pickingId === activePair.id}
@@ -420,8 +437,8 @@ export function ThisOrThatTab() {
                   onClick={() => void pick(activePair, 'a')}
                   className={
                     mine?.choice === 'a'
-                      ? 'btn-primary min-h-[72px] rounded-2xl px-5 text-lg'
-                      : 'btn-soft min-h-[72px] rounded-2xl px-5 text-lg'
+                      ? 'btn-primary min-h-[72px] rounded-2xl px-3 text-base sm:px-5 sm:text-lg'
+                      : 'btn-soft min-h-[72px] rounded-2xl px-3 text-base sm:px-5 sm:text-lg'
                   }
                 >
                   {activePair.option_a}
@@ -433,8 +450,8 @@ export function ThisOrThatTab() {
                   onClick={() => void pick(activePair, 'b')}
                   className={
                     mine?.choice === 'b'
-                      ? 'btn-primary min-h-[72px] rounded-2xl px-5 text-lg'
-                      : 'btn-soft min-h-[72px] rounded-2xl px-5 text-lg'
+                      ? 'btn-primary min-h-[72px] rounded-2xl px-3 text-base sm:px-5 sm:text-lg'
+                      : 'btn-soft min-h-[72px] rounded-2xl px-3 text-base sm:px-5 sm:text-lg'
                   }
                 >
                   {activePair.option_b}

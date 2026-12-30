@@ -253,7 +253,7 @@ export function CapsuleVaultTab() {
         </button>
       </ModuleHeaderAction>
       <p className="px-1 text-sm text-ink-soft">
-        Seal notes, photos, and voice clips until a future day. Locked by the database itself.
+        Seal notes, photos, and voice clips until a future day. Nobody can peek, not even you 🤫
       </p>
 
       {nothingYet && !loaded.loading && (

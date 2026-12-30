@@ -211,7 +211,8 @@ describe('SecretWishlistTab', () => {
     const btnLabels = (card: Element) => Array.from(card.querySelectorAll('button')).map((b) => b.textContent?.trim())
     expect(btnLabels(cards[0])).toEqual(['Reveal', 'Edit', 'Delete'])
     expect(btnLabels(cards[1])).toEqual(['Approve & complete ✓', 'Not yet'])
-    expect(btnLabels(cards[2])).toEqual(['Reveal'])
+    // S-39: old unrevealed private wish remains editable & deletable until revealed
+    expect(btnLabels(cards[2])).toEqual(['Reveal', 'Edit', 'Delete'])
     expect(btnLabels(cards[3])).toEqual([])
     expect(cards[3].textContent).toContain('Fulfilled ✓ 🎁')
 

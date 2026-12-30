@@ -23,6 +23,11 @@
   --line: var(--rose);
   --primary: #B34065;
   --on-primary: #ffffff;
+  --paper: #FFFDFB;
+  --paper-tint: #FFF1F4;
+  --paper-line: #F6D3DC;
+  --shadow-soft: 0 6px 20px -8px rgb(179 64 101 / 0.18);
+  --shadow-lift: 0 14px 34px -12px rgb(179 64 101 / 0.28);
   color-scheme: light;
 
   /* Town scene (Phase 2) */
@@ -61,6 +66,11 @@
   --line: #5E4B6C;
   --primary: #E892AE;
   --on-primary: #2B2234;
+  --paper: #362B43;
+  --paper-tint: #40334F;
+  --paper-line: #5E4B6C;
+  --shadow-soft: 0 6px 20px -8px rgb(0 0 0 / 0.45);
+  --shadow-lift: 0 14px 34px -12px rgb(0 0 0 / 0.55);
   color-scheme: dark;
 
   --sky-top: #1B1530;
@@ -87,6 +97,11 @@
   --bg: #F6F2FF;
   --card: #ECE4FF;
   --card2: #E3DBFF;
+  --paper: #FDFBFF;
+  --paper-tint: #F1ECFF;
+  --paper-line: #D4C8F5;
+  --shadow-soft: 0 6px 20px -8px rgb(93 56 171 / 0.16);
+  --shadow-lift: 0 14px 34px -12px rgb(93 56 171 / 0.24);
   --ink: #3E2D60;
   --ink-soft: #5C4B80;
   --line: #B6A4E8;
@@ -104,6 +119,11 @@
   --bg: #F1FBF6;
   --card: #DCF5E9;
   --card2: #D4EEE8;
+  --paper: #FAFEFC;
+  --paper-tint: #EAF8F2;
+  --paper-line: #B6E2D1;
+  --shadow-soft: 0 6px 20px -8px rgb(24 100 77 / 0.16);
+  --shadow-lift: 0 14px 34px -12px rgb(24 100 77 / 0.24);
   --ink: #1F473B;
   --ink-soft: #3D6659;
   --line: #84C7AD;
@@ -121,6 +141,11 @@
   --bg: #FFFBF0;
   --card: #FFF1CC;
   --card2: #FBE6BA;
+  --paper: #FFFEFA;
+  --paper-tint: #FFF5DA;
+  --paper-line: #EDD498;
+  --shadow-soft: 0 6px 20px -8px rgb(140 74 11 / 0.16);
+  --shadow-lift: 0 14px 34px -12px rgb(140 74 11 / 0.24);
   --ink: #4F3618;
   --ink-soft: #6F512E;
   --line: #DEC078;
@@ -138,6 +163,11 @@
   --bg: #FFF4F9;
   --card: #FFE2F0;
   --card2: #F8D6EA;
+  --paper: #FFFBFD;
+  --paper-tint: #FFEDF5;
+  --paper-line: #F0C0D8;
+  --shadow-soft: 0 6px 20px -8px rgb(158 39 103 / 0.16);
+  --shadow-lift: 0 14px 34px -12px rgb(158 39 103 / 0.26);
   --ink: #542442;
   --ink-soft: #754061;
   --line: #E098BE;
@@ -155,6 +185,11 @@
   --bg: #FCF5F3;
   --card: #F8E2DD;
   --card2: #F2D6CE;
+  --paper: #FFFCFB;
+  --paper-tint: #F9ECE8;
+  --paper-line: #E6C1BA;
+  --shadow-soft: 0 6px 20px -8px rgb(140 53 72 / 0.16);
+  --shadow-lift: 0 14px 34px -12px rgb(140 53 72 / 0.24);
   --ink: #523035;
   --ink-soft: #734A50;
   --line: #D49D94;
@@ -172,6 +207,11 @@
   --bg: #F3F8FF;
   --card: #E5F0FF;
   --card2: #FCE6F4;
+  --paper: #FCFEFF;
+  --paper-tint: #EDF4FF;
+  --paper-line: #C2D9F5;
+  --shadow-soft: 0 6px 20px -8px rgb(43 87 168 / 0.16);
+  --shadow-lift: 0 14px 34px -12px rgb(43 87 168 / 0.24);
   --ink: #273D66;
   --ink-soft: #48608A;
   --line: #9AC0EE;
@@ -189,6 +229,11 @@
   --bg: #FFF9F2;
   --card: #FBECE0;
   --card2: #F6DFCE;
+  --paper: #FFFDFA;
+  --paper-tint: #FCF1E7;
+  --paper-line: #E8C7AC;
+  --shadow-soft: 0 6px 20px -8px rgb(154 74 36 / 0.16);
+  --shadow-lift: 0 14px 34px -12px rgb(154 74 36 / 0.24);
   --ink: #4A3224;
   --ink-soft: #6C4E3C;
   --line: #D9A782;
@@ -207,6 +252,9 @@
   --bg: #1D1831;
   --card: #2B2347;
   --card2: #362C59;
+  --paper: #272040;
+  --paper-tint: #322952;
+  --paper-line: #5D4E8C;
   --ink: #F1EBFF;
   --ink-soft: #CBBFE8;
   --line: #685999;
@@ -224,6 +272,9 @@
   --bg: #132421;
   --card: #1D3430;
   --card2: #25413C;
+  --paper: #1A2F2B;
+  --paper-tint: #223B36;
+  --paper-line: #437066;
   --ink: #E8F7F2;
   --ink-soft: #B9DCD1;
   --line: #4C7F74;
@@ -241,6 +292,9 @@
   --bg: #292014;
   --card: #382C1D;
   --card2: #443522;
+  --paper: #34291B;
+  --paper-tint: #403220;
+  --paper-line: #7A5F3B;
   --ink: #FBF1E1;
   --ink-soft: #DFCBAE;
   --line: #876A42;
@@ -258,6 +312,9 @@
   --bg: #2B1726;
   --card: #3B2135;
   --card2: #482841;
+  --paper: #371F31;
+  --paper-tint: #44263D;
+  --paper-line: #804770;
   --ink: #FCEAF4;
   --ink-soft: #E0BCD2;
   --line: #8E4F7B;
@@ -275,6 +332,9 @@
   --bg: #281C1F;
   --card: #37272B;
   --card2: #443035;
+  --paper: #332428;
+  --paper-tint: #402D32;
+  --paper-line: #80575E;
   --ink: #FAECEF;
   --ink-soft: #DFC0C6;
   --line: #8F6169;
@@ -292,6 +352,9 @@
   --bg: #151E33;
   --card: #1F2C4A;
   --card2: #2E2B52;
+  --paper: #1C2842;
+  --paper-tint: #28274B;
+  --paper-line: #4B6391;
   --ink: #ECF3FF;
   --ink-soft: #B9CBEB;
   --line: #546FA3;
@@ -309,6 +372,9 @@
   --bg: #241A15;
   --card: #33251E;
   --card2: #402F26;
+  --paper: #2F221B;
+  --paper-tint: #3C2C23;
+  --paper-line: #7A5945;
   --ink: #FAF0E6;
   --ink-soft: #DEC7B4;
   --line: #8A644E;
@@ -318,3 +384,90 @@
   --sky-bottom: #473226;
   --done: #2B4739;
 }
+
+/* 5 distinct unlockable palettes (Light + Night, WCAG AA >= 4.5:1) */
+:root[data-accent='spring_blossom'] {
+  /* Matcha Latte */
+  --cream: #F6F9EE; --bg: #F6F9EE; --card: #EAF2DC; --card2: #E2ECD0;
+  --paper: #FCFDF8; --paper-tint: #EFF5E3; --paper-line: #C7D9A7;
+  --ink: #2E421B; --ink-soft: #4B6631; --line: #9BB86E;
+  --primary: #476828; --on-primary: #FFFFFF;
+  --sky-top: #CFE6C2; --sky-bottom: #F1F7E3; --done: #D4ECD2;
+}
+:root[data-accent='summer_dusk'] {
+  /* Peach Sherbet */
+  --cream: #FFF5ED; --bg: #FFF5ED; --card: #FFE8D9; --card2: #FFE0C9;
+  --paper: #FFFBF7; --paper-tint: #FFEDE0; --paper-line: #F2C7A8;
+  --ink: #4F291A; --ink-soft: #70412E; --line: #E09F75;
+  --primary: #B53D19; --on-primary: #FFFFFF;
+  --sky-top: #FFD1B3; --sky-bottom: #FFF1E3; --done: #D9EFE0;
+}
+:root[data-accent='cozy_winter'] {
+  /* Ocean Pearl */
+  --cream: #EEF9FB; --bg: #EEF9FB; --card: #DAF1F5; --card2: #CDEBF2;
+  --paper: #F9FEFF; --paper-tint: #E2F4F8; --paper-line: #AAD5E0;
+  --ink: #133A45; --ink-soft: #2D5A66; --line: #6EB4C4;
+  --primary: #0E6378; --on-primary: #FFFFFF;
+  --sky-top: #ADE2ED; --sky-bottom: #E8F8FB; --done: #C9ECE3;
+}
+:root[data-accent='valentines'] {
+  /* Cherry Mocha */
+  --cream: #FBF3F1; --bg: #FBF3F1; --card: #F3E0DD; --card2: #EDD6D4;
+  --paper: #FFFCFB; --paper-tint: #F7E8E6; --paper-line: #DEC0BC;
+  --ink: #422126; --ink-soft: #633B41; --line: #C79496;
+  --primary: #991B33; --on-primary: #FFFFFF;
+  --sky-top: #EBC8C5; --sky-bottom: #F9ECEA; --done: #DCEEE3;
+}
+:root[data-accent='new_year'] {
+  /* Midnight Starlight */
+  --cream: #F1F3FF; --bg: #F1F3FF; --card: #E1E6FF; --card2: #D8DEFC;
+  --paper: #FAFBFF; --paper-tint: #E8ECFF; --paper-line: #BCC5F0;
+  --ink: #222659; --ink-soft: #3F457E; --line: #8C97DB;
+  --primary: #3A3F9E; --on-primary: #FFFFFF;
+  --sky-top: #B8C4F5; --sky-bottom: #E9EDFF; --done: #D2ECE7;
+}
+
+:root[data-theme='night'][data-accent='spring_blossom'] {
+  /* Matcha Latte (Night) */
+  --cream: #192414; --bg: #192414; --card: #24331E; --card2: #2D4025;
+  --paper: #202E1A; --paper-tint: #283821; --paper-line: #56733D;
+  --ink: #EFF7E4; --ink-soft: #C6DAAD; --line: #6C8C4E;
+  --primary: #B7DF89; --on-primary: #192414;
+  --sky-top: #101A0C; --sky-bottom: #2E4223; --done: #234229;
+}
+:root[data-theme='night'][data-accent='summer_dusk'] {
+  /* Peach Sherbet (Night) */
+  --cream: #2B1813; --bg: #2B1813; --card: #3B221B; --card2: #4A2B22;
+  --paper: #341E18; --paper-tint: #42261F; --paper-line: #8A5341;
+  --ink: #FDEFE8; --ink-soft: #E5C2B4; --line: #9E634E;
+  --primary: #FFB090; --on-primary: #2B1813;
+  --sky-top: #1D0F0C; --sky-bottom: #522B20; --done: #284235;
+}
+:root[data-theme='night'][data-accent='cozy_winter'] {
+  /* Ocean Pearl (Night) */
+  --cream: #0F2329; --bg: #0F2329; --card: #17323B; --card2: #1E404B;
+  --paper: #142B33; --paper-tint: #1B3842; --paper-line: #3E7280;
+  --ink: #E6F8FC; --ink-soft: #B2DCE6; --line: #4C8999;
+  --primary: #82E0F0; --on-primary: #0F2329;
+  --sky-top: #09181D; --sky-bottom: #1E4A59; --done: #1E4540;
+}
+:root[data-theme='night'][data-accent='valentines'] {
+  /* Cherry Mocha (Night) */
+  --cream: #261719; --bg: #261719; --card: #362124; --card2: #42292D;
+  --paper: #2E1C1F; --paper-tint: #3B2428; --paper-line: #7D5057;
+  --ink: #FAEDEF; --ink-soft: #DFBDC2; --line: #946068;
+  --primary: #FF94A8; --on-primary: #261719;
+  --sky-top: #1A0E10; --sky-bottom: #4A282E; --done: #264239;
+}
+:root[data-theme='night'][data-accent='new_year'] {
+  /* Midnight Starlight (Night) */
+  --cream: #12152E; --bg: #12152E; --card: #1C2147; --card2: #252B59;
+  --paper: #171B3B; --paper-tint: #20264F; --paper-line: #4C5594;
+  --ink: #EEF0FF; --ink-soft: #BDC4F0; --line: #5D67AD;
+  --primary: #AAB8FF; --on-primary: #12152E;
+  --sky-top: #0A0C20; --sky-bottom: #262C63; --done: #214045;
+}
+
+/* N-11: User text size preference */
+:root[data-text-scale='large'] { font-size: 112%; }
+:root[data-text-scale='largest'] { font-size: 124%; }

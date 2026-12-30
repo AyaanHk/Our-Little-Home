@@ -4,11 +4,13 @@ import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { BatteryMeter } from '../../components/BatteryMeter'
-import { BATTERY_DEFAULT, BATTERY_STEP, batteryInfo } from '../../lib/moods'
+import { BATTERY_DEFAULT, BATTERY_STEP, LOVE_TANK_OPTIONS, batteryInfo, type LoveTankId } from '../../lib/moods'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { saveMood } from '../../lib/moodApi'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
+import { CHECKIN_PUSH_COOLDOWN_MS, shouldSendThrottledPush } from '../../lib/pushThrottle'
+import { todayIn } from '../../lib/time'
 
 export function BatteryTab() {
   const { profile, other } = useAuth()
@@ -17,13 +19,14 @@ export function BatteryTab() {
 
   const [draftVal, setDraftVal] = useState<number | undefined>(undefined)
   const [draftNote, setDraftNote] = useState<string | undefined>(undefined)
+  const [loveTank, setLoveTank] = useState<LoveTankId | ''>('')
   const [busy, setBusy] = useState(false)
 
   if (!profile) return null
 
   const mySaved = data?.moods.find((m) => m.author_id === profile.id)
   const otherSaved = other ? data?.moods.find((m) => m.author_id === other.id) : undefined
-  const otherName = preferredName(other, 'the other person')
+    const otherName = preferredName(other, 'your love')
 
   const value = draftVal ?? mySaved?.battery ?? BATTERY_DEFAULT
   const note = draftNote ?? mySaved?.battery_note ?? ''
@@ -38,10 +41,12 @@ export function BatteryTab() {
     e.preventDefault()
     if (!profile || !data) return
     setBusy(true)
-    const ok = await saveMood(profile.id, data.day, {
+    const patch: Record<string, unknown> = {
       battery: value,
       battery_note: note.trim() || null,
-    })
+    }
+    if (loveTank) patch.love_tank = loveTank
+    const ok = await saveMood(profile.id, data.day, patch as Parameters<typeof saveMood>[2])
     if (!ok) {
       setBusy(false)
       show({ message: SAVE_PROBLEM })
@@ -52,12 +57,15 @@ export function BatteryTab() {
     setDraftNote(undefined)
     setBusy(false)
     show({ message: 'Your battery is updated 🔋' })
-    void sendPushNotice({
-      type: 'battery',
-      title: `${preferredName(profile, 'Someone')} updated their battery (${value}%) 🔋`,
-      body: info.level === 'low' ? 'Running a little low today — maybe send some extra warmth.' : info.label,
-      url: '/mood-weather/battery-meter',
-    })
+    if (shouldSendThrottledPush(`checkin|${profile.id}`, CHECKIN_PUSH_COOLDOWN_MS)) {
+      void sendPushNotice({
+        type: 'battery',
+        title: `${preferredName(profile, 'Your love')} checked in 🔋`,
+        body: info.level === 'low' ? 'Running a little low today — maybe send some extra warmth.' : info.label,
+        url: '/mood-weather/battery-meter',
+        tag: `mood-${todayIn(profile.timezone ?? 'UTC')}`,
+      })
+    }
   }
 
   return (
@@ -108,6 +116,23 @@ export function BatteryTab() {
             onChange={(e) => setDraftVal(Number(e.target.value))}
             className="h-11 w-full cursor-pointer accent-[var(--primary)]"
           />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <span className="text-sm font-semibold">What fills you up today? (Love Tank)</span>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Love Tank">
+            {LOVE_TANK_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={loveTank === opt.id}
+                onClick={() => setLoveTank(loveTank === opt.id ? '' : opt.id)}
+                className={`filter-chip !min-h-[44px] text-xs ${loveTank === opt.id ? 'filter-chip-active' : ''}`}
+              >
+                <span aria-hidden="true">{opt.emoji}</span> {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <label className="flex flex-col gap-1 text-sm font-semibold">

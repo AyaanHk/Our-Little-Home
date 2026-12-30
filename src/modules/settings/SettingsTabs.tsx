@@ -6,10 +6,15 @@ import { useTheme, type ThemeMode } from '../../app/ThemeProvider'
 import { useToast } from '../../app/Toast'
 import { Avatar, isAvatarPhotoPath } from '../../components/Avatar'
 import { AvatarCropSheet } from '../../components/AvatarCropSheet'
+import { CozyTimePicker } from '../../components/CozyTimePicker'
+import { CuteSwitch } from '../../components/CuteSwitch'
 import { PetTourSheet } from '../../components/PetOnboardingCard'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { formatClientErrorDetails } from '../../lib/errorLog'
 import { getLastExportedAt, isExportReminderDue } from '../../lib/exportZip'
 import { makeUuid } from '../../lib/id'
+import { loadMobileNavSlots, saveMobileNavSlots } from '../../lib/mobileNav'
+import { MODULES } from '../../app/modules'
 import { ImageError, imageExtensionFor, isHeic, isPhotoFile, prepareSelfie } from '../../lib/image'
 import {
   DEFAULT_GOODNIGHT_HOURS,
@@ -389,16 +394,15 @@ export function ProfileTab() {
 
         <section className="card flex flex-col gap-2">
           <h2 className="text-xl font-semibold">Show Up preferences</h2>
-          <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm font-semibold">
-            <input
-              type="checkbox"
+          <div className="flex min-h-[44px] items-center justify-between gap-3">
+            <span className="text-sm font-semibold">Skip daily pose prompt in Show Up</span>
+            <CuteSwitch
               checked={skipPose}
               disabled={busy}
-              onChange={(e) => void toggleSkipPose(e.target.checked)}
-              className="h-5 w-5 accent-[var(--primary)]"
+              label="Skip daily pose prompt in Show Up"
+              onChange={(next) => void toggleSkipPose(next)}
             />
-            Skip daily pose prompt in Show Up
-          </label>
+          </div>
           <p role="status" aria-live="polite" className="min-h-[1.25rem] text-sm text-ink-soft">
             {poseMessage}
           </p>
@@ -505,15 +509,42 @@ export function ThemeTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <section aria-labelledby="theme-look-heading" className="card flex flex-col gap-2">
-        <h2 id="theme-look-heading" className="mb-1 font-heading text-lg font-semibold">How should it look?</h2>
-        <div role="radiogroup" aria-labelledby="theme-look-heading" className="flex flex-col gap-1">
-          {MODES.map((m) => (
-            <label key={m.id} className="flex min-h-[44px] items-center gap-3">
-              <input type="radio" name="theme" checked={mode === m.id} onChange={() => setMode(m.id)} className="h-5 w-5 accent-[var(--primary)]" />
-              {m.label}
-            </label>
-          ))}
+      <section aria-labelledby="theme-look-heading" className="card flex flex-col gap-3">
+        <h2 id="theme-look-heading" className="font-heading text-lg font-semibold">How should it look?</h2>
+        <div role="radiogroup" aria-labelledby="theme-look-heading" className="grid grid-cols-3 gap-2.5">
+          {MODES.map((m) => {
+            const selected = mode === m.id
+            const emoji = m.id === 'light' ? '☀️' : m.id === 'night' ? '🌙' : '🌗'
+            const cardBg =
+              m.id === 'light'
+                ? 'linear-gradient(135deg, #FFF8F0 55%, #FFD6E0 100%)'
+                : m.id === 'night'
+                  ? 'linear-gradient(135deg, #2B2234 55%, #4B3B6B 100%)'
+                  : 'linear-gradient(135deg, #FFF8F0 50%, #2B2234 50%)'
+            return (
+              <button
+                key={m.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => setMode(m.id)}
+                className={`flex min-h-[84px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 p-2 text-center transition-transform active:scale-95 ${
+                  selected ? 'border-primary bg-paper-tint shadow-soft' : 'border-paper-line bg-paper'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-xl shadow-soft"
+                  style={{ background: cardBg }}
+                >
+                  {emoji}
+                </span>
+                <span className="text-xs font-semibold leading-tight text-ink">
+                  {m.label}
+                </span>
+              </button>
+            )
+          })}
         </div>
       </section>
 
@@ -574,43 +605,27 @@ export function ThemeTab() {
             Dims Home softly and offers the quiet &ldquo;Tuck in&rdquo; card between these hours in your timezone.
           </p>
         </div>
-        <div className="grid max-w-md grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm font-semibold">
-            Starts
-            <input
-              type="time"
-              className="field min-h-[44px]"
-              value={gnStart}
-              disabled={savingGn}
-              onChange={(e) => {
-                setGnStart(e.target.value)
-                setGnMsg('')
-              }}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-semibold">
-            Ends
-            <input
-              type="time"
-              className="field min-h-[44px]"
-              value={gnEnd}
-              disabled={savingGn}
-              onChange={(e) => {
-                setGnEnd(e.target.value)
-                setGnMsg('')
-              }}
-            />
-          </label>
+        <div className="flex flex-wrap gap-4">
+          <CozyTimePicker
+            label="Starts"
+            value={gnStart}
+            disabled={savingGn}
+            onChange={(next) => {
+              setGnStart(next)
+              void saveGoodnightTimes(next, gnEnd)
+            }}
+          />
+          <CozyTimePicker
+            label="Ends"
+            value={gnEnd}
+            disabled={savingGn}
+            onChange={(next) => {
+              setGnEnd(next)
+              void saveGoodnightTimes(gnStart, next)
+            }}
+          />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={savingGn}
-            onClick={() => void saveGoodnightTimes()}
-            className="btn-primary !min-h-[44px] !px-4 text-sm"
-          >
-            {savingGn ? 'Saving…' : 'Save times'}
-          </button>
           <button
             type="button"
             disabled={savingGn}
@@ -619,24 +634,115 @@ export function ThemeTab() {
           >
             Reset to 11 PM – 6 AM
           </button>
+          {gnMsg && <span role="status" aria-live="polite" className="text-xs font-semibold text-ink-soft">{gnMsg}</span>}
         </div>
-        <p role="status" aria-live="polite" className="min-h-[1.25rem] text-xs text-ink-soft">{gnMsg}</p>
       </section>
 
       <section className="card flex flex-col gap-2">
         <h2 className="font-heading text-lg font-semibold">Sound &amp; motion</h2>
-        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm font-semibold">
-          <input
-            type="checkbox"
+        <div className="flex min-h-[44px] items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold text-ink">Soft UI sounds (on this phone)</p>
+            <p className="text-xs text-ink-soft">Gentle pops &amp; chimes when sending warmth or opening letters.</p>
+          </div>
+          <CuteSwitch
             checked={softSounds}
-            onChange={(e) => handleSoundsToggle(e.target.checked)}
-            className="h-5 w-5 accent-[var(--primary)]"
+            label="Soft UI sounds on this phone"
+            onChange={(next) => handleSoundsToggle(next)}
           />
-          Soft UI sounds (gentle pops &amp; chimes)
-        </label>
+        </div>
         <p className="text-xs text-ink-soft">
           Animations automatically respect your device&apos;s <strong>Reduce Motion</strong> accessibility setting.
         </p>
+      </section>
+
+      {/* N-11: Text size & Match my love */}
+      <section className="card flex flex-col gap-3">
+        <h2 className="font-heading text-lg font-semibold">Reading comfort</h2>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Text size">
+          {(
+            [
+              { id: 'normal', label: 'Normal' },
+              { id: 'large', label: 'Larger' },
+              { id: 'largest', label: 'Largest' },
+            ] as const
+          ).map((opt) => {
+            const currentScale = (profile as { text_scale?: string } | null)?.text_scale ?? 'normal'
+            const active = currentScale === opt.id
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={active}
+                className={active ? 'btn-primary !min-h-[40px] !px-4 text-sm' : 'btn-soft !min-h-[40px] !px-4 text-sm'}
+                onClick={() => {
+                  if (!profile) return
+                  document.documentElement.dataset.textScale = opt.id
+                  void supabase
+                    .from('profiles')
+                    .update({ text_scale: opt.id })
+                    .eq('id', profile.id)
+                    .then(() => void refresh())
+                }}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
+        <div className="flex items-center justify-between gap-3 pt-1">
+          <span className="text-sm text-ink-soft">Match my love&apos;s theme automatically</span>
+          <CuteSwitch
+            checked={Boolean((profile as { match_partner_theme?: boolean } | null)?.match_partner_theme)}
+            label="Match my love's theme"
+            onChange={(next) => {
+              if (!profile) return
+              void supabase
+                .from('profiles')
+                .update({ match_partner_theme: next })
+                .eq('id', profile.id)
+                .then(() => void refresh())
+            }}
+          />
+        </div>
+      </section>
+
+      {/* UI-08: Mobile bottom bar 3 middle slots */}
+      <section className="card flex flex-col gap-3">
+        <div>
+          <h2 className="font-heading text-lg font-semibold">Phone bottom bar</h2>
+          <p className="text-xs text-ink-soft">Pick which 3 places sit between Home and More on your phone.</p>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {[0, 1, 2].map((slotIdx) => {
+            const slots = loadMobileNavSlots(profile?.id)
+            const options = [
+              { id: 'today', label: 'Today' },
+              ...MODULES.filter((m) => m.id !== 'settings').map((m) => ({ id: m.id, label: m.shortName || m.name })),
+            ]
+            return (
+              <label key={slotIdx} className="flex flex-col gap-1 text-xs font-semibold text-ink-soft">
+                Button {slotIdx + 1}
+                <select
+                  className="field !min-h-[40px] !px-2 text-xs"
+                  value={slots[slotIdx] ?? options[0].id}
+                  onChange={(e) => {
+                    if (!profile) return
+                    const next = [...slots]
+                    next[slotIdx] = e.target.value
+                    saveMobileNavSlots(profile.id, next)
+                  }}
+                >
+                  {options.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )
+          })}
+        </div>
       </section>
     </div>
   )
@@ -651,7 +757,7 @@ export function AboutTab() {
   const lastExported = profile ? getLastExportedAt(profile.id) : null
   const reminderDue = isExportReminderDue(lastExported)
   const tz = profile?.timezone ?? 'UTC'
-  const petName = data?.pet?.name?.trim() || settings?.pet_name?.trim() || 'Junie'
+  const petName = data?.pet?.name?.trim() || settings?.pet_name?.trim() || 'Biscuit'
 
   useEffect(() => subscribeInstallPrompt(() => setInstallable(canPromptInstall())), [])
 
@@ -660,9 +766,11 @@ export function AboutTab() {
       <div className="card flex flex-col gap-2">
         <p className="font-heading text-lg font-semibold">About this corner</p>
         <p className="text-ink-soft">Version {APP_VERSION}</p>
-        <p className="text-sm text-ink-soft">
-          App mode: <strong className="text-ink">{standalone ? 'Installed on home screen ✨' : 'Running in browser'}</strong>
-        </p>
+        {standalone && (
+          <p className="text-sm text-ink-soft">
+            Installed on your home screen ✨
+          </p>
+        )}
         {!standalone && installable && (
           <button
             type="button"
@@ -672,17 +780,22 @@ export function AboutTab() {
             Install app
           </button>
         )}
-        {data?.usedLegacyFallback && (
-          <p role="status" className="rounded-2xl bg-card2 px-3 py-2 text-xs text-ink-soft">
-            A database update is waiting to be applied in Supabase — see README.md when you&apos;re ready.
-          </p>
-        )}
         <button
           type="button"
           className="btn-soft mt-1 self-start !min-h-[44px] text-sm"
           onClick={() => setTourOpen(true)}
         >
           Take {petName}&apos;s tour again <span aria-hidden="true">🐾</span>
+        </button>
+        <button
+          type="button"
+          className="btn-soft mt-1 self-start !min-h-[44px] text-sm"
+          onClick={() => {
+            const details = formatClientErrorDetails(APP_VERSION)
+            void navigator.clipboard?.writeText(details).catch(() => undefined)
+          }}
+        >
+          Copy details
         </button>
       </div>
       <PetTourSheet open={tourOpen} onClose={() => setTourOpen(false)} />

@@ -217,7 +217,7 @@ export function NotificationBell() {
         {unreadCount > 0 && (
           <span
             aria-hidden="true"
-            className="absolute -right-1 -top-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-on-primary"
+            className="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold leading-none text-on-primary"
           >
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
@@ -274,8 +274,8 @@ export function NotificationBell() {
               </p>
             </div>
           ) : (
-            <ul className="flex flex-col gap-2">
-              {items.map((item) => {
+            (() => {
+              const renderItem = (item: AppNotification) => {
                 const isRemoved = removedKeySet.has(item.key)
                 return (
                   <li key={item.key}>
@@ -308,8 +308,37 @@ export function NotificationBell() {
                     </Link>
                   </li>
                 )
-              })}
-            </ul>
+              }
+              const forYou = items.filter((i) => i.unread)
+              const waiting = items.filter(
+                (i) => !i.unread && (i.key.includes('promise') || i.key.includes('selfie') || i.key.includes('letter')),
+              )
+              const earlier = items.filter(
+                (i) => !i.unread && !(i.key.includes('promise') || i.key.includes('selfie') || i.key.includes('letter')),
+              )
+              return (
+                <div className="flex flex-col gap-3">
+                  {forYou.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 px-1 text-xs font-bold uppercase tracking-wide text-ink-soft">For you</p>
+                      <ul className="flex flex-col gap-2">{forYou.map(renderItem)}</ul>
+                    </div>
+                  )}
+                  {waiting.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 px-1 text-xs font-bold uppercase tracking-wide text-ink-soft">Waiting for you</p>
+                      <ul className="flex flex-col gap-2">{waiting.map(renderItem)}</ul>
+                    </div>
+                  )}
+                  {earlier.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 px-1 text-xs font-bold uppercase tracking-wide text-ink-soft">Earlier</p>
+                      <ul className="flex flex-col gap-2">{earlier.map(renderItem)}</ul>
+                    </div>
+                  )}
+                </div>
+              )
+            })()
           )}
 
           <div className="border-t border-line pt-3">

@@ -1,5 +1,6 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -93,7 +94,7 @@ describe('BucketListMapTab', () => {
     }))
 
     await act(async () => {
-      root.render(<BucketListMapTab />)
+      root.render(<MemoryRouter><BucketListMapTab /></MemoryRouter>)
     })
 
     expect(container.querySelector('svg[aria-label="Pastel world map of bucket list places"]')).not.toBeNull()
@@ -190,7 +191,7 @@ describe('BucketListMapTab', () => {
     }))
 
     await act(async () => {
-      root.render(<BucketListMapTab />)
+      root.render(<MemoryRouter><BucketListMapTab /></MemoryRouter>)
     })
 
     const tapBtn = Array.from(container.querySelectorAll('button')).find((b) =>
@@ -235,7 +236,7 @@ describe('BucketListMapTab', () => {
 
     try {
       await act(async () => {
-        root.render(<BucketListMapTab />)
+        root.render(<MemoryRouter><BucketListMapTab /></MemoryRouter>)
       })
 
       expect(container.querySelector('[data-pin-marker="teardrop"]')).toBeNull()
@@ -280,7 +281,7 @@ describe('BucketListMapTab', () => {
     }))
 
     await act(async () => {
-      root.render(<BucketListMapTab />)
+      root.render(<MemoryRouter><BucketListMapTab /></MemoryRouter>)
     })
 
     const deckWrap = container.querySelector('.adventure-deck-wrap[data-deck-count="3"]')!

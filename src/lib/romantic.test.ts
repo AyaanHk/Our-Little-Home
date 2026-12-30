@@ -139,6 +139,6 @@ describe('romantic pure helpers (R1-R8)', () => {
       paths,
     )
     expect(items.length).toBe(6)
-    expect(items.map((i) => i.id)).toEqual(['feelings', 'notes', 'mood', 'letters', 'capsules', 'wishlist'])
+    expect(items.map((i) => i.id)).toEqual(['letters', 'feelings', 'notes', 'mood', 'capsules', 'wishlist'])
   })
 })

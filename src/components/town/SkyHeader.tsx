@@ -21,6 +21,7 @@ export function SkyHeader() {
     <section
       aria-label="Welcome"
       data-sky={pup.sky}
+      data-partner-sky={pup.dualSky ? pup.partnerSky : undefined}
       className="sky-header town-sky relative isolate h-[192px] w-full overflow-hidden rounded-bubble md:hidden"
     >
       <SkyArt slice />

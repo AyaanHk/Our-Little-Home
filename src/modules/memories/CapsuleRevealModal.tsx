@@ -1,4 +1,5 @@
 import { LinkedText } from '../../components/LinkedText'
+import { ReactionBar } from '../../components/ReactionBar'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
 import type { CapsuleRow } from '../../lib/memories'
@@ -102,6 +103,10 @@ export function CapsuleRevealModal({
               )}
             </div>
           )}
+
+          <div className="border-t border-line pt-2">
+            <ReactionBar targetTable="capsules" targetId={capsule.id} />
+          </div>
 
           <button type="button" onClick={onClose} className="btn-primary min-h-[44px] self-end">
             {justUnsealed ? 'Keep in archive ✨' : 'Close'}

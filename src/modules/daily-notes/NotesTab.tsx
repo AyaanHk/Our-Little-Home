@@ -4,6 +4,7 @@ import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
+import { ReactionBar } from '../../components/ReactionBar'
 import { Sheet } from '../../components/Sheet'
 import { markModuleSeen } from '../../lib/cornerData'
 import {
@@ -50,12 +51,15 @@ export function NotesTab() {
 
   const [composing, setComposing] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
   const composerWrapRef = useRef<HTMLDivElement>(null)
+  const fetchSeqRef = useRef(0)
   const [view, setView] = useState<'cards' | 'table'>('cards')
   const [filters, setFilters] = useState<NoteFilters>(NO_FILTERS)
   const [sortKey, setSortKey] = useState<SortKey>('date')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
   const [olderNotes, setOlderNotes] = useState<Note[]>([])
+  const latestNotesRef = useRef<NotesPage>({ items: [], hasMore: false })
   const [hasMoreOlder, setHasMoreOlder] = useState<boolean | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null)
@@ -81,6 +85,7 @@ export function NotesTab() {
   // Background polling only refreshes the latest page so large histories are never re-downloaded every 30s.
   const loaded = useLoad<NotesPage>(
     async () => {
+      const seq = ++fetchSeqRef.current
       const { data, error } = await supabase
         .from('notes')
         .select('*')
@@ -88,11 +93,16 @@ export function NotesTab() {
         .order('created_at', { ascending: false })
         .limit(NOTES_PAGE_SIZE + 1)
       if (error) throw error
+      if (seq !== fetchSeqRef.current) {
+        return latestNotesRef.current
+      }
       const rows = (data ?? []) as Note[]
-      return {
+      const page: NotesPage = {
         items: rows.slice(0, NOTES_PAGE_SIZE),
         hasMore: rows.length > NOTES_PAGE_SIZE,
       }
+      latestNotesRef.current = page
+      return page
     },
     `notes|${meId}`,
     30_000,
@@ -197,7 +207,11 @@ export function NotesTab() {
   }
 
   const hasMore = hasMoreOlder ?? loaded.data?.hasMore ?? false
-  const filtered = filterNotes(allNotes, filters, profile.id, profile.timezone)
+  const filteredByFacet = filterNotes(allNotes, filters, profile.id, profile.timezone)
+  const normalizedQuery = searchQuery.trim().toLowerCase()
+  const filtered = normalizedQuery
+    ? filteredByFacet.filter((n) => n.body.toLowerCase().includes(normalizedQuery))
+    : filteredByFacet
   const shown = sortNotes(filtered, sortKey, sortDir, names)
   const filterCount = activeFilterCount(filters)
 
@@ -284,8 +298,16 @@ export function NotesTab() {
         </button>
 
         <div className="flex w-full items-center gap-2 sm:w-auto">
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search notes…"
+            aria-label="Search notes"
+            className="field min-h-[44px] min-w-0 flex-1 sm:w-44 text-sm"
+          />
           <div
-            className="notes-view-toggle grid flex-1 grid-cols-2 items-center gap-1 rounded-full p-1 sm:inline-flex sm:flex-none"
+            className="notes-view-toggle grid shrink-0 grid-cols-2 items-center gap-1 rounded-full p-1 sm:inline-flex sm:flex-none"
             role="group"
             aria-label="View mode"
           >
@@ -583,17 +605,24 @@ export function NotesTab() {
         mediaDimensions={activeImageDims}
       >
         {activeNote && (
-          <NoteCard
-            note={activeNote}
-            onChanged={handleChanged}
-            onDeleted={() => setActiveNoteId(null)}
-            imageFit={activePhotoPath ? 'natural' : undefined}
-            onImageLoad={
-              activePhotoPath
-                ? (dims) => setActiveImage({ path: activePhotoPath, width: dims.width, height: dims.height })
-                : undefined
-            }
-          />
+          <div className="flex flex-col gap-3">
+            <NoteCard
+              note={activeNote}
+              onChanged={handleChanged}
+              onDeleted={() => setActiveNoteId(null)}
+              imageFit={activePhotoPath ? 'natural' : undefined}
+              onImageLoad={
+                activePhotoPath
+                  ? (dims) => setActiveImage({ path: activePhotoPath, width: dims.width, height: dims.height })
+                  : undefined
+              }
+            />
+            {!activeNote.is_draft && (
+              <div className="px-1">
+                <ReactionBar targetTable="notes" targetId={activeNote.id} />
+              </div>
+            )}
+          </div>
         )}
       </Sheet>
     </div>

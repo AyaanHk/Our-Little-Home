@@ -42,6 +42,17 @@ export const EXPORT_TABLES = [
   'daily_surprises',
   'goodnight_tucks',
   'playlist_items',
+  'custom_feelings',
+  'special_dates',
+  'reactions',
+  'photo_strips',
+  'date_plans',
+  'trivia_rounds',
+  'wishlist_claims',
+  'planted_surprises',
+  'love_reasons',
+  'little_vows',
+  'doodles',
 ] as const
 
 export type ExportTableName = (typeof EXPORT_TABLES)[number]
@@ -76,6 +87,17 @@ export const MEMORIES_EXPORT_TABLES = [
   'this_or_that_pairs',
   'this_or_that_choices',
   'playlist_items',
+  'custom_feelings',
+  'special_dates',
+  'reactions',
+  'photo_strips',
+  'date_plans',
+  'trivia_rounds',
+  'wishlist_claims',
+  'planted_surprises',
+  'love_reasons',
+  'little_vows',
+  'doodles',
 ] as const
 
 export type MemoriesExportTableName = (typeof MEMORIES_EXPORT_TABLES)[number]
@@ -372,6 +394,11 @@ export function collectMediaRefs(
   for (const row of tables.corkboard_items ?? []) add('memories', row.photo_path, 'corkboard_items')
   for (const row of tables.bucket_places ?? []) add('memories', row.photo_path, 'bucket_places')
   for (const row of tables.adventure_ideas ?? []) add('memories', row.photo_path, 'adventure_ideas')
+  for (const row of tables.photo_strips ?? []) add('memories', row.photo_path, 'photo_strips')
+  for (const row of tables.planted_surprises ?? []) {
+    add('memories', row.photo_path, 'planted_surprises')
+    add('voice', row.voice_path, 'planted_surprises')
+  }
   for (const row of tables.capsules ?? []) {
     add('memories', row.photo_path, 'capsules')
     add('voice', row.voice_path, 'capsules')
@@ -740,6 +767,13 @@ export function collectMemoriesMediaRefs(
   }
   for (const row of tables.adventure_ideas ?? []) {
     add('memories', row.photo_path, 'adventure_ideas', 'photos/adventures')
+  }
+  for (const row of tables.photo_strips ?? []) {
+    add('memories', row.photo_path, 'photo_strips', 'photos/photo-strips')
+  }
+  for (const row of tables.planted_surprises ?? []) {
+    add('memories', row.photo_path, 'planted_surprises', 'photos/surprises')
+    add('voice', row.voice_path, 'planted_surprises', 'voice-notes/surprises')
   }
   for (const row of tables.selfies ?? []) {
     add('selfies', row.storage_path, 'selfies', 'photos/selfies', isSelfieExpectedExpired(row, now))

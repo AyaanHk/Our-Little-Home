@@ -7,6 +7,8 @@ import { WEATHER, buildHistory, forecastFor, weatherFor, type MoodRow } from '..
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
+import { CHECKIN_PUSH_COOLDOWN_MS, shouldSendThrottledPush } from '../../lib/pushThrottle'
+import { todayIn } from '../../lib/time'
 import { saveMood } from '../../lib/moodApi'
 import { supabase } from '../../lib/supabase'
 import { useLoad } from '../../lib/useLoad'
@@ -78,12 +80,15 @@ export function WeatherTab() {
     }
     await refresh()
     const picked = weatherFor(id)
-    void sendPushNotice({
-      type: 'weather',
-      title: `${preferredName(profile, 'Someone')} updated today's weather ${picked?.emoji ?? '🌤️'}`,
-      body: picked ? `Today feels ${picked.label.toLowerCase()}.` : 'Open Our Weather to check the forecast.',
-      url: '/mood-weather/our-weather',
-    })
+    if (shouldSendThrottledPush(`checkin|${profile.id}`, CHECKIN_PUSH_COOLDOWN_MS)) {
+      void sendPushNotice({
+        type: 'weather',
+        title: `${preferredName(profile, 'Your love')} checked in ${picked?.emoji ?? '🌤️'}`,
+        body: picked ? `Today feels ${picked.label.toLowerCase()}.` : 'Open Our Weather to check the forecast.',
+        url: '/mood-weather/our-weather',
+        tag: `mood-${todayIn(profile.timezone ?? 'UTC')}`,
+      })
+    }
   }
 
   return (

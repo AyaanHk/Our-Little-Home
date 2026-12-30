@@ -50,7 +50,7 @@ function makeNote(over: Partial<Note> = {}): Note {
 
 describe('moods and shapes', () => {
   it('defines 8 unique moods with known orb colours and all 5 shapes', () => {
-    expect(MOODS).toHaveLength(8)
+    expect(MOODS).toHaveLength(12)
     const colors = new Set(MOODS.map((m) => m.color))
     expect(colors.size).toBe(MOODS.length)
     for (const m of MOODS) {

@@ -57,7 +57,7 @@ describe('notification preferences and quiet hours', () => {
     expect(DEFAULT_ITEM_PREFS.onThisDay).toBe(true)
     expect(DEFAULT_ITEM_PREFS.quiz).toBe(true)
     expect(DEFAULT_ITEM_PREFS.thisOrThat).toBe(true)
-    expect(DEFAULT_ITEM_PREFS.trivia).toBe(true)
+    expect(DEFAULT_ITEM_PREFS.playlist).toBe(true)
     expect(DEFAULT_ITEM_PREFS.bucketList).toBe(true)
     expect(DEFAULT_ITEM_PREFS.adventureWheel).toBe(true)
     expect(DEFAULT_ITEM_PREFS.goalsGarden).toBe(true)
@@ -68,7 +68,7 @@ describe('notification preferences and quiet hours', () => {
 
     expect(DEFAULT_PUSH_PREFS.quiz).toBe(true)
     expect(DEFAULT_PUSH_PREFS.thisOrThat).toBe(false)
-    expect(DEFAULT_PUSH_PREFS.trivia).toBe(true)
+    expect(DEFAULT_PUSH_PREFS.playlist).toBe(true)
     expect(DEFAULT_PUSH_PREFS.bucketList).toBe(true)
     expect(DEFAULT_PUSH_PREFS.adventureWheel).toBe(false)
     expect(DEFAULT_PUSH_PREFS.goalsGarden).toBe(true)

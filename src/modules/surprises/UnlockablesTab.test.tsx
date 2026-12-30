@@ -4,11 +4,22 @@ import { MemoryRouter } from 'react-router-dom'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { rpcMock, updateMock, updateErrState, setAccentMock, toastShowMock, refreshMock } = vi.hoisted(() => ({
+const {
+  rpcMock,
+  updateMock,
+  updateErrState,
+  setAccentMock,
+  startPreviewMock,
+  stopPreviewMock,
+  toastShowMock,
+  refreshMock,
+} = vi.hoisted(() => ({
   rpcMock: vi.fn(),
   updateErrState: { error: null as { message: string } | null },
   updateMock: vi.fn(() => ({ eq: async () => ({ error: updateErrState.error }) })),
   setAccentMock: vi.fn(),
+  startPreviewMock: vi.fn(),
+  stopPreviewMock: vi.fn(),
   toastShowMock: vi.fn(),
   refreshMock: vi.fn(async () => undefined),
 }))
@@ -28,7 +39,18 @@ vi.mock('../../app/CornerData', () => ({
 }))
 
 vi.mock('../../app/ThemeProvider', () => ({
-  useTheme: () => ({ mode: 'light', resolved: 'light', setMode: vi.fn(), accent: 'blush', setAccent: setAccentMock }),
+  useTheme: () => ({
+    mode: 'light',
+    resolved: 'light',
+    setMode: vi.fn(),
+    accent: 'blush',
+    effectiveAccent: 'blush',
+    setAccent: setAccentMock,
+    previewAccent: null,
+    previewSecondsLeft: 0,
+    startPreviewAccent: startPreviewMock,
+    stopPreviewAccent: stopPreviewMock,
+  }),
 }))
 
 vi.mock('../../app/Toast', () => ({
@@ -53,6 +75,8 @@ describe('UnlockablesTab', () => {
     updateErrState.error = null
     updateMock.mockClear()
     setAccentMock.mockClear()
+    startPreviewMock.mockClear()
+    stopPreviewMock.mockClear()
     toastShowMock.mockClear()
     refreshMock.mockClear()
     container = document.createElement('div')
@@ -153,5 +177,15 @@ describe('UnlockablesTab', () => {
     expect(toastShowMock).toHaveBeenCalledWith({
       message: 'Woof! Junie curled up in your background! 🐾💗',
     })
+
+    // Locked theme triggers 10s preview via startPreviewAccent (without persisting to DB)
+    const tryBtns = Array.from(container.querySelectorAll('button')).filter((b) =>
+      b.textContent?.includes('Try for 10s'),
+    )
+    expect(tryBtns.length).toBeGreaterThanOrEqual(5)
+    await act(async () => {
+      tryBtns[0].click()
+    })
+    expect(startPreviewMock).toHaveBeenCalledWith('rose_gold', 10_000)
   })
 })

@@ -3,6 +3,9 @@ import type { Session } from '@supabase/supabase-js'
 import { classifyAuthLoad } from '../lib/authStatus'
 import { isConfigured, supabase } from '../lib/supabase'
 import type { AppSettings, Profile } from '../lib/types'
+import { clearOfflineCache } from '../lib/offlineCache'
+import { clearAllUserDrafts } from '../lib/useDraft'
+import { clearVoiceDraft } from '../lib/voiceDraftStore'
 
 type Status = 'loading' | 'unconfigured' | 'signed-out' | 'no-access' | 'connection-error' | 'ready'
 
@@ -217,6 +220,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfile(me)
       setOther(nextOther)
       setSettings(nextSettings)
+      // N-11: apply text scale preference right away
+      if (typeof document !== 'undefined') {
+        const scale = (me as Profile & { text_scale?: string }).text_scale
+        document.documentElement.dataset.textScale =
+          scale === 'large' || scale === 'largest' ? scale : 'normal'
+      }
       setConnectionDegraded(false)
       setStatus('ready')
     } catch {
@@ -289,7 +298,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch {
         // ignore storage errors
       }
+      clearAllUserDrafts(uid)
+      void clearVoiceDraft(uid)
     }
+    void clearOfflineCache()
     clearAuthCache()
     readyUserIdRef.current = null
     await supabase.auth.signOut({ scope: 'local' })

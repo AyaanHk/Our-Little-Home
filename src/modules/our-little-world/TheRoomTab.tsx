@@ -5,7 +5,9 @@ import { useCornerData } from '../../app/CornerData'
 import { useTheme } from '../../app/ThemeProvider'
 import { LoadError } from '../../components/LoadError'
 import { Pup } from '../../components/Pup'
+import { PATHS } from '../../lib/paths'
 import { seasonFor } from '../../lib/season'
+import { supabase } from '../../lib/supabase'
 import { unlockableMetaFor } from '../../lib/surprises'
 import { ROOM_ITEMS, dayPartFor, effectivePetStats, roomItemFor } from '../../lib/world'
 
@@ -51,6 +53,22 @@ export function TheRoomTab() {
   const unlockedSet = useMemo(() => new Set(unlockedKeys), [unlockedKeys])
 
   const [freshUnlocks, setFreshUnlocks] = useState<string[]>([])
+  const [framedVows, setFramedVows] = useState<Array<{ id: string; body: string }>>([])
+
+  useEffect(() => {
+    const q = supabase.from('little_vows')
+    if (typeof q?.select !== 'function') return
+    let alive = true
+    void Promise.resolve(q.select('id, body, signed_a, signed_b').eq('signed_a', true).eq('signed_b', true).limit(4))
+      .then((res) => {
+        if (!alive || res.error || !Array.isArray(res.data)) return
+        setFramedVows(res.data as Array<{ id: string; body: string }>)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
 
   useEffect(() => {
     if (!corner || corner.roomUnlocksError) return
@@ -316,6 +334,27 @@ export function TheRoomTab() {
         <p className="text-center text-sm text-ink-soft">
           Every decoration unlocks automatically through your streaks, stars, and pet milestones — no store, just memories ✨
         </p>
+      </section>
+
+      {/* R-12: Framed Little Vows hanging in The Room */}
+      <section aria-label="Framed little vows" className="card flex flex-col gap-2 border-2 border-paper-line bg-paper">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-heading text-base font-semibold text-ink">💍 Our framed vows</h2>
+          <Link to={PATHS.littleVows} className="text-xs font-semibold text-primary underline">
+            {framedVows.length > 0 ? 'See all →' : 'Write vows →'}
+          </Link>
+        </div>
+        {framedVows.length === 0 ? (
+          <p className="text-xs text-ink-soft">Dual-signed vows hang right here on our wall.</p>
+        ) : (
+          <ul className="flex flex-col gap-1">
+            {framedVows.map((v) => (
+              <li key={v.id} className="font-hand text-xl text-ink">
+                “{v.body}”
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       {/* Milestone checklist */}

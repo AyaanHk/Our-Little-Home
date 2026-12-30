@@ -13,7 +13,7 @@ const version = String(pkg.version || '0.0.0')
 const outArg = process.argv[2]
 const outPath = path.resolve(ROOT, outArg || `our-little-home-v${version}.zip`)
 
-const EXCLUDED_DIRS = new Set(['.git', 'node_modules', 'dist', '_test_tools', '.vite', '.cache', 'docs', 'Notes and markdowns'])
+const EXCLUDED_DIRS = new Set(['.git', 'node_modules', 'dist', '_test_tools', '.vite', '.cache', 'Notes and markdowns'])
 
 function isExcludedRel(relPosix) {
   const parts = relPosix.split('/')

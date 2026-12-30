@@ -27,7 +27,7 @@ import { useLoad } from '../../lib/useLoad'
 import { softHaptic } from '../../lib/world'
 
 const WISHLIST_COLUMNS =
-  'id, created_at, owner_id, title, link, note, occasion, revealed, got_it, fulfill_requested_by, fulfill_requested_at, fulfilled_at'
+  'id, created_at, owner_id, title, link, note, occasion, revealed, got_it, price_hint, fulfill_requested_by, fulfill_requested_at, fulfilled_at'
 
 type RevealConfirm =
   | { kind: 'single'; item: WishlistItemRow }
@@ -65,6 +65,8 @@ export function SecretWishlistTab() {
   const [link, setLink] = useState('')
   const [occasion, setOccasion] = useState('')
   const [note, setNote] = useState('')
+  const [priceHint, setPriceHint] = useState<'1' | '2' | '3' | ''>('')
+  const [claimedIds, setClaimedIds] = useState<Set<string>>(new Set())
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -87,9 +89,51 @@ export function SecretWishlistTab() {
     `adventures-wishlist|${meId}`,
   )
 
-  useRealtimeTables(['wishlist_items'], () => {
+  useRealtimeTables(['wishlist_items', 'wishlist_claims'], () => {
     void loaded.reload()
   })
+
+  // S-39: load my own private "I'm on it" claims (never visible to the wish owner).
+  useEffect(() => {
+    if (!meId) return
+    let alive = true
+    try {
+      const q = supabase.from('wishlist_claims').select('item_id')
+      if (typeof q?.eq === 'function') {
+        void q.eq('claimed_by', meId).then(({ data, error }) => {
+          if (!alive || error || !Array.isArray(data)) return
+          setClaimedIds(new Set((data as Array<{ item_id: string }>).map((r) => r.item_id)))
+        })
+      }
+    } catch {
+      // Safe fallback in unit test mocks.
+    }
+    return () => {
+      alive = false
+    }
+  }, [meId])
+
+  async function toggleClaim(item: WishlistItemRow) {
+    if (!meId) return
+    const already = claimedIds.has(item.id)
+    if (already) {
+      const { error } = await supabase.from('wishlist_claims').delete().eq('item_id', item.id)
+      if (!error) {
+        setClaimedIds((prev) => {
+          const next = new Set(prev)
+          next.delete(item.id)
+          return next
+        })
+        show({ message: 'Unmarked quietly 🤫' })
+      }
+    } else {
+      const { error } = await supabase.from('wishlist_claims').insert({ item_id: item.id })
+      if (!error) {
+        setClaimedIds((prev) => new Set([...prev, item.id]))
+        show({ message: "Marked \"I'm on it\" — kept strictly secret! 🤫" })
+      }
+    }
+  }
 
   const items = useMemo(() => loaded.data ?? [], [loaded.data])
   const myItems = useMemo(() => items.filter((i) => i.owner_id === meId), [items, meId])
@@ -242,6 +286,7 @@ export function SecretWishlistTab() {
             link: cleanLink,
             occasion: trimmedOcc || null,
             note: trimmedNote || null,
+            price_hint: priceHint || null,
           })
           .eq('id', editing.id)
         if (error) throw error
@@ -252,6 +297,7 @@ export function SecretWishlistTab() {
           link: cleanLink,
           occasion: trimmedOcc || null,
           note: trimmedNote || null,
+          price_hint: priceHint || null,
           revealed: false,
         })
         if (error) throw error
@@ -579,7 +625,15 @@ export function SecretWishlistTab() {
             </button>
           </div>
         ) : (
-          <div className="pt-0.5">
+          <div className="flex flex-wrap gap-2 pt-0.5">
+            <button
+              type="button"
+              aria-pressed={claimedIds.has(item.id)}
+              className={`btn-soft !min-h-[36px] !px-3 text-xs ${claimedIds.has(item.id) ? '!bg-paper-tint !text-primary' : ''}`}
+              onClick={() => void toggleClaim(item)}
+            >
+              {claimedIds.has(item.id) ? "I'm on it 🤫 (secret)" : "I'm on it 🤫"}
+            </button>
             <button
               type="button"
               disabled={busy}
@@ -605,7 +659,7 @@ export function SecretWishlistTab() {
         </button>
       </ModuleHeaderAction>
       <p className="px-1 text-sm text-ink-soft">
-        Private until revealed permanently. Edits &amp; deletes stay open for 24h.
+        Only you can see these, until you choose to show them.
       </p>
 
       {/* View switcher stays in its own steady row */}
@@ -955,6 +1009,23 @@ export function SecretWishlistTab() {
               {formError}
             </p>
           )}
+
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-semibold text-ink">Price hint (optional)</span>
+            <div className="flex gap-2">
+              {(['1', '2', '3'] as const).map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  aria-pressed={priceHint === level}
+                  onClick={() => setPriceHint((cur) => (cur === level ? '' : level))}
+                  className={`pill !min-h-[38px] !px-3.5 text-xs font-semibold ${priceHint === level ? 'pill-active' : ''}`}
+                >
+                  {'💗'.repeat(Number(level))}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" className="btn-soft" onClick={() => setSheetOpen(false)}>

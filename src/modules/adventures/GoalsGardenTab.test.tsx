@@ -81,7 +81,7 @@ describe('GoalsGardenTab', () => {
       root.render(<GoalsGardenTab />)
     })
 
-    expect(container.textContent).toContain('Confirmed daily selfies automatically water every active plant')
+    expect(container.textContent).toContain('Our garden grows when we show up for each other')
     expect(container.textContent).toContain('Read 4 books')
     expect(container.textContent).toContain('Stage 2/4')
     expect(container.textContent).toContain('Bloomed shelf (1)')

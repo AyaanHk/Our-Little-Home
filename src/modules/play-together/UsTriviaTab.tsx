@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { useRealtimeTables } from '../../app/CornerData'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { preferredName } from '../../lib/names'
+import { PATHS } from '../../lib/paths'
 import { buildUsTrivia, type UsTriviaSources } from '../../lib/play'
 import { supabase } from '../../lib/supabase'
 import { useLoad } from '../../lib/useLoad'
@@ -79,9 +81,15 @@ export function UsTriviaTab() {
 
   if (questions.length === 0) {
     return (
-      <EmptyState title="Almost ready for Us Trivia">
-        Add at least 3 facts across Timeline Path, Bucket List Map, revealed Wishlist items, or Know-Me Quiz answers to unlock your personalized trivia deck!
-      </EmptyState>
+      <div className="flex flex-col items-center gap-3">
+        <EmptyState title="Almost ready for Us Trivia">
+          Add at least 3 facts across Timeline Path, Bucket List Map, revealed Wishlist items, or Know-Me Quiz answers to unlock your personalized trivia deck!
+        </EmptyState>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Link to={PATHS.timeline} className="btn-primary text-xs">Add a milestone ✨</Link>
+          <Link to={PATHS.quiz} className="btn-soft text-xs">Answer a quiz question 🎯</Link>
+        </div>
+      </div>
     )
   }
 
@@ -101,7 +109,7 @@ export function UsTriviaTab() {
         </p>
         <h2 className="text-2xl font-semibold">Round complete!</h2>
         <p className="text-lg font-medium text-ink">
-          You scored <strong className="text-primary">{score}</strong> out of {questions.length}
+          We know us <strong className="text-primary">{score}</strong> out of {questions.length} 💞
         </p>
         <p className="text-sm text-ink-soft">
           Every question came right from your shared milestones, dream places, revealed wishes, and quiz answers.
@@ -129,6 +137,10 @@ export function UsTriviaTab() {
   function nextQuestion() {
     if (index + 1 >= questions.length) {
       setFinished(true)
+      const roundTable = supabase.from('trivia_rounds')
+      if (typeof roundTable?.insert === 'function') {
+        void Promise.resolve(roundTable.insert({ score, total: questions.length })).catch(() => undefined)
+      }
     } else {
       setIndex((i) => i + 1)
       setPickedIndex(null)

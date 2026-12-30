@@ -10,6 +10,9 @@
 //   - memories/bucket/ (bucket_places.photo_path)
 //   - memories/adventures/ (adventure_ideas.photo_path)
 //   - memories/avatars/ (profiles.avatar)
+//   - memories/strips/ (photo_strips.photo_path)
+//   - memories/surprises/ (planted_surprises.photo_path)
+//   - voice/surprises/ (planted_surprises.voice_path)
 // Runs every hour from the database scheduler (see supabase/cron.sql).
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 
@@ -37,6 +40,10 @@ interface OrphanSource {
     | 'bucket_places'
     | 'adventure_ideas'
     | 'profiles'
+    | 'photo_strips'
+    | 'planted_surprises'
+    | 'doodles'
+    | 'goodnight_tucks'
   column: 'storage_path' | 'photo_path' | 'voice_path' | 'avatar'
 }
 
@@ -52,6 +59,9 @@ interface OrphanTarget {
     | 'orphanedBucketPhotos'
     | 'orphanedAdventurePhotos'
     | 'orphanedAvatarPhotos'
+    | 'orphanedStripPhotos'
+    | 'orphanedSurprisePhotos'
+    | 'orphanedDoodlePhotos'
   bucket: 'selfies' | 'memories' | 'voice'
   prefix: string
   sources: readonly OrphanSource[]
@@ -77,6 +87,8 @@ const ORPHAN_TARGETS: readonly OrphanTarget[] = [
     sources: [
       { table: 'voice_notes', column: 'storage_path' },
       { table: 'capsules', column: 'voice_path' },
+      { table: 'planted_surprises', column: 'voice_path' },
+      { table: 'goodnight_tucks', column: 'voice_path' },
     ],
   },
   {
@@ -120,6 +132,24 @@ const ORPHAN_TARGETS: readonly OrphanTarget[] = [
     bucket: 'memories',
     prefix: 'avatars',
     sources: [{ table: 'profiles', column: 'avatar' }],
+  },
+  {
+    resultKey: 'orphanedStripPhotos',
+    bucket: 'memories',
+    prefix: 'strips',
+    sources: [{ table: 'photo_strips', column: 'photo_path' }],
+  },
+  {
+    resultKey: 'orphanedSurprisePhotos',
+    bucket: 'memories',
+    prefix: 'surprises',
+    sources: [{ table: 'planted_surprises', column: 'photo_path' }],
+  },
+  {
+    resultKey: 'orphanedDoodlePhotos',
+    bucket: 'memories',
+    prefix: 'doodles',
+    sources: [{ table: 'doodles', column: 'photo_path' }],
   },
 ]
 
@@ -226,10 +256,11 @@ Deno.serve(async (req) => {
     const pending = expired.filter((r) => r.status === 'pending').map((r) => r.id)
     const rest = expired.filter((r) => r.status !== 'pending').map((r) => r.id)
 
+    // S-16: keep pending selfies pending for 24h after photo floats away so partner can still say "I saw it".
     if (pending.length) {
       const { error: e } = await supabase
         .from('selfies')
-        .update({ storage_path: null, image_deleted_at: nowIso, status: 'retry' })
+        .update({ storage_path: null, image_deleted_at: nowIso })
         .in('id', pending)
       if (e) return new Response(`Update failed: ${e.message}`, { status: 500 })
     }
@@ -241,6 +272,20 @@ Deno.serve(async (req) => {
       if (e) return new Response(`Update failed: ${e.message}`, { status: 500 })
     }
     deleted = rows.length
+  }
+
+  // 1b. S-16: Flip pending selfies whose 24h post-expiry grace window has also passed to 'retry'.
+  try {
+    const retryCutoffIso = new Date(nowMs - ORPHAN_AGE_MS).toISOString()
+    await supabase
+      .from('selfies')
+      .update({ status: 'retry' })
+      .eq('status', 'pending')
+      .is('storage_path', null)
+      .not('image_deleted_at', 'is', null)
+      .lte('image_deleted_at', retryCutoffIso)
+  } catch {
+    // Non-fatal if column missing in old schema.
   }
 
   // 2. Purge expired soft-deleted notes & memories (server clock) before sweeping photos.
@@ -267,6 +312,9 @@ Deno.serve(async (req) => {
     orphanedBucketPhotos: 0,
     orphanedAdventurePhotos: 0,
     orphanedAvatarPhotos: 0,
+    orphanedStripPhotos: 0,
+    orphanedSurprisePhotos: 0,
+    orphanedDoodlePhotos: 0,
   }
 
   // Fetch ALL referenced path sets first; if ANY lookup fails, abort deletion for this run.
