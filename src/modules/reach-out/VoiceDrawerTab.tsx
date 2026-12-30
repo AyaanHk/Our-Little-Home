@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
+import { AudioUploadIcon, PauseIcon, PlayIcon, RefreshIcon, StopIcon } from '../../components/CuteIcons'
 import { DraftRestoredBanner } from '../../components/DraftRestoredBanner'
 import { EmptyState } from '../../components/EmptyState'
 import { LinkedText } from '../../components/LinkedText'
@@ -441,7 +442,8 @@ export function VoiceDrawerTab() {
             ) : (
               <>
                 <button type="button" onClick={recorder.stopRecording} className="btn-primary">
-                  ⏹ Stop recording
+                  <StopIcon className="h-4 w-4" />
+                  <span>Stop recording</span>
                 </button>
                 <span aria-live="off" className="inline-flex items-center gap-2 text-sm font-semibold">
                   <span aria-hidden="true" className="voice-pulse inline-block h-3 w-3 rounded-full bg-primary" />
@@ -463,14 +465,17 @@ export function VoiceDrawerTab() {
         )}
 
         {(!recorder.supported || displayError) && !recorder.clip && (
-          <label className="flex flex-col gap-1 text-sm font-semibold">
-            Upload audio clip (up to 60s, max 10 MB)
+          <label className="file-drop-pill text-sm font-semibold text-ink">
+            <AudioUploadIcon className="h-5 w-5 shrink-0 text-primary" />
+            <span className="min-w-0 flex-1">
+              Upload audio clip <span className="font-normal text-ink-soft">(up to 60s, max 10 MB)</span>
+            </span>
             <input
               type="file"
               accept="audio/*"
               disabled={!other || busy}
               onChange={(e) => void onPickAudioFile(e)}
-              className="field py-2 text-sm"
+              className="sr-only"
             />
           </label>
         )}
@@ -509,7 +514,7 @@ export function VoiceDrawerTab() {
       <section className="card flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl font-semibold">Voice shelf</h2>
-          <div className="flex gap-2">
+          <div className="segmented-tray inline-grid grid-cols-2" role="group" aria-label="Filter voice notes">
             <button
               type="button"
               aria-pressed={!showFavoritesOnly}
@@ -518,7 +523,7 @@ export function VoiceDrawerTab() {
                 setHasMoreOlder(null)
                 setShowFavoritesOnly(false)
               }}
-              className={`btn-soft !min-h-[44px] !px-4 text-sm ${!showFavoritesOnly ? '!bg-primary !text-on-primary' : ''}`}
+              className={`segmented-btn !px-4 ${!showFavoritesOnly ? 'segmented-btn-active' : ''}`}
             >
               All
             </button>
@@ -530,7 +535,7 @@ export function VoiceDrawerTab() {
                 setHasMoreOlder(null)
                 setShowFavoritesOnly(true)
               }}
-              className={`btn-soft !min-h-[44px] !px-4 text-sm ${showFavoritesOnly ? '!bg-primary !text-on-primary' : ''}`}
+              className={`segmented-btn !px-4 ${showFavoritesOnly ? 'segmented-btn-active' : ''}`}
             >
               Saved ⭐
             </button>
@@ -580,8 +585,9 @@ export function VoiceDrawerTab() {
                             </span>
                           )}
                           {playCount > 0 && (
-                            <span className="rounded-full bg-done px-2 py-0.5 text-xs font-semibold text-ink">
-                              ↻ {playCount} {playCount === 1 ? 'play' : 'plays'}
+                            <span className="inline-flex items-center gap-1 rounded-full bg-done px-2 py-0.5 text-xs font-semibold text-ink">
+                              <RefreshIcon className="h-3 w-3" />
+                              <span>{playCount} {playCount === 1 ? 'play' : 'plays'}</span>
                             </span>
                           )}
                         </p>
@@ -626,7 +632,13 @@ export function VoiceDrawerTab() {
                         onClick={() => void ensureAudioAndTogglePlay(note)}
                         className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-base font-bold text-on-primary shadow-soft transition-transform active:scale-95"
                       >
-                        {loadingAudioId === note.id ? '…' : isPlaying ? '⏸' : '▶'}
+                        {loadingAudioId === note.id ? (
+                          <span aria-hidden="true">…</span>
+                        ) : isPlaying ? (
+                          <PauseIcon className="h-5 w-5" />
+                        ) : (
+                          <PlayIcon className="h-5 w-5 translate-x-[1px]" />
+                        )}
                       </button>
 
                       <div className="flex h-8 flex-1 items-center gap-1 px-1" aria-hidden="true">

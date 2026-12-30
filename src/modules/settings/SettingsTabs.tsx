@@ -8,12 +8,13 @@ import { Avatar, isAvatarPhotoPath } from '../../components/Avatar'
 import { AvatarCropSheet } from '../../components/AvatarCropSheet'
 import { CozyTimePicker } from '../../components/CozyTimePicker'
 import { CuteSwitch } from '../../components/CuteSwitch'
+import { ArrowRightIcon } from '../../components/CuteIcons'
 import { PetTourSheet } from '../../components/PetOnboardingCard'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { formatClientErrorDetails } from '../../lib/errorLog'
 import { getLastExportedAt, isExportReminderDue } from '../../lib/exportZip'
 import { makeUuid } from '../../lib/id'
-import { loadMobileNavSlots, saveMobileNavSlots } from '../../lib/mobileNav'
+import { loadMobileNavSlots, saveMobileNavSlots, subscribeMobileNavSlots } from '../../lib/mobileNav'
 import { MODULES } from '../../app/modules'
 import { ImageError, imageExtensionFor, isHeic, isPhotoFile, prepareSelfie } from '../../lib/image'
 import {
@@ -303,7 +304,7 @@ export function ProfileTab() {
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-6 justify-items-center gap-2 sm:flex sm:flex-wrap" role="group" aria-label="Pick an avatar emoji">
+        <div className="grid grid-cols-6 justify-items-center gap-2 rounded-2xl bg-bg p-2.5 sm:grid-cols-8" role="group" aria-label="Pick an avatar emoji">
           {AVATAR_EMOJIS.map((em) => {
             const active = avatar === em
             return (
@@ -378,7 +379,7 @@ export function ProfileTab() {
           <label className="flex flex-col gap-1 text-sm font-semibold">
             Your timezone
             <select
-              className="field"
+              className="field select-cozy"
               value={timezone}
               onChange={(e) => setTimezone(e.target.value)}
             >
@@ -433,6 +434,14 @@ export function ThemeTab() {
   const [gnEnd, setGnEnd] = useState(initialGoodnight.end)
   const [savingGn, setSavingGn] = useState(false)
   const [gnMsg, setGnMsg] = useState('')
+  const [mobileSlots, setMobileSlots] = useState<string[]>(() => loadMobileNavSlots(profile?.id))
+
+  useEffect(() => {
+    setMobileSlots(loadMobileNavSlots(profile?.id))
+    return subscribeMobileNavSlots(() => {
+      setMobileSlots(loadMobileNavSlots(profile?.id))
+    })
+  }, [profile?.id])
 
   const rawNotifPrefs = profile?.notification_prefs
   useEffect(() => {
@@ -551,8 +560,9 @@ export function ThemeTab() {
       <section className="card flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-heading text-lg font-semibold">Custom Themes</h2>
-          <Link to={PATHS.unlockables} className="inline-flex min-h-[44px] items-center text-xs font-semibold text-primary underline">
-            See unlock milestones →
+          <Link to={PATHS.unlockables} className="group inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold text-primary hover:underline">
+            <span>See unlock milestones</span>
+            <ArrowRightIcon className="h-3.5 w-3.5 shrink-0 opacity-75 transition-transform group-hover:translate-x-0.5" />
           </Link>
         </div>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
@@ -659,7 +669,7 @@ export function ThemeTab() {
       {/* N-11: Text size & Match my love */}
       <section className="card flex flex-col gap-3">
         <h2 className="font-heading text-lg font-semibold">Reading comfort</h2>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Text size">
+        <div className="segmented-tray grid grid-cols-3" role="group" aria-label="Text size">
           {(
             [
               { id: 'normal', label: 'Normal' },
@@ -674,7 +684,7 @@ export function ThemeTab() {
                 key={opt.id}
                 type="button"
                 aria-pressed={active}
-                className={active ? 'btn-primary !min-h-[40px] !px-4 text-sm' : 'btn-soft !min-h-[40px] !px-4 text-sm'}
+                className={`segmented-btn !min-h-[40px] !px-3 text-sm ${active ? 'segmented-btn-active' : ''}`}
                 onClick={() => {
                   if (!profile) return
                   document.documentElement.dataset.textScale = opt.id
@@ -715,7 +725,6 @@ export function ThemeTab() {
         </div>
         <div className="grid grid-cols-3 gap-2">
           {[0, 1, 2].map((slotIdx) => {
-            const slots = loadMobileNavSlots(profile?.id)
             const options = [
               { id: 'today', label: 'Today' },
               ...MODULES.filter((m) => m.id !== 'settings').map((m) => ({ id: m.id, label: m.shortName || m.name })),
@@ -724,13 +733,15 @@ export function ThemeTab() {
               <label key={slotIdx} className="flex flex-col gap-1 text-xs font-semibold text-ink-soft">
                 Button {slotIdx + 1}
                 <select
-                  className="field !min-h-[40px] !px-2 text-xs"
-                  value={slots[slotIdx] ?? options[0].id}
+                  className="field select-cozy !min-h-[40px] !pl-2.5 !pr-8 text-xs"
+                  value={mobileSlots[slotIdx] ?? options[0].id}
                   onChange={(e) => {
                     if (!profile) return
-                    const next = [...slots]
+                    const next = [...mobileSlots]
                     next[slotIdx] = e.target.value
                     saveMobileNavSlots(profile.id, next)
+                    setMobileSlots(next)
+                    toast.show({ message: 'Phone bottom bar updated ✨' })
                   }}
                 >
                   {options.map((o) => (
@@ -809,8 +820,9 @@ export function AboutTab() {
           {reminderDue ? ' Consider downloading a fresh backup ZIP this month.' : ''} You can also export just your
           memories &amp; attached media anytime.
         </p>
-        <Link to={PATHS.backup} className="btn-soft self-start !min-h-[44px] text-sm">
-          Open Backup &amp; Export →
+        <Link to={PATHS.backup} className="btn-soft group self-start !min-h-[44px] text-sm">
+          <span>Open Backup &amp; Export</span>
+          <ArrowRightIcon className="h-4 w-4 shrink-0 opacity-75 transition-transform group-hover:translate-x-0.5" />
         </Link>
       </div>
     </div>

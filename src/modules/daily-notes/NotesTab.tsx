@@ -4,9 +4,10 @@ import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
-import { ReactionBar } from '../../components/ReactionBar'
+import { ChevronDownIcon } from '../../components/CuteIcons'
 import { Sheet } from '../../components/Sheet'
 import { markModuleSeen } from '../../lib/cornerData'
+import { fetchReactionsForTargets, type ReactionRow } from '../../lib/reactions'
 import {
   NO_FILTERS,
   NOTES_PAGE_SIZE,
@@ -64,6 +65,8 @@ export function NotesTab() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null)
   const [activeImage, setActiveImage] = useState<{ path: string; width: number; height: number } | null>(null)
+  const [reactionsMap, setReactionsMap] = useState<Map<string, ReactionRow[]>>(new Map())
+  const [reactionsTick, setReactionsTick] = useState(0)
 
   const meId = profile?.id ?? ''
   const olderIdsRef = useRef<string[]>([])
@@ -124,8 +127,9 @@ export function NotesTab() {
     }
   }, [meId])
 
-  useRealtimeTables(['notes'], () => {
+  useRealtimeTables(['notes', 'reactions'], () => {
     void loaded.reload()
+    setReactionsTick((t) => t + 1)
     if (olderIdsRef.current.length > 0) {
       void (async () => {
         const { data, error } = await supabase
@@ -141,6 +145,32 @@ export function NotesTab() {
   })
 
   const allNotes = mergePaginatedById(loaded.data?.items ?? [], olderNotes)
+  const nonDraftIdsKey = allNotes
+    .filter((n) => !n.is_draft)
+    .map((n) => n.id)
+    .join(',')
+
+  useEffect(() => {
+    const ids = nonDraftIdsKey ? nonDraftIdsKey.split(',') : []
+    if (ids.length === 0 || !meId) return
+    let alive = true
+    void fetchReactionsForTargets('notes', ids).then((map) => {
+      if (alive) setReactionsMap(map)
+    })
+    return () => {
+      alive = false
+    }
+  }, [nonDraftIdsKey, meId, reactionsTick])
+
+  const handleReactionChange = (targetId: string, updated: ReactionRow | null, userId: string) => {
+    setReactionsMap((prev) => {
+      const next = new Map(prev)
+      const list = (next.get(targetId) ?? []).filter((r) => r.user_id !== userId)
+      if (updated) list.push(updated)
+      next.set(targetId, list)
+      return next
+    })
+  }
   const activeNote = activeNoteId ? (allNotes.find((n) => n.id === activeNoteId) ?? null) : null
   const activePhotoPath = activeNote?.photo_path ?? null
   const activeImageDims =
@@ -267,9 +297,13 @@ export function NotesTab() {
     return sortDir === 'asc' ? 'ascending' : 'descending'
   }
 
-  function sortArrow(key: SortKey): string {
-    if (sortKey !== key) return ''
-    return sortDir === 'asc' ? ' ▲' : ' ▼'
+  function renderSortArrow(key: SortKey) {
+    if (sortKey !== key) return null
+    return (
+      <ChevronDownIcon
+        className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${sortDir === 'asc' ? 'rotate-180' : ''}`}
+      />
+    )
   }
 
   function handleRowClick(e: MouseEvent<HTMLTableRowElement>, id: string) {
@@ -361,7 +395,7 @@ export function NotesTab() {
           <label className="flex flex-col gap-1 text-sm font-semibold">
             Who
             <select
-              className="field"
+              className="field select-cozy"
               value={filters.author}
               onChange={(e) => setFilters((f) => ({ ...f, author: e.target.value as NoteFilters['author'] }))}
             >
@@ -374,7 +408,7 @@ export function NotesTab() {
           <label className="flex flex-col gap-1 text-sm font-semibold">
             Type
             <select
-              className="field"
+              className="field select-cozy"
               value={filters.kind}
               onChange={(e) => setFilters((f) => ({ ...f, kind: e.target.value as NoteFilters['kind'] }))}
             >
@@ -387,7 +421,7 @@ export function NotesTab() {
           <label className="flex flex-col gap-1 text-sm font-semibold">
             Tag
             <select
-              className="field"
+              className="field select-cozy"
               value={filters.tag}
               onChange={(e) => setFilters((f) => ({ ...f, tag: e.target.value as NoteFilters['tag'] }))}
             >
@@ -401,7 +435,7 @@ export function NotesTab() {
           <label className="flex flex-col gap-1 text-sm font-semibold">
             Status
             <select
-              className="field"
+              className="field select-cozy"
               value={filters.status}
               onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value as NoteFilters['status'] }))}
             >
@@ -416,7 +450,7 @@ export function NotesTab() {
             From
             <input
               type="date"
-              className="field"
+              className="field cozy-date-field"
               value={filters.from}
               onChange={(e) => setFilters((f) => ({ ...f, from: e.target.value }))}
             />
@@ -426,7 +460,7 @@ export function NotesTab() {
             To
             <input
               type="date"
-              className="field"
+              className="field cozy-date-field"
               value={filters.to}
               onChange={(e) => setFilters((f) => ({ ...f, to: e.target.value }))}
             />
@@ -458,7 +492,14 @@ export function NotesTab() {
           ) : view === 'cards' ? (
             <div className="flex flex-col gap-4">
               {shown.map((n) => (
-                <NoteCard key={n.id} note={n} onChanged={handleChanged} onOpenFull={() => setActiveNoteId(n.id)} />
+                <NoteCard
+                  key={n.id}
+                  note={n}
+                  onChanged={handleChanged}
+                  onOpenFull={() => setActiveNoteId(n.id)}
+                  reactions={reactionsMap.get(n.id) ?? []}
+                  onReactionChange={handleReactionChange}
+                />
               ))}
             </div>
           ) : (
@@ -468,7 +509,7 @@ export function NotesTab() {
                 <label className="flex flex-1 flex-col gap-1 text-sm font-semibold">
                   Sort by
                   <select
-                    className="field"
+                    className="field select-cozy"
                     value={sortKey}
                     onChange={(e) => {
                       const nextKey = e.target.value as SortKey
@@ -489,13 +530,18 @@ export function NotesTab() {
                   aria-label={`Sort direction: ${sortDir === 'asc' ? 'ascending' : 'descending'}. Tap to flip.`}
                   onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
                 >
-                  {sortKey === 'date'
-                    ? sortDir === 'desc'
-                      ? '↓ Newest'
-                      : '↑ Oldest'
-                    : sortDir === 'asc'
-                      ? '↑ Asc'
-                      : '↓ Desc'}
+                  <ChevronDownIcon
+                    className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${sortDir === 'asc' ? 'rotate-180' : ''}`}
+                  />
+                  <span>
+                    {sortKey === 'date'
+                      ? sortDir === 'desc'
+                        ? 'Newest'
+                        : 'Oldest'
+                      : sortDir === 'asc'
+                        ? 'Asc'
+                        : 'Desc'}
+                  </span>
                 </button>
               </div>
               <table className="stack-table w-full border-collapse text-left text-sm md:table-fixed">
@@ -514,7 +560,7 @@ export function NotesTab() {
                           onClick={() => toggleSort(key)}
                         >
                           {label}
-                          {sortArrow(key)}
+                          {renderSortArrow(key)}
                         </button>
                       </th>
                     ))}
@@ -605,24 +651,19 @@ export function NotesTab() {
         mediaDimensions={activeImageDims}
       >
         {activeNote && (
-          <div className="flex flex-col gap-3">
-            <NoteCard
-              note={activeNote}
-              onChanged={handleChanged}
-              onDeleted={() => setActiveNoteId(null)}
-              imageFit={activePhotoPath ? 'natural' : undefined}
-              onImageLoad={
-                activePhotoPath
-                  ? (dims) => setActiveImage({ path: activePhotoPath, width: dims.width, height: dims.height })
-                  : undefined
-              }
-            />
-            {!activeNote.is_draft && (
-              <div className="px-1">
-                <ReactionBar targetTable="notes" targetId={activeNote.id} />
-              </div>
-            )}
-          </div>
+          <NoteCard
+            note={activeNote}
+            onChanged={handleChanged}
+            onDeleted={() => setActiveNoteId(null)}
+            imageFit={activePhotoPath ? 'natural' : undefined}
+            onImageLoad={
+              activePhotoPath
+                ? (dims) => setActiveImage({ path: activePhotoPath, width: dims.width, height: dims.height })
+                : undefined
+            }
+            reactions={reactionsMap.get(activeNote.id) ?? []}
+            onReactionChange={handleReactionChange}
+          />
         )}
       </Sheet>
     </div>

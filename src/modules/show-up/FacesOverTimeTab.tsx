@@ -6,6 +6,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
+import { ChevronLeftIcon, ChevronRightIcon, PlayIcon } from '../../components/CuteIcons'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import type { PhotoStripRow } from '../../lib/photoStrip'
@@ -164,6 +165,14 @@ export function FacesOverTimeTab() {
     Number.isFinite(startYear) &&
     Number.isFinite(startMonth) &&
     (viewYear < startYear || (viewYear === startYear && viewMonth0 <= startMonth - 1))
+  const nonEmptyWeeks = startDate
+    ? weeks.filter((week) =>
+        week.some((cell) => Boolean(cell.day && cell.dayNumber !== null && cell.day >= startDate)),
+      )
+    : weeks
+  const visibleWeeks = nonEmptyWeeks.length > 0 ? nonEmptyWeeks : weeks
+  const startsMidMonth =
+    Boolean(atStartMonth && startDate) && Number(startDate.slice(8, 10)) > 1
   const stripByDay = new Map((payload?.strips ?? []).map((s) => [s.day, s]))
   const selectedStrip = selectedDay ? stripByDay.get(selectedDay) ?? null : null
   const myName = preferredName(profile)
@@ -225,15 +234,15 @@ export function FacesOverTimeTab() {
         <div className="card h-72 animate-pulse bg-card2" />
       ) : (
         <section aria-label="Monthly selfie calendar" className="card flex flex-col gap-3 px-2.5 sm:px-5">
-          <div className="flex items-center justify-between gap-2">
+          <div className="stepper-bar flex items-center justify-between gap-2">
             <button
               type="button"
-              className="btn-soft !min-h-[44px] !min-w-[44px] !px-3"
+              className="btn-soft flex h-10 w-10 !min-h-[40px] !min-w-[40px] items-center justify-center rounded-full !p-0"
               aria-label="Previous month"
               disabled={atStartMonth}
               onClick={() => stepMonth(-1)}
             >
-              ‹
+              <ChevronLeftIcon className="h-4 w-4" />
             </button>
             <div className="flex flex-col items-center gap-0.5">
               <h2 className="text-lg font-semibold">{monthLabel(viewYear, viewMonth0)}</h2>
@@ -244,22 +253,29 @@ export function FacesOverTimeTab() {
                     setFlipIdx(0)
                     setFlipOpen(true)
                   }}
-                  className="text-xs font-semibold text-primary underline"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
                 >
-                  Play our faces ({allStrips.length}) ▶
+                  <PlayIcon className="h-3 w-3" />
+                  <span>Play our faces ({allStrips.length})</span>
                 </button>
               )}
             </div>
             <button
               type="button"
-              className="btn-soft !min-h-[44px] !min-w-[44px] !px-3"
+              className="btn-soft flex h-10 w-10 !min-h-[40px] !min-w-[40px] items-center justify-center rounded-full !p-0"
               aria-label="Next month"
               disabled={atCurrentMonth}
               onClick={() => stepMonth(1)}
             >
-              ›
+              <ChevronRightIcon className="h-4 w-4" />
             </button>
           </div>
+
+          {startsMidMonth && (
+            <p className="text-center text-xs font-medium text-ink-soft">
+              Begins on Day 1 ({formatShortDate(startDate)}) 🌱
+            </p>
+          )}
 
           <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-ink-soft sm:gap-1.5">
             {WEEKDAYS.map((w) => (
@@ -270,7 +286,7 @@ export function FacesOverTimeTab() {
           </div>
 
           <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
-            {weeks.flat().map((cell, idx) => {
+            {visibleWeeks.flat().map((cell, idx) => {
               if (!cell.day || cell.dayNumber === null || (startDate && cell.day < startDate)) {
                 return <div key={`pad-${idx}`} aria-hidden="true" className="min-h-[44px] sm:min-h-[52px]" />
               }
@@ -455,17 +471,19 @@ export function FacesOverTimeTab() {
             <div className="flex gap-2">
               <button
                 type="button"
-                className="btn-soft text-xs"
+                className="btn-soft !min-h-[40px] !px-4 text-xs"
                 onClick={() => setFlipIdx((i) => (i - 1 + allStrips.length) % allStrips.length)}
               >
-                ‹ Prev
+                <ChevronLeftIcon className="h-3.5 w-3.5" />
+                <span>Prev</span>
               </button>
               <button
                 type="button"
-                className="btn-soft text-xs"
+                className="btn-soft !min-h-[40px] !px-4 text-xs"
                 onClick={() => setFlipIdx((i) => (i + 1) % allStrips.length)}
               >
-                Next ›
+                <span>Next</span>
+                <ChevronRightIcon className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>

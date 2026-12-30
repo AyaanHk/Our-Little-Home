@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { insertMock, rpcMock, toastShowMock, refreshMock, sendPushMock, saveMoodMock } = vi.hoisted(() => ({
+const { insertMock, rpcMock, storageUploadMock, storageRemoveMock, toastShowMock, refreshMock, sendPushMock, saveMoodMock } = vi.hoisted(() => ({
   insertMock: vi.fn<() => Promise<{ error: { code?: string; message?: string; status?: number } | null }>>(async () => ({ error: null })),
   rpcMock: vi.fn<() => Promise<{ error: { code?: string; message?: string; status?: number } | null }>>(async () => ({ error: null })),
+  storageUploadMock: vi.fn<() => Promise<{ error: { code?: string; message?: string; status?: number } | null }>>(async () => ({ error: null })),
+  storageRemoveMock: vi.fn(async () => ({ error: null })),
   toastShowMock: vi.fn(),
   refreshMock: vi.fn(async () => undefined),
   sendPushMock: vi.fn(async () => undefined),
@@ -41,6 +43,12 @@ vi.mock('../lib/supabase', () => ({
   supabase: {
     from: () => ({ insert: insertMock }),
     rpc: rpcMock,
+    storage: {
+      from: () => ({
+        upload: storageUploadMock,
+        remove: storageRemoveMock,
+      }),
+    },
   },
 }))
 
@@ -56,6 +64,8 @@ describe('OfflineBanner', () => {
     localStorage.clear()
     insertMock.mockReset().mockResolvedValue({ error: null })
     rpcMock.mockReset().mockResolvedValue({ error: null })
+    storageUploadMock.mockReset().mockResolvedValue({ error: null })
+    storageRemoveMock.mockReset().mockResolvedValue({ error: null })
     saveMoodMock.mockReset().mockResolvedValue({ ok: true, error: null })
     toastShowMock.mockClear()
     refreshMock.mockClear()
@@ -168,5 +178,34 @@ describe('OfflineBanner', () => {
       yesBtn.click()
     })
     expect(countOfflineQueue('me')).toBe(0)
+  })
+
+  it('syncs queued offline doodles to storage + doodles table and handles 23505 idempotently', async () => {
+    const doodleUuid = '55555555-5555-4555-8555-555555555555'
+    const sampleUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    enqueueOfflineAction(
+      'me',
+      { kind: 'doodle', title: 'Offline doodle', dataUrl: sampleUrl },
+      { clientId: doodleUuid },
+    )
+    insertMock.mockResolvedValueOnce({ error: { code: '23505', message: 'duplicate key' } })
+
+    await act(async () => {
+      root.render(<OfflineBanner />)
+    })
+
+    expect(storageUploadMock).toHaveBeenCalledTimes(1)
+    expect(storageUploadMock).toHaveBeenCalledWith(
+      `doodles/me/${doodleUuid}.png`,
+      expect.any(Blob),
+      expect.objectContaining({ contentType: 'image/png', upsert: true }),
+    )
+    expect(insertMock).toHaveBeenCalledWith({
+      id: doodleUuid,
+      title: 'Offline doodle',
+      photo_path: `doodles/me/${doodleUuid}.png`,
+    })
+    expect(countOfflineQueue('me')).toBe(0)
+    expect(storageRemoveMock).not.toHaveBeenCalled()
   })
 })

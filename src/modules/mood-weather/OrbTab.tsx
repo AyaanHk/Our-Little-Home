@@ -158,7 +158,7 @@ export function OrbTab() {
 
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 font-heading text-base font-semibold">Pick a shape</legend>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
             {SHAPE_CHOICES.map((s) => {
               const selected = shape === s.id
               return (
@@ -167,11 +167,14 @@ export function OrbTab() {
                   type="button"
                   aria-pressed={selected}
                   onClick={() => setDraftShape(s.id)}
-                  className={`min-h-[44px] rounded-full border-2 px-4 py-2 text-sm font-semibold transition-transform active:scale-95 ${
-                    selected ? 'border-primary bg-primary text-on-primary shadow-soft' : 'border-line bg-bg text-ink'
+                  className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border-2 px-2.5 py-2 text-xs font-semibold transition-transform active:scale-95 sm:text-sm ${
+                    selected ? 'border-primary bg-card2 text-ink shadow-soft' : 'border-line bg-bg text-ink'
                   }`}
                 >
-                  {s.label}
+                  <span aria-hidden="true" className="inline-flex shrink-0">
+                    <MoodOrb color={color || 'rose'} shape={s.id} size={18} label="" />
+                  </span>
+                  <span className="truncate">{s.label}</span>
                 </button>
               )
             })}

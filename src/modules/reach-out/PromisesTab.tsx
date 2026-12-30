@@ -2,6 +2,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
+import { CloseIcon, PhotoUploadIcon } from '../../components/CuteIcons'
 import { CozyDatePicker } from '../../components/CozyDateTimePicker'
 import { DraftRestoredBanner } from '../../components/DraftRestoredBanner'
 import { EmptyState } from '../../components/EmptyState'
@@ -414,12 +415,12 @@ export function PromisesTab() {
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:items-start">
         <form onSubmit={submitForm} className="card flex flex-col gap-4">
-          <div className="flex gap-2">
+          <div className="segmented-tray grid grid-cols-2" role="group" aria-label="Promise mode">
             <button
               type="button"
               aria-pressed={mode === 'give'}
               onClick={() => setMode('give')}
-              className={`pill !min-h-[38px] !px-3.5 text-xs font-semibold ${mode === 'give' ? 'pill-active' : ''}`}
+              className={`segmented-btn ${mode === 'give' ? 'segmented-btn-active' : ''}`}
             >
               Give a promise
             </button>
@@ -427,7 +428,7 @@ export function PromisesTab() {
               type="button"
               aria-pressed={mode === 'request'}
               onClick={() => setMode('request')}
-              className={`pill !min-h-[38px] !px-3.5 text-xs font-semibold ${mode === 'request' ? 'pill-active' : ''}`}
+              className={`segmented-btn ${mode === 'request' ? 'segmented-btn-active' : ''}`}
             >
               Can I have a…
             </button>
@@ -455,7 +456,7 @@ export function PromisesTab() {
                   setDescription(preset.description)
                   setFormError('')
                 }}
-                className="pill !min-h-[38px] !px-3.5 text-xs font-semibold"
+                className="suggestion-chip"
               >
                 🎟️ {preset.title}
               </button>
@@ -750,15 +751,31 @@ export function PromisesTab() {
           <p className="text-sm text-ink-soft">
             Celebrate <strong>{fulfilling?.title}</strong>! You can optionally attach a photo to save it straight to our Timeline.
           </p>
-          <label className="flex flex-col gap-1 text-sm font-semibold">
-            Add a photo (optional)
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e: ChangeEvent<HTMLInputElement>) => setFulfillPhoto(e.target.files?.[0] ?? null)}
-              className="field py-2 text-sm"
-            />
-          </label>
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-semibold">Add a photo (optional)</span>
+            <label className="file-drop-pill text-sm font-semibold text-ink">
+              <PhotoUploadIcon className="h-5 w-5 shrink-0 text-primary" />
+              <span className="min-w-0 flex-1 truncate">
+                {fulfillPhoto ? fulfillPhoto.name : 'Choose a keepsake photo'}
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e: ChangeEvent<HTMLInputElement>) => setFulfillPhoto(e.target.files?.[0] ?? null)}
+                className="sr-only"
+              />
+            </label>
+            {fulfillPhoto && (
+              <button
+                type="button"
+                onClick={() => setFulfillPhoto(null)}
+                className="inline-flex min-h-[34px] items-center gap-1 self-start rounded-full bg-card2 px-3 text-xs font-semibold text-ink-soft hover:text-ink"
+              >
+                <CloseIcon className="h-3.5 w-3.5" />
+                <span>Remove photo</span>
+              </button>
+            )}
+          </div>
           <div className="flex gap-2">
             <button type="submit" disabled={busy} className="btn-primary">
               {busy ? 'Saving…' : 'Mark kept 💞'}

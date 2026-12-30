@@ -286,5 +286,68 @@ describe('v0.9.1 cozy extras', () => {
     await act(async () => saveBtn.click())
     expect(rpcMock).toHaveBeenCalledWith('save_year_in_review_to_timeline', { p_year: 2026 })
     expect(container.textContent).toContain('Refresh our recap')
+
+    // Short favorite note is a plain non-clickable tile
+    const shortNoteBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('My favorite line of the year'),
+    )
+    expect(shortNoteBtn).toBeUndefined()
+  })
+
+  it('YearInReviewTab makes long or multi-line favorite notes clickable to read the full note in a floating popup', async () => {
+    const longBody = `First glowing line of our year\nSecond cherished line that keeps going\nThird line forever 💗`
+    rpcMock.mockImplementation(async (name: string) => {
+      if (name === 'year_in_review') {
+        return {
+          data: {
+            year: 2026,
+            current_year: 2026,
+            start_year: 2026,
+            sweet_notes_count: 5,
+            wishes_fulfilled_count: 1,
+            gratitude_count: 2,
+            feelings_count: 12,
+            top_feeling: 'hug',
+            selfie_days: 3,
+            best_streak: 2,
+            top_mood: 'rose',
+            letters_opened: 1,
+            capsules_opened: 0,
+            voice_notes_count: 1,
+            timeline_count: 1,
+            corkboard_count: 1,
+            places_visited: 0,
+            adventures_done: 1,
+            goals_bloomed: 1,
+            stars_earned: 100,
+            badges_earned: 1,
+            playlist_songs: 1,
+            favorite_note: { id: 'n-long', author_id: 'u-b', body: longBody, created_at: '2026-12-25T10:00:00Z' },
+            saved_timeline_id: null,
+          },
+          error: null,
+        }
+      }
+      return { data: null, error: null }
+    })
+
+    await act(async () => {
+      root.render(<MemoryRouter><YearInReviewTab /></MemoryRouter>)
+    })
+
+    const noteTile = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('A sweet note from this year'),
+    )
+    expect(noteTile).toBeDefined()
+    expect(noteTile?.textContent).toContain('Read full note')
+
+    await act(async () => {
+      noteTile!.click()
+    })
+
+    const dialog = document.body.querySelector<HTMLDivElement>('[role="dialog"][data-sheet-placement="center"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog?.textContent).toContain('Second cherished line that keeps going')
+    expect(dialog?.textContent).toContain('Third line forever 💗')
   })
 })

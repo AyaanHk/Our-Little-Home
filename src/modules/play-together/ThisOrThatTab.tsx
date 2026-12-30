@@ -3,6 +3,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { ModuleHeaderAction } from '../../app/ModuleRoute'
 import { useToast } from '../../app/Toast'
+import { ChevronLeftIcon, ChevronRightIcon } from '../../components/CuteIcons'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
@@ -331,12 +332,12 @@ export function ThisOrThatTab() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label="View mode">
+      <div className="segmented-tray grid grid-cols-3 sm:inline-grid sm:self-start" role="group" aria-label="View mode">
         <button
           type="button"
           aria-pressed={view === 'play'}
           onClick={() => setView('play')}
-          className={view === 'play' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+          className={`segmented-btn !px-3 text-xs sm:text-sm ${view === 'play' ? 'segmented-btn-active' : ''}`}
         >
           Play card
         </button>
@@ -344,7 +345,7 @@ export function ThisOrThatTab() {
           type="button"
           aria-pressed={view === 'all'}
           onClick={() => setView('all')}
-          className={view === 'all' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+          className={`segmented-btn !px-3 text-xs sm:text-sm ${view === 'all' ? 'segmented-btn-active' : ''}`}
         >
           All pairs ({pairs.length})
         </button>
@@ -352,7 +353,7 @@ export function ThisOrThatTab() {
           type="button"
           aria-pressed={view === 'mismatches'}
           onClick={() => setView('mismatches')}
-          className={view === 'mismatches' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+          className={`segmented-btn !px-3 text-xs sm:text-sm ${view === 'mismatches' ? 'segmented-btn-active' : ''}`}
         >
           Mismatches 😄 ({mismatchPairs.length})
         </button>
@@ -467,7 +468,8 @@ export function ThisOrThatTab() {
                   disabled={cardIndex === 0}
                   onClick={() => setCardIndex((i) => Math.max(0, i - 1))}
                 >
-                  ← Previous
+                  <ChevronLeftIcon className="h-4 w-4" />
+                  <span>Previous</span>
                 </button>
                 <button
                   type="button"
@@ -475,7 +477,8 @@ export function ThisOrThatTab() {
                   disabled={cardIndex >= pairs.length - 1}
                   onClick={() => setCardIndex((i) => Math.min(pairs.length - 1, i + 1))}
                 >
-                  Next →
+                  <span>Next</span>
+                  <ChevronRightIcon className="h-4 w-4" />
                 </button>
               </div>
             </article>

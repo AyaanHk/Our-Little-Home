@@ -438,7 +438,7 @@ export function PetCornerTab() {
           <h2 className="font-heading text-base font-semibold text-ink">A friend for {pet.name}? 🐾</h2>
           <p className="text-xs text-ink-soft">Pick a tiny companion to visit our cozy home.</p>
         </div>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Second pet companion">
+        <div className="grid grid-cols-2 gap-2 sm:inline-grid sm:grid-cols-4" role="group" aria-label="Second pet companion">
           {(
             [
               { id: 'none', label: 'Solo' },
@@ -450,7 +450,7 @@ export function PetCornerTab() {
             <button
               key={opt.id}
               type="button"
-              className="btn-soft !min-h-[38px] !px-3 text-xs"
+              className="btn-soft !min-h-[40px] !rounded-2xl !px-3.5 text-xs font-semibold"
               onClick={() => {
                 void Promise.resolve(supabase.rpc('set_pet_second_species', { p_species: opt.id === 'none' ? null : opt.id }))
                   .then(() => {

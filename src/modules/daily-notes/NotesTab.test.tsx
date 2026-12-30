@@ -583,9 +583,13 @@ describe('NotesTab table preview and detail modal', () => {
     )
     expect(readFullBtn).toBeDefined()
 
-    // Second card (short text-only wish) stays fully inline with no popup trigger
+    // Second card (short text-only wish) stays fully inline with no popup trigger,
+    // and displays React, Reply, and Keep directly on the card
     expect(cards[1].textContent).not.toContain('Read full note')
     expect(cards[1].querySelector('[aria-label="Photo attached"]')).toBeNull()
+    expect(cards[1].textContent).toContain('React')
+    expect(cards[1].textContent).toContain('Reply')
+    expect(cards[1].textContent).toContain('Keep')
 
     // Opening the long/photo card opens a floating centered popup with full text and photo
     await act(async () => {
@@ -752,10 +756,13 @@ describe('NotesTab table preview and detail modal', () => {
     expect(cards[1].textContent).not.toContain('Delete')
     expect(cards[1].textContent).toContain('resolved')
 
-    // 72h old private draft: Share it, Edit, and Delete all still shown
+    // 72h old private draft: Share it, Edit, and Delete all still shown; React/Reply/Keep hidden
     expect(cards[2].textContent).toContain('Share it')
     expect(cards[2].textContent).toContain('Edit')
     expect(cards[2].textContent).toContain('Delete')
+    expect(cards[2].textContent).not.toContain('React')
+    expect(cards[2].textContent).not.toContain('Reply')
+    expect(cards[2].textContent).not.toContain('Keep')
   })
 
   it('prompts non-author to send a resolve request (keeping wish unresolved) and lets them cancel it', async () => {

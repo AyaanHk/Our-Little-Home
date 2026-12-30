@@ -258,8 +258,8 @@ describe('"Today" feed', () => {
       ],
     })
     expect(buildFeed(d, names, ME, 'UTC', NOW)).toEqual([
-      { key: 'event-f1', emoji: '💗', text: 'Moonie sent you a "miss you"' },
-      { key: 'event-f2', emoji: '💋', text: 'Moonie sent you a kiss' },
+      { key: 'event-f1', emoji: '🥺', text: 'Moonie sent you a "miss you"' },
+      { key: 'event-f2', emoji: '😘', text: 'Moonie sent you a kiss' },
       { key: 'event-f3', emoji: '📞', text: 'Moonie sent you a "call me"' },
       { key: 'event-pr1', emoji: '🎟️', text: 'Moonie made you a little promise: One free hug', to: PATHS.promises },
       { key: 'event-pr2', emoji: '✨', text: 'Moonie redeemed your promise: Movie night', to: PATHS.promises },

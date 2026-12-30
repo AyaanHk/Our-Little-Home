@@ -3,6 +3,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { ModuleHeaderAction } from '../../app/ModuleRoute'
 import { useToast } from '../../app/Toast'
+import { CheckIcon, ChevronDownIcon } from '../../components/CuteIcons'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
@@ -284,12 +285,12 @@ export function KnowMeQuizTab() {
 
       {/* Mode toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2" role="group" aria-label="Quiz mode">
-        <div className="flex flex-wrap gap-2">
+        <div className="segmented-tray inline-grid grid-cols-2">
           <button
             type="button"
             aria-pressed={mode === 'about-me'}
             onClick={() => setMode('about-me')}
-            className={mode === 'about-me' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+            className={`segmented-btn !px-4 ${mode === 'about-me' ? 'segmented-btn-active' : ''}`}
           >
             About me
           </button>
@@ -297,7 +298,7 @@ export function KnowMeQuizTab() {
             type="button"
             aria-pressed={mode === 'guess-other'}
             onClick={() => setMode('guess-other')}
-            className={mode === 'guess-other' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+            className={`segmented-btn !px-4 ${mode === 'guess-other' ? 'segmented-btn-active' : ''}`}
           >
             Guess {otherName}
           </button>
@@ -306,14 +307,15 @@ export function KnowMeQuizTab() {
           type="button"
           aria-pressed={quickRound}
           onClick={() => setQuickRound((v) => !v)}
-          className={quickRound ? 'btn-primary !min-h-[40px] !px-3.5 text-xs' : 'btn-soft !min-h-[40px] !px-3.5 text-xs'}
+          className={`suggestion-chip !min-h-[40px] !px-3.5 text-xs ${quickRound ? 'suggestion-chip-active' : ''}`}
         >
-          {quickRound ? 'Showing 5 ✓' : 'Quick round: 5 questions'}
+          {quickRound && <CheckIcon className="h-3.5 w-3.5 shrink-0 text-primary" />}
+          <span>{quickRound ? 'Showing 5' : 'Quick round: 5 questions'}</span>
         </button>
       </div>
 
       {/* Category filter (scrollable rail on phones, wraps neatly on larger screens) */}
-      <div className="adventure-filter-strip flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap" role="group" aria-label="Filter by category">
+      <div className="adventure-filter-strip scroll-fade-strip scroll-fade-strip-sm-none flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap" role="group" aria-label="Filter by category">
         <button
           type="button"
           aria-pressed={category === 'all'}
@@ -568,9 +570,14 @@ export function KnowMeQuizTab() {
                     onClick={() => setShowCompleted((v) => !v)}
                     className="btn-soft self-start !min-h-[44px] !px-4 text-sm"
                   >
-                    {expandCompleted
-                      ? `Hide answered questions (${completedQuestions.length}) ▲`
-                      : `Past answered questions (${completedQuestions.length}) ▾`}
+                    <span>
+                      {expandCompleted
+                        ? `Hide answered questions (${completedQuestions.length})`
+                        : `Past answered questions (${completedQuestions.length})`}
+                    </span>
+                    <ChevronDownIcon
+                      className={`h-4 w-4 shrink-0 transition-transform duration-200 ${expandCompleted ? 'rotate-180' : ''}`}
+                    />
                   </button>
                 )}
                 {expandCompleted && (

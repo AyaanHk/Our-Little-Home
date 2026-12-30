@@ -166,7 +166,8 @@ export function QuickCheckInSheet({
             step={BATTERY_STEP}
             value={battery}
             onChange={(e) => setBattery(Number(e.target.value))}
-            className="h-11 w-full cursor-pointer accent-[var(--primary)]"
+            style={{ ['--range-fill' as string]: `${battery}%` }}
+            className="cozy-range h-11 w-full cursor-pointer"
           />
           <p className="text-xs font-semibold text-ink-soft">What fills you up today? (Love Tank)</p>
           <div className="flex flex-wrap gap-2">

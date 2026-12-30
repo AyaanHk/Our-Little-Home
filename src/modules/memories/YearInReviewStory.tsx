@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useToast } from '../../app/Toast'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { supabase } from '../../lib/supabase'
+import { ChevronLeftIcon, ChevronRightIcon } from '../../components/CuteIcons'
 
 export interface StorySlide {
   id: string
@@ -161,7 +162,8 @@ export function YearInReviewStory({
           onClick={() => setPage((p) => Math.max(0, p - 1))}
           className="btn-soft !px-5 text-sm"
         >
-          ← Back
+          <ChevronLeftIcon className="h-4 w-4" />
+          <span>Back</span>
         </button>
         <button
           type="button"
@@ -169,7 +171,8 @@ export function YearInReviewStory({
           onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
           className="btn-primary !px-5 text-sm"
         >
-          Next →
+          <span>Next</span>
+          <ChevronRightIcon className="h-4 w-4" />
         </button>
       </div>
     </div>

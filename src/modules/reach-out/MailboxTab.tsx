@@ -13,6 +13,7 @@ import { ReactionBar } from '../../components/ReactionBar'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
 import { WaxSealHold } from '../../components/WaxSealHold'
+import { CheckIcon, CloseIcon, PhotoUploadIcon } from '../../components/CuteIcons'
 import { LETTER_STARTERS } from '../../lib/contentPack'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { makeUuid } from '../../lib/id'
@@ -761,12 +762,12 @@ export function MailboxTab() {
           {/* N-05: Open when… selector */}
           <fieldset className="flex flex-col gap-2">
             <legend className="text-sm font-semibold">Envelope kind</legend>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               <button
                 type="button"
                 aria-pressed={openWhen === null}
                 onClick={() => setOpenWhen(null)}
-                className={`pill !min-h-[38px] !px-3.5 text-xs font-semibold ${openWhen === null ? 'pill-active' : ''}`}
+                className={`pill !min-h-[40px] justify-start !px-3 text-left text-xs font-semibold ${openWhen === null ? 'pill-active' : ''}`}
               >
                 ✉️ Regular letter
               </button>
@@ -776,7 +777,7 @@ export function MailboxTab() {
                   type="button"
                   aria-pressed={openWhen === opt.id}
                   onClick={() => setOpenWhen(opt.id)}
-                  className={`pill !min-h-[38px] !px-3.5 text-xs font-semibold ${openWhen === opt.id ? 'pill-active' : ''}`}
+                  className={`pill !min-h-[40px] justify-start !px-3 text-left text-xs font-semibold ${openWhen === opt.id ? 'pill-active' : ''}`}
                 >
                   {opt.emoji} {opt.label}
                 </button>
@@ -794,104 +795,209 @@ export function MailboxTab() {
             )}
           </fieldset>
 
-          <fieldset className="flex flex-col gap-2">
-            <legend className="text-sm font-semibold">Letter paper</legend>
-            <div className="flex flex-wrap gap-1.5">
-              {STATIONERY_THEMES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  aria-pressed={stationery === t.id}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => setStationery(t.id)}
-                  className={`min-h-[38px] rounded-full px-3 text-xs font-semibold transition-transform active:scale-95 ${
-                    t.className
-                  } ${stationery === t.id ? 'ring-2 ring-primary' : ''}`}
-                >
-                  {stationeryLabelFor(t, corner?.pet?.name)}
-                </button>
-              ))}
-            </div>
-          </fieldset>
+          {/* Stationery & seal grouped into one tidy sub-card */}
+          <section aria-label="Stationery and seal" className="soft-subcard flex flex-col gap-3 p-3.5">
+            <p className="font-heading text-sm font-semibold text-ink">Stationery &amp; seal</p>
 
-          {/* R-11: Wax color, pressed flower, handwriting font, lipstick mark */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <fieldset className="flex flex-col gap-1.5">
-              <legend className="text-xs font-semibold text-ink-soft">Wax seal color</legend>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-xs font-semibold text-ink-soft">Letter paper</legend>
               <div className="flex flex-wrap gap-1.5">
-                {WAX_COLORS.map((wc) => (
+                {STATIONERY_THEMES.map((t) => (
                   <button
-                    key={wc.id}
+                    key={t.id}
                     type="button"
-                    aria-label={`${wc.label} wax`}
-                    aria-pressed={waxColor === wc.id}
-                    onClick={() => setWaxColor(wc.id)}
-                    className={`h-8 w-8 rounded-full border-2 transition-transform active:scale-90 ${
-                      waxColor === wc.id ? 'scale-110 border-ink' : 'border-transparent'
-                    }`}
-                    style={{ backgroundColor: wc.hex }}
-                  />
-                ))}
-              </div>
-            </fieldset>
-
-            <fieldset className="flex flex-col gap-1.5">
-              <legend className="text-xs font-semibold text-ink-soft">Tuck in a pressed flower</legend>
-              <div className="flex flex-wrap gap-1">
-                {PRESSED_FLOWERS.map((fl) => (
-                  <button
-                    key={fl.id}
-                    type="button"
-                    aria-label={fl.label}
-                    aria-pressed={pressedFlower === fl.id}
-                    onClick={() => setPressedFlower((curr) => (curr === fl.id ? null : fl.id))}
-                    className={`inline-flex h-8 w-8 items-center justify-center rounded-full text-lg ${
-                      pressedFlower === fl.id ? 'bg-card2 ring-2 ring-primary' : 'bg-paper'
-                    }`}
+                    aria-pressed={stationery === t.id}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setStationery(t.id)}
+                    className={`min-h-[36px] rounded-full px-3 text-xs font-semibold transition-transform active:scale-95 ${
+                      t.className
+                    } ${stationery === t.id ? 'ring-2 ring-primary' : ''}`}
                   >
-                    {fl.emoji}
+                    {stationeryLabelFor(t, corner?.pet?.name)}
                   </button>
                 ))}
               </div>
             </fieldset>
+
+            {/* R-11: Wax color & pressed flower */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <fieldset className="flex flex-col gap-1.5">
+                <legend className="mb-2 text-xs font-semibold text-ink-soft">Wax seal color</legend>
+                <div className="flex flex-wrap gap-2">
+                  {WAX_COLORS.map((wc) => {
+                    const selected = waxColor === wc.id
+                    return (
+                      <button
+                        key={wc.id}
+                        type="button"
+                        aria-label={`${wc.label} wax`}
+                        aria-pressed={selected}
+                        onClick={() => setWaxColor(wc.id)}
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded-full border-2 shadow-soft transition-transform active:scale-90 ${
+                          selected
+                            ? 'scale-110 ring-2 ring-primary ring-offset-2 ring-offset-bg border-white'
+                            : 'border-white'
+                        }`}
+                        style={{
+                          backgroundColor: wc.hex,
+                          boxShadow: 'inset 0 2px 3px rgba(255,255,255,0.35), inset 0 -2px 3px rgba(0,0,0,0.2)',
+                        }}
+                      >
+                        {selected && (
+                          <CheckIcon
+                            className={`h-3.5 w-3.5 ${wc.id === 'cream' ? 'text-ink' : 'text-white'}`}
+                          />
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              </fieldset>
+
+              <fieldset className="flex flex-col gap-1.5">
+                <legend className="mb-2 text-xs font-semibold text-ink-soft">Tuck in a pressed flower</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {PRESSED_FLOWERS.map((fl) => (
+                    <button
+                      key={fl.id}
+                      type="button"
+                      aria-label={fl.label}
+                      aria-pressed={pressedFlower === fl.id}
+                      onClick={() => setPressedFlower((curr) => (curr === fl.id ? null : fl.id))}
+                      className={`inline-flex h-9 w-9 items-center justify-center rounded-full text-lg transition-transform active:scale-95 ${
+                        pressedFlower === fl.id ? 'bg-card2 ring-2 ring-primary shadow-soft' : 'bg-paper'
+                      }`}
+                    >
+                      {fl.emoji}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            </div>
+
+            <div className="flex flex-col gap-2.5 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-1 sm:flex-1">
+                <span className="text-xs font-semibold text-ink-soft">Handwriting style</span>
+                <div className="segmented-tray grid grid-cols-3" role="group" aria-label="Handwriting style">
+                  {(['hand', 'serif', 'sans'] as HandwritingFont[]).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      aria-pressed={handwritingFont === f}
+                      onClick={() => setHandwritingFont(f)}
+                      className={`segmented-btn !min-h-[36px] !px-2 text-xs ${fontClassFor(f)} ${
+                        handwritingFont === f ? 'segmented-btn-active' : ''
+                      }`}
+                    >
+                      {f === 'hand' ? 'Handwritten' : f === 'serif' ? 'Storybook' : 'Clean'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1 sm:border-l sm:border-line sm:pl-3">
+                <span className="text-xs font-semibold text-ink-soft">Extra touch</span>
+                <button
+                  type="button"
+                  aria-pressed={lipstickMark}
+                  onClick={() => setLipstickMark((v) => !v)}
+                  className={`pill !min-h-[40px] !px-3.5 text-xs font-semibold ${lipstickMark ? 'pill-active' : ''}`}
+                >
+                  💋 Kiss mark
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* CP-07: Letter starters */}
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-semibold text-ink-soft">Quick starters</span>
+            <div className="scroll-fade-strip scroll-fade-strip-sm-none flex gap-2 overflow-x-auto pb-1 sm:flex-wrap">
+              {LETTER_STARTERS.slice(0, 6).map((starter) => (
+                <button
+                  key={starter}
+                  type="button"
+                  onClick={() => setBody((prev) => (prev ? `${prev}\n${starter}` : starter))}
+                  className="suggestion-chip shrink-0"
+                >
+                  {starter}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {(['hand', 'serif', 'sans'] as HandwritingFont[]).map((f) => (
-              <button
-                key={f}
-                type="button"
-                aria-pressed={handwritingFont === f}
-                onClick={() => setHandwritingFont(f)}
-                className={`pill !min-h-[38px] !px-3.5 text-xs font-semibold ${fontClassFor(f)} ${
-                  handwritingFont === f ? 'pill-active' : ''
-                }`}
-              >
-                {f === 'hand' ? 'Handwritten' : f === 'serif' ? 'Storybook' : 'Clean'}
-              </button>
-            ))}
-            <button
-              type="button"
-              aria-pressed={lipstickMark}
-              onClick={() => setLipstickMark((v) => !v)}
-              className={`pill !min-h-[38px] !px-3.5 text-xs font-semibold ${lipstickMark ? 'pill-active' : ''}`}
-            >
-              💋 Kiss mark
-            </button>
+          <DraftRestoredBanner restoredAt={bodyRestoredAt} hasPhotoHint={false} onStartFresh={clearBodyDraft} />
+          <div
+            ref={letterBoxRef}
+            data-typing-box="true"
+            className={`${stationeryClassFor(stationery)} stationery-paper scroll-panel rounded-2xl p-4`}
+            style={stationeryExtraStyle(stationery)}
+          >
+            <label className="flex flex-col gap-1 text-sm font-semibold">
+              Your letter
+              <div className="relative mt-1">
+                {!body && !letterFocused && (
+                  <span
+                    aria-hidden="true"
+                    data-testid="letter-caret-cue"
+                    className="font-hand placeholder-hint pointer-events-none absolute left-4 top-2.5 text-2xl leading-relaxed"
+                  >
+                    <span className="fake-caret" />
+                    Dear {otherName}, …
+                  </span>
+                )}
+                <textarea
+                  className={`field min-h-[160px] bg-transparent leading-relaxed ${fontClassFor(handwritingFont)} ${
+                    handwritingFont === 'hand' ? 'text-2xl' : 'text-base'
+                  }`}
+                  maxLength={4500}
+                  required
+                  placeholder={letterFocused ? `Dear ${otherName}, …` : ''}
+                  value={body}
+                  onFocus={() => setLetterFocused(true)}
+                  onBlur={() => setLetterFocused(false)}
+                  onChange={(e) => setBody(e.target.value)}
+                />
+              </div>
+            </label>
+            <p className="mt-1 text-right text-xs opacity-75">{body.length} / 4500</p>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-semibold">Tuck in a photo (optional)</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="file-drop-pill flex-1 text-sm font-semibold text-ink">
+                <PhotoUploadIcon className="h-5 w-5 shrink-0 text-primary" />
+                <span className="min-w-0 flex-1 truncate">
+                  {photoFile ? photoFile.name : 'Choose a photo to tuck inside'}
+                </span>
+                <input type="file" accept="image/*" onChange={onPickPhoto} className="sr-only" />
+              </label>
+              {photoFile && (
+                <button
+                  type="button"
+                  onClick={() => setPhotoFile(null)}
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-full bg-card2 px-3 text-xs font-semibold text-ink-soft hover:text-ink"
+                >
+                  <CloseIcon className="h-3.5 w-3.5" />
+                  <span>Remove</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {!openWhen && (
             <fieldset className="flex flex-col gap-2">
               <legend className="text-sm font-semibold">When should it arrive?</legend>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {presets.map((p) => (
                   <button
                     key={p.id}
                     type="button"
                     aria-pressed={deliveryMode === p.id}
                     onClick={() => setDeliveryMode(p.id)}
-                    className={`btn-soft !min-h-[44px] !px-4 text-sm ${
-                      deliveryMode === p.id ? '!bg-primary !text-on-primary' : ''
+                    className={`pill !min-h-[40px] !px-3 text-xs font-semibold ${
+                      deliveryMode === p.id ? 'pill-active' : ''
                     }`}
                   >
                     {p.label}
@@ -904,8 +1010,8 @@ export function MailboxTab() {
                     setCustomDelivery(earliestCustomDelivery(timeZone))
                     setDeliveryMode('custom')
                   }}
-                  className={`btn-soft !min-h-[44px] !px-4 text-sm ${
-                    deliveryMode === 'custom' ? '!bg-primary !text-on-primary' : ''
+                  className={`pill !min-h-[40px] !px-3 text-xs font-semibold ${
+                    deliveryMode === 'custom' ? 'pill-active' : ''
                   }`}
                 >
                   Pick date &amp; time
@@ -933,62 +1039,6 @@ export function MailboxTab() {
               </span>
             </label>
           )}
-
-          {/* CP-07: Letter starters */}
-          <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap">
-            {LETTER_STARTERS.slice(0, 6).map((starter) => (
-              <button
-                key={starter}
-                type="button"
-                onClick={() => setBody((prev) => (prev ? `${prev}\n${starter}` : starter))}
-                className="pill shrink-0 !min-h-[36px] !px-3 text-xs font-semibold"
-              >
-                {starter}
-              </button>
-            ))}
-          </div>
-
-          <DraftRestoredBanner restoredAt={bodyRestoredAt} hasPhotoHint={false} onStartFresh={clearBodyDraft} />
-          <div
-            ref={letterBoxRef}
-            data-typing-box="true"
-            className={`${stationeryClassFor(stationery)} stationery-paper scroll-panel rounded-2xl p-4`}
-            style={stationeryExtraStyle(stationery)}
-          >
-            <label className="flex flex-col gap-1 text-sm font-semibold">
-              Your letter
-              <div className="relative mt-1">
-                {!body && !letterFocused && (
-                  <span
-                    aria-hidden="true"
-                    data-testid="letter-caret-cue"
-                    className="font-hand placeholder-hint pointer-events-none absolute left-4 top-2.5 text-2xl leading-relaxed"
-                  >
-                    <span className="fake-caret" />
-                    Dear {otherName}, …
-                  </span>
-                )}
-                <textarea
-                  className={`field min-h-[160px] bg-transparent leading-relaxed ${fontClassFor(handwritingFont)} ${
-                    handwritingFont === 'hand' ? 'text-2xl' : 'text-base'
-                  }`}
-                  maxLength={4000}
-                  required
-                  placeholder={letterFocused ? `Dear ${otherName}, …` : ''}
-                  value={body}
-                  onFocus={() => setLetterFocused(true)}
-                  onBlur={() => setLetterFocused(false)}
-                  onChange={(e) => setBody(e.target.value)}
-                />
-              </div>
-            </label>
-            <p className="mt-1 text-right text-xs opacity-75">{body.length} / 4000</p>
-          </div>
-
-          <label className="flex flex-col gap-1 text-sm font-semibold">
-            Tuck in a photo (optional)
-            <input type="file" accept="image/*" onChange={onPickPhoto} className="field py-2 text-sm" />
-          </label>
 
           {formError && (
             <p role="alert" className="text-sm font-semibold text-primary">

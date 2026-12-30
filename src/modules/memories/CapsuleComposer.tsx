@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { CozyDateTimePicker } from '../../components/CozyDateTimePicker'
+import { AudioUploadIcon, CloseIcon, PhotoUploadIcon } from '../../components/CuteIcons'
 import { Sheet } from '../../components/Sheet'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { makeUuid } from '../../lib/id'
@@ -371,14 +372,14 @@ export function CapsuleComposer({
       <form onSubmit={(e) => void submitCapsule(e)} className="flex flex-col gap-4" data-typing-box="true">
         <fieldset className="flex flex-col gap-2">
           <legend className="text-sm font-semibold text-ink">Who is this for?</legend>
-          <div className="flex flex-wrap gap-2">
+          <div className={`segmented-tray grid ${hasOther ? 'grid-cols-3' : 'grid-cols-1'}`}>
             {hasOther && (
               <button
                 type="button"
                 aria-pressed={recipient === otherRole}
                 onClick={() => setRecipient(otherRole)}
-                className={`min-h-[44px] rounded-full px-4 text-sm font-semibold ${
-                  recipient === otherRole ? 'bg-primary text-on-primary shadow-soft' : 'bg-bg text-ink'
+                className={`segmented-btn !min-h-[40px] !px-2 text-xs sm:text-sm ${
+                  recipient === otherRole ? 'segmented-btn-active' : ''
                 }`}
               >
                 For {otherName}
@@ -389,8 +390,8 @@ export function CapsuleComposer({
                 type="button"
                 aria-pressed={recipient === 'both'}
                 onClick={() => setRecipient('both')}
-                className={`min-h-[44px] rounded-full px-4 text-sm font-semibold ${
-                  recipient === 'both' ? 'bg-primary text-on-primary shadow-soft' : 'bg-bg text-ink'
+                className={`segmented-btn !min-h-[40px] !px-2 text-xs sm:text-sm ${
+                  recipient === 'both' ? 'segmented-btn-active' : ''
                 }`}
               >
                 For both of us
@@ -400,8 +401,8 @@ export function CapsuleComposer({
               type="button"
               aria-pressed={recipient === 'self'}
               onClick={() => setRecipient('self')}
-              className={`min-h-[44px] rounded-full px-4 text-sm font-semibold ${
-                recipient === 'self' ? 'bg-primary text-on-primary shadow-soft' : 'bg-bg text-ink'
+              className={`segmented-btn !min-h-[40px] !px-2 text-xs sm:text-sm ${
+                recipient === 'self' ? 'segmented-btn-active' : ''
               }`}
             >
               For future me
@@ -480,22 +481,29 @@ export function CapsuleComposer({
               </button>
             </div>
           )}
-          <input
-            id="capsule-photo"
-            type="file"
-            accept="image/*,.heic,.heif"
-            onChange={onPickPhoto}
-            className="text-sm text-ink-soft file:mr-3 file:min-h-[44px] file:rounded-full file:border-0 file:bg-card2 file:px-4 file:text-sm file:font-semibold file:text-ink"
-          />
+          <label htmlFor="capsule-photo" className="file-drop-pill text-sm font-semibold text-ink">
+            <PhotoUploadIcon className="h-5 w-5 shrink-0 text-primary" />
+            <span className="min-w-0 flex-1 truncate">
+              {photoFile ? photoFile.name : 'Choose a photo to seal inside'}
+            </span>
+            <input
+              id="capsule-photo"
+              type="file"
+              accept="image/*,.heic,.heif"
+              onChange={onPickPhoto}
+              className="sr-only"
+            />
+          </label>
           {photoFile && (
             <div className="flex items-center justify-between gap-2 rounded-xl bg-bg px-3 py-2 text-xs text-ink-soft">
               <span className="truncate">📷 {photoFile.name}</span>
               <button
                 type="button"
                 onClick={() => setPhotoFile(null)}
-                className="min-h-[36px] shrink-0 font-semibold text-primary"
+                className="inline-flex min-h-[34px] shrink-0 items-center gap-1 font-semibold text-primary"
               >
-                Remove
+                <CloseIcon className="h-3.5 w-3.5" />
+                <span>Remove</span>
               </button>
             </div>
           )}
@@ -536,8 +544,9 @@ export function CapsuleComposer({
                 Stop ({formatDuration(recorder.elapsedSec)})
               </button>
             )}
-            <label className="btn-soft inline-flex min-h-[44px] cursor-pointer items-center text-sm">
-              Upload audio
+            <label className="btn-soft inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 text-sm">
+              <AudioUploadIcon className="h-4 w-4 shrink-0" />
+              <span>Upload audio</span>
               <input
                 type="file"
                 accept="audio/*"
@@ -570,15 +579,15 @@ export function CapsuleComposer({
 
         <fieldset className="flex flex-col gap-2">
           <legend className="text-sm font-semibold text-ink">Unlock when?</legend>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {presets.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 aria-pressed={unlockMode === p.id}
                 onClick={() => setUnlockMode(p.id)}
-                className={`min-h-[44px] rounded-full px-3.5 text-sm font-semibold ${
-                  unlockMode === p.id ? 'bg-primary text-on-primary shadow-soft' : 'bg-bg text-ink'
+                className={`pill !min-h-[42px] !px-3 text-xs font-semibold sm:text-sm ${
+                  unlockMode === p.id ? 'pill-active' : ''
                 }`}
               >
                 {p.label}
@@ -588,8 +597,8 @@ export function CapsuleComposer({
               type="button"
               aria-pressed={unlockMode === 'custom'}
               onClick={() => setUnlockMode('custom')}
-              className={`min-h-[44px] rounded-full px-3.5 text-sm font-semibold ${
-                unlockMode === 'custom' ? 'bg-primary text-on-primary shadow-soft' : 'bg-bg text-ink'
+              className={`pill !min-h-[42px] !px-3 text-xs font-semibold sm:text-sm ${
+                unlockMode === 'custom' ? 'pill-active' : ''
               }`}
             >
               Pick a date

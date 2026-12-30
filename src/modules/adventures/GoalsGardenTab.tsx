@@ -493,16 +493,21 @@ export function GoalsGardenTab() {
 
           <div className="flex flex-col gap-1">
             <span className="text-sm font-semibold text-ink">Choose a plant</span>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {GOAL_PLANTS.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   aria-pressed={plantType === p.id}
-                  className={plantType === p.id ? 'btn-primary !px-3 text-sm' : 'btn-soft !px-3 text-sm'}
+                  className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-2 py-2 text-xs font-semibold transition-transform active:scale-95 ${
+                    plantType === p.id
+                      ? 'border-primary bg-card2 text-ink shadow-soft'
+                      : 'border-line bg-bg text-ink'
+                  }`}
                   onClick={() => setPlantType(p.id)}
                 >
-                  {p.emoji} {p.label}
+                  <span aria-hidden="true" className="text-xl leading-none">{p.emoji}</span>
+                  <span>{p.label}</span>
                 </button>
               ))}
             </div>
@@ -532,7 +537,7 @@ export function GoalsGardenTab() {
 
           <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
             Target date (optional)
-            <input type="date" className="field" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
+            <input type="date" className="field cozy-date-field" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
           </label>
 
           {formError && (
@@ -560,7 +565,7 @@ export function GoalsGardenTab() {
           </label>
           <label className="flex flex-col gap-1 text-sm font-semibold text-ink">
             Target date (optional)
-            <input type="date" className="field" value={editTargetDate} onChange={(e) => setEditTargetDate(e.target.value)} />
+            <input type="date" className="field cozy-date-field" value={editTargetDate} onChange={(e) => setEditTargetDate(e.target.value)} />
           </label>
           <label className="flex min-h-[40px] items-center gap-2 text-sm font-semibold text-ink">
             <input type="checkbox" checked={editAutoWater} onChange={(e) => setEditAutoWater(e.target.checked)} className="h-4 w-4 accent-[var(--primary)]" />

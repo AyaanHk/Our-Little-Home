@@ -255,12 +255,12 @@ export function OurPlaylistTab() {
       )}
 
       {!missingMigration && (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter songs by vibe">
+        <div className="scroll-fade-strip scroll-fade-strip-sm-none flex gap-2 overflow-x-auto pb-1 sm:flex-wrap" role="group" aria-label="Filter songs by vibe">
           <button
             type="button"
             onClick={() => setVibeFilter('all')}
             aria-pressed={vibeFilter === 'all'}
-            className={`filter-chip ${vibeFilter === 'all' ? 'filter-chip-active' : ''}`}
+            className={`filter-chip shrink-0 ${vibeFilter === 'all' ? 'filter-chip-active' : ''}`}
           >
             All ({allSongs.length})
           </button>
@@ -270,7 +270,7 @@ export function OurPlaylistTab() {
               type="button"
               onClick={() => setVibeFilter(v.id)}
               aria-pressed={vibeFilter === v.id}
-              className={`filter-chip ${vibeFilter === v.id ? 'filter-chip-active' : ''}`}
+              className={`filter-chip shrink-0 ${vibeFilter === v.id ? 'filter-chip-active' : ''}`}
             >
               <span aria-hidden="true">{v.emoji}</span> {v.label}
             </button>
@@ -443,16 +443,17 @@ export function OurPlaylistTab() {
           </label>
           <fieldset className="flex flex-col gap-1.5">
             <legend className="text-sm font-semibold">Vibe</legend>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {PLAYLIST_VIBES.map((v) => (
                 <button
                   key={v.id}
                   type="button"
                   aria-pressed={vibe === v.id}
                   onClick={() => setVibe(v.id)}
-                  className={`filter-chip ${vibe === v.id ? 'filter-chip-active' : ''}`}
+                  className={`filter-chip !min-h-[42px] justify-start !rounded-2xl !px-3 text-left text-xs ${vibe === v.id ? 'filter-chip-active' : ''}`}
                 >
-                  <span aria-hidden="true">{v.emoji}</span> {v.label}
+                  <span aria-hidden="true">{v.emoji}</span>
+                  <span className="truncate">{v.label}</span>
                 </button>
               ))}
             </div>

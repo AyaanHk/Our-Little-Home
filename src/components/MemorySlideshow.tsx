@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { SignedImage } from './SignedImage'
 import { playSoftSound } from '../lib/sound'
+import { ChevronLeftIcon, ChevronRightIcon } from './CuteIcons'
 
 export interface SlideshowItem {
   id: string
@@ -109,18 +110,20 @@ export function MemorySlideshow({
           <button
             type="button"
             onClick={() => setIdx((i) => (i - 1 + items.length) % items.length)}
-            className="rounded-full px-4 py-2 text-sm font-semibold text-white"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-white"
             style={{ backgroundColor: 'rgba(255, 255, 255, 0.16)' }}
           >
-            ← Back
+            <ChevronLeftIcon className="h-4 w-4" />
+            <span>Back</span>
           </button>
           <button
             type="button"
             onClick={() => setIdx((i) => (i + 1) % items.length)}
-            className="rounded-full px-4 py-2 text-sm font-semibold text-white"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-white"
             style={{ backgroundColor: 'rgba(255, 255, 255, 0.16)' }}
           >
-            Next →
+            <span>Next</span>
+            <ChevronRightIcon className="h-4 w-4" />
           </button>
         </div>
       )}

@@ -5,6 +5,7 @@ import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
 import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
+import { CloseIcon, PlusIcon } from '../../components/CuteIcons'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { sendPushNotice } from '../../lib/notifications'
@@ -253,13 +254,14 @@ export function ComfortTab() {
               <button
                 key={idea}
                 type="button"
-                className="pill !min-h-[38px] !px-3.5 text-xs font-semibold"
+                className="suggestion-chip"
                 onClick={() => {
                   setSendingItemId('__custom__')
                   setPackageNote(idea)
                 }}
               >
-                {idea}
+                <PlusIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>{idea}</span>
               </button>
             ))}
           </div>
@@ -363,9 +365,9 @@ export function ComfortTab() {
                   aria-label={`Remove ${it.text}`}
                   disabled={busy}
                   onClick={() => void removeItem(it)}
-                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-ink-soft hover:text-ink"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-bg hover:text-ink"
                 >
-                  <span aria-hidden="true">✕</span>
+                  <CloseIcon className="h-3.5 w-3.5" />
                 </button>
               </li>
             ))}

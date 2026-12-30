@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from './AuthProvider'
+import { ArrowRightIcon } from '../components/CuteIcons'
 import { useCornerData } from './CornerData'
 import { useToast } from './Toast'
 import { MODULES } from './modules'
@@ -207,15 +208,17 @@ export function HomePage() {
         </Link>
       )}
       {isNye && (
-        <Link to={PATHS.yearInReview} className="card bg-card2 text-center text-sm font-semibold text-ink">
-          🎆 Happy New Year&apos;s Eve! Open our Year in Review story together →
+        <Link to={PATHS.yearInReview} className="group card inline-flex items-center justify-center gap-1.5 bg-card2 text-center text-sm font-semibold text-ink">
+          <span>🎆 Happy New Year&apos;s Eve! Open our Year in Review story together</span>
+          <ArrowRightIcon className="h-4 w-4 shrink-0 opacity-70 transition-transform group-hover:translate-x-0.5" />
         </Link>
       )}
 
       {/* R-13: 11:11 pup wish moment */}
       {is1111 && (
-        <Link to={PATHS.addNote} className="card bg-butter text-center text-sm font-semibold text-ink">
-          ✨ It&apos;s 11:11! {settings?.pet_name?.trim() || 'Biscuit'} says make a wish →
+        <Link to={PATHS.addNote} className="group card inline-flex items-center justify-center gap-1.5 bg-butter text-center text-sm font-semibold text-ink">
+          <span>✨ It&apos;s 11:11! {settings?.pet_name?.trim() || 'Biscuit'} says make a wish</span>
+          <ArrowRightIcon className="h-4 w-4 shrink-0 opacity-70 transition-transform group-hover:translate-x-0.5" />
         </Link>
       )}
 
@@ -240,7 +243,7 @@ export function HomePage() {
           <Link
             to={PATHS.onThisDay}
             data-testid="on-this-day-home-card"
-            className="on-this-day-card card flex min-h-[68px] flex-col justify-between gap-3 transition-transform active:scale-[0.99]"
+            className="group on-this-day-card card flex min-h-[68px] flex-col justify-between gap-3 transition-transform active:scale-[0.99]"
           >
             {(otdPreview?.snippet || otdPreview?.photoPath) && (
               <div className="flex items-center gap-3 rounded-2xl bg-bg p-3">
@@ -278,8 +281,9 @@ export function HomePage() {
                   </p>
                 </div>
               </div>
-              <span className="shrink-0 rounded-full bg-bg px-3 py-1.5 text-sm font-semibold text-primary">
-                Look back →
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-bg px-3 py-1.5 text-sm font-semibold text-primary">
+                <span>Look back</span>
+                <ArrowRightIcon className="h-4 w-4 shrink-0 opacity-70 transition-transform group-hover:translate-x-0.5" />
               </span>
             </div>
           </Link>

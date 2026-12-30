@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ArrowRightIcon } from '../../components/CuteIcons'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { useTheme } from '../../app/ThemeProvider'
@@ -340,8 +341,9 @@ export function TheRoomTab() {
       <section aria-label="Framed little vows" className="card flex flex-col gap-2 border-2 border-paper-line bg-paper">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-heading text-base font-semibold text-ink">💍 Our framed vows</h2>
-          <Link to={PATHS.littleVows} className="text-xs font-semibold text-primary underline">
-            {framedVows.length > 0 ? 'See all →' : 'Write vows →'}
+          <Link to={PATHS.littleVows} className="group inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+            <span>{framedVows.length > 0 ? 'See all' : 'Write vows'}</span>
+            <ArrowRightIcon className="h-3.5 w-3.5 shrink-0 opacity-75 transition-transform group-hover:translate-x-0.5" />
           </Link>
         </div>
         {framedVows.length === 0 ? (
@@ -363,8 +365,9 @@ export function TheRoomTab() {
           <h2 className="text-base font-semibold">
             Room decorations ({ROOM_DECORATIONS.filter((i) => unlockedSet.has(i.key)).length} / {ROOM_DECORATIONS.length})
           </h2>
-          <Link to="/our-little-world/pet-corner" className="inline-flex min-h-[44px] items-center text-sm text-ink-soft underline">
-            Pet accessories →
+          <Link to="/our-little-world/pet-corner" className="group inline-flex min-h-[44px] items-center gap-1 text-sm text-ink-soft hover:text-primary">
+            <span>Pet accessories</span>
+            <ArrowRightIcon className="h-4 w-4 shrink-0 opacity-70 transition-transform group-hover:translate-x-0.5" />
           </Link>
         </div>
 

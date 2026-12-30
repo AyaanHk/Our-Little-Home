@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PlayIcon } from '../../components/CuteIcons'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData } from '../../app/CornerData'
 import { preferredName } from '../../lib/names'
@@ -104,7 +105,10 @@ export function WatchTogetherTab() {
           </div>
         ) : playing ? (
           <div className="rounded-3xl bg-paper-tint px-6 py-4">
-            <p className="font-heading text-xl font-semibold text-primary">▶ Press play now!</p>
+            <p className="inline-flex items-center justify-center gap-1.5 font-heading text-xl font-semibold text-primary">
+              <PlayIcon className="h-5 w-5 shrink-0" />
+              <span>Press play now!</span>
+            </p>
             <p className="text-xs text-ink-soft">{title || 'Cozy watch party in progress'}</p>
           </div>
         ) : null}

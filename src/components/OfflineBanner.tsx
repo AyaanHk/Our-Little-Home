@@ -6,11 +6,13 @@ import { saveMoodResult } from '../lib/moodApi'
 import { moodFor } from '../lib/moods'
 import { preferredName } from '../lib/names'
 import { formatPushTitle, sendPushNotice } from '../lib/notifications'
+import { makeUuid } from '../lib/id'
 import {
   OFFLINE_QUEUE_EVENT,
   classifyOfflineError,
   clearOfflineQueue,
   countOfflineQueue,
+  dataUrlToBlob,
   flushOfflineQueue,
   type OfflineExecOutcome,
   type OfflineQueueItem,
@@ -125,6 +127,32 @@ async function executeOfflineItem(meId: string, senderName: string, item: Offlin
       ...(validId ? { p_request_id: validId } : {}),
     })
     return error ? classifyOfflineError(error) : 'ok'
+  }
+
+  if (item.kind === 'doodle') {
+    const blob = dataUrlToBlob(item.dataUrl)
+    if (!blob) return 'permanent'
+    const id = validId ?? makeUuid()
+    const path = `doodles/${meId}/${id}.png`
+    const { error: upErr } = await supabase.storage.from('memories').upload(path, blob, {
+      contentType: blob.type || 'image/png',
+      upsert: true,
+    })
+    if (upErr) return classifyOfflineError(upErr)
+
+    const { error: insErr } = await supabase.from('doodles').insert({
+      id,
+      title: item.title,
+      photo_path: path,
+    })
+    if (insErr) {
+      const outcome = classifyOfflineError(insErr)
+      if (outcome === 'permanent') {
+        void supabase.storage.from('memories').remove([path]).catch(() => undefined)
+      }
+      return outcome
+    }
+    return 'ok'
   }
 
   return 'permanent'

@@ -3,6 +3,7 @@ import {
   OFFLINE_QUEUE_EVENT,
   clearOfflineQueue,
   countOfflineQueue,
+  dataUrlToBlob,
   enqueueOfflineAction,
   flushOfflineQueue,
   isLikelyOfflineError,
@@ -116,5 +117,23 @@ describe('offlineQueue', () => {
     expect(isLikelyOfflineError(new Error('TypeError: Failed to fetch'))).toBe(true)
     expect(isLikelyOfflineError({ message: 'NetworkError when attempting to fetch resource' })).toBe(true)
     expect(isLikelyOfflineError({ message: 'row-level security policy violation' })).toBe(false)
+  })
+
+  it('queues doodle actions and decodes data URLs safely into Blobs', () => {
+    const sampleUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    enqueueOfflineAction(
+      'user-a',
+      { kind: 'doodle', title: 'Cozy cloud', dataUrl: sampleUrl },
+      { clientId: 'doodle-1' },
+    )
+    const items = listOfflineQueue('user-a')
+    expect(items).toHaveLength(1)
+    expect(items[0].kind).toBe('doodle')
+
+    const blob = dataUrlToBlob(sampleUrl)
+    expect(blob).not.toBeNull()
+    expect(blob!.type).toBe('image/png')
+    expect(blob!.size).toBeGreaterThan(0)
+    expect(dataUrlToBlob('not-a-data-url')).toBeNull()
   })
 })

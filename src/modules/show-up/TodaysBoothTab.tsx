@@ -18,6 +18,7 @@ import { POSE_PROMPTS, REACTION_STICKERS, poseForDay, type SelfieStatus } from '
 import { supabase } from '../../lib/supabase'
 import { formatShortDate, todayIn } from '../../lib/time'
 import { softHaptic } from '../../lib/world'
+import { CameraIcon, PhotoUploadIcon, RefreshIcon } from '../../components/CuteIcons'
 
 function mimeFromPath(path: string | null): string {
   if (!path) return 'image/jpeg'
@@ -526,22 +527,24 @@ export function TodaysBoothTab() {
                 <p className="w-full min-w-0 text-sm text-ink-soft [overflow-wrap:anywhere]">
                   Share a quick hello for today. Photos gently float away after 24 hours, with location data always removed.
                 </p>
-                <div className="flex flex-wrap justify-center gap-2">
+                <div className="grid w-full max-w-sm grid-cols-2 gap-2">
                   <button
                     type="button"
-                    className="btn-primary"
+                    className="btn-primary !px-3 text-sm"
                     disabled={busy}
                     onClick={() => cameraInputRef.current?.click()}
                   >
-                    {busy ? 'Uploading…' : 'Take selfie 📸'}
+                    <CameraIcon className="h-4 w-4 shrink-0" />
+                    <span>{busy ? 'Uploading…' : 'Take selfie'}</span>
                   </button>
                   <button
                     type="button"
-                    className="btn-soft"
+                    className="btn-soft !px-3 text-sm"
                     disabled={busy}
                     onClick={() => galleryInputRef.current?.click()}
                   >
-                    Choose photo
+                    <PhotoUploadIcon className="h-4 w-4 shrink-0" />
+                    <span>Choose photo</span>
                   </button>
                 </div>
               </div>
@@ -723,7 +726,7 @@ export function TodaysBoothTab() {
                 {theirSelfie.status === 'pending' && (
                   <div className="flex flex-col gap-3 rounded-2xl bg-bg p-4">
                     <p className="text-sm font-semibold text-ink">Leave a reaction &amp; confirm</p>
-                    <div className="flex flex-wrap gap-2" role="group" aria-label="Reaction stickers">
+                    <div className="reaction-tray inline-flex flex-wrap items-center gap-1.5 self-start" role="group" aria-label="Reaction stickers">
                       {REACTION_STICKERS.map((emoji) => (
                         <button
                           key={emoji}
@@ -731,8 +734,10 @@ export function TodaysBoothTab() {
                           aria-pressed={reaction === emoji}
                           aria-label={`React with ${emoji}`}
                           onClick={() => setReaction((cur) => (cur === emoji ? '' : emoji))}
-                          className={`inline-flex h-11 w-11 items-center justify-center rounded-full text-xl transition-transform active:scale-95 ${
-                            reaction === emoji ? 'bg-primary text-on-primary shadow-soft' : 'bg-card2 text-ink'
+                          className={`inline-flex h-10 w-10 items-center justify-center rounded-full text-xl transition-transform active:scale-95 ${
+                            reaction === emoji
+                              ? 'scale-110 bg-primary text-on-primary shadow-soft ring-2 ring-primary'
+                              : 'bg-bg text-ink hover:scale-105'
                           }`}
                         >
                           {emoji}
@@ -774,7 +779,8 @@ export function TodaysBoothTab() {
                         disabled={busy}
                         onClick={() => void handleReview('retry')}
                       >
-                        ↻ One more, please 🥺
+                        <RefreshIcon className="h-4 w-4 shrink-0" />
+                        <span>One more, please 🥺</span>
                       </button>
                     </div>
                   </div>
@@ -787,8 +793,9 @@ export function TodaysBoothTab() {
                 )}
 
                 {theirSelfie.status === 'retry' && (
-                  <p role="status" className="text-sm text-ink-soft">
-                    Asked {otherName} for a fresh selfie ↻
+                  <p role="status" className="inline-flex items-center gap-1.5 text-sm text-ink-soft">
+                    <RefreshIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span>Asked {otherName} for a fresh selfie</span>
                   </p>
                 )}
               </>

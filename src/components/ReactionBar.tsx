@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useAuth } from '../app/AuthProvider'
 import { useToast } from '../app/Toast'
 import {
@@ -20,6 +20,7 @@ export function ReactionBar({
   compact = false,
   allowKeep = true,
   allowReply = true,
+  trailing,
 }: {
   targetTable: ReactionTargetTable
   targetId: string
@@ -28,6 +29,8 @@ export function ReactionBar({
   compact?: boolean
   allowKeep?: boolean
   allowReply?: boolean
+  /** Optional content pinned to the right end of the same button row (e.g. "Read full note"). */
+  trailing?: ReactNode
 }) {
   const { profile, other } = useAuth()
   const { show } = useToast()
@@ -198,6 +201,8 @@ export function ReactionBar({
             {!compact && <span>{mine?.keep ? 'Kept' : 'Keep'}</span>}
           </button>
         )}
+
+        {trailing && <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">{trailing}</div>}
       </div>
 
       {openPicker && (

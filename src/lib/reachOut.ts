@@ -61,8 +61,8 @@ export interface FeelingButtonMeta {
 export const FEELING_BUTTONS: readonly FeelingButtonMeta[] = [
   {
     type: 'hug',
-    emoji: '🫶',
-    label: 'Hug',
+    emoji: '🤗',
+    label: 'Warm hug',
     sentPhrase: 'a hug',
     receivedPhrase: 'sent you a tight warm hug',
     overlayTheme: 'blush',
@@ -107,7 +107,7 @@ export const FEELING_BUTTONS: readonly FeelingButtonMeta[] = [
   {
     type: 'kiss',
     emoji: '😘',
-    label: 'Kiss',
+    label: 'Sweet kiss',
     sentPhrase: 'a kiss',
     receivedPhrase: 'sent you a little kiss',
     overlayTheme: 'peach',
@@ -131,24 +131,24 @@ export const FEELING_BUTTONS: readonly FeelingButtonMeta[] = [
     overlayTheme: 'blush',
     particles: ['💐', '🌹', '🪷', '🌻'],
   },
-  // R-04: 10 new romantic feelings
+  // R-04: romantic feelings (unique emojis, save_dance retired to legacy fallback)
   {
     type: 'forehead_kiss',
-    emoji: '😘',
+    emoji: '😚',
     label: 'Forehead kiss',
     sentPhrase: 'a forehead kiss',
     receivedPhrase: 'left a soft kiss on your forehead',
     overlayTheme: 'peach',
-    particles: ['😘', '💋', '💗', '✨'],
+    particles: ['😚', '💋', '💗', '✨'],
   },
   {
     type: 'cuddle',
-    emoji: '🫂',
+    emoji: '🧸',
     label: 'Cuddle',
     sentPhrase: 'a cuddle',
     receivedPhrase: 'wrapped you in a cozy cuddle',
     overlayTheme: 'blush',
-    particles: ['🫂', '🧸', '💗', '☁️'],
+    particles: ['🧸', '💗', '☁️', '✨'],
   },
   {
     type: 'i_love_you',
@@ -162,7 +162,7 @@ export const FEELING_BUTTONS: readonly FeelingButtonMeta[] = [
   {
     type: 'good_morning',
     emoji: '☀️',
-    label: 'Good morning, love',
+    label: 'Good morning',
     sentPhrase: 'a good morning',
     receivedPhrase: 'said good morning, love',
     overlayTheme: 'butter',
@@ -179,12 +179,12 @@ export const FEELING_BUTTONS: readonly FeelingButtonMeta[] = [
   },
   {
     type: 'so_cute',
-    emoji: '🥹',
+    emoji: '🥰',
     label: "You're so cute",
     sentPhrase: "a \"you're so cute\"",
     receivedPhrase: "can't stop thinking how cute you are",
     overlayTheme: 'peach',
-    particles: ['🥹', '💗', '🌸', '✨'],
+    particles: ['🥰', '💗', '🌸', '✨'],
   },
   {
     type: 'come_here',
@@ -206,21 +206,12 @@ export const FEELING_BUTTONS: readonly FeelingButtonMeta[] = [
   },
   {
     type: 'holding_you',
-    emoji: '💞',
+    emoji: '🫂',
     label: 'Holding you',
     sentPhrase: 'a warm hold',
     receivedPhrase: 'is holding you tight',
     overlayTheme: 'blush',
-    particles: ['💞', '🫂', '💗', '✨'],
-  },
-  {
-    type: 'save_dance',
-    emoji: '💃',
-    label: 'Save me a dance',
-    sentPhrase: 'a dance invite',
-    receivedPhrase: 'wants you to save the next dance',
-    overlayTheme: 'lavender',
-    particles: ['💃', '🎶', '✨', '💗'],
+    particles: ['🫂', '💞', '💗', '✨'],
   },
   {
     type: 'custom',
@@ -233,7 +224,71 @@ export const FEELING_BUTTONS: readonly FeelingButtonMeta[] = [
   },
 ]
 
-const FEELING_MAP = new Map<string, FeelingButtonMeta>(FEELING_BUTTONS.map((f) => [f.type, f]))
+const LEGACY_FEELINGS: readonly FeelingButtonMeta[] = [
+  {
+    type: 'save_dance',
+    emoji: '💃',
+    label: 'Save me a dance',
+    sentPhrase: 'a dance invite',
+    receivedPhrase: 'wants you to save the next dance',
+    overlayTheme: 'lavender',
+    particles: ['💃', '🎶', '✨', '💗'],
+  },
+]
+
+const FEELING_MAP = new Map<string, FeelingButtonMeta>(
+  [...FEELING_BUTTONS, ...LEGACY_FEELINGS].map((f) => [f.type, f]),
+)
+
+export interface FeelingPickerOption {
+  id: string
+  type: FeelingType
+  emoji: string
+  label: string
+  bigHug?: boolean
+}
+
+export const BIG_HUG_EMOJI = '💞'
+
+export const HUG_OPTIONS: readonly FeelingPickerOption[] = [
+  { id: 'hug', type: 'hug', emoji: '🤗', label: 'Warm hug' },
+  { id: 'big-hug', type: 'hug', emoji: BIG_HUG_EMOJI, label: 'Big squeeze', bigHug: true },
+  { id: 'cuddle', type: 'cuddle', emoji: '🧸', label: 'Cuddle' },
+  { id: 'holding_you', type: 'holding_you', emoji: '🫂', label: 'Holding you' },
+  { id: 'come_here', type: 'come_here', emoji: '🫶', label: 'Come here' },
+]
+
+export const KISS_OPTIONS: readonly FeelingPickerOption[] = [
+  { id: 'kiss', type: 'kiss', emoji: '😘', label: 'Sweet kiss' },
+  { id: 'forehead_kiss', type: 'forehead_kiss', emoji: '😚', label: 'Forehead kiss' },
+  { id: 'goodnight_kiss', type: 'goodnight_kiss', emoji: '🌙', label: 'Goodnight kiss' },
+]
+
+export type FeelingPickerKind = 'hug' | 'kiss' | 'flower'
+
+export interface FeelingTileMeta {
+  id: string
+  type: FeelingType
+  emoji: string
+  label: string
+  subtitle?: string
+  picker?: FeelingPickerKind
+}
+
+export const FEELING_TILES: readonly FeelingTileMeta[] = [
+  { id: 'hug', type: 'hug', emoji: '🤗', label: 'Hug', subtitle: 'Pick a hug', picker: 'hug' },
+  { id: 'kiss', type: 'kiss', emoji: '😘', label: 'Kiss', subtitle: 'Pick a kiss', picker: 'kiss' },
+  { id: 'flower', type: 'flower', emoji: '💐', label: 'Flower', subtitle: 'Pick a bloom', picker: 'flower' },
+  { id: 'i_love_you', type: 'i_love_you', emoji: '❤️', label: 'I love you' },
+  { id: 'miss-you', type: 'miss-you', emoji: '🥺', label: 'Miss you' },
+  { id: 'thinking-of-you', type: 'thinking-of-you', emoji: '💭', label: 'Thinking of you' },
+  { id: 'so_cute', type: 'so_cute', emoji: '🥰', label: "You're so cute" },
+  { id: 'proud-of-you', type: 'proud-of-you', emoji: '🌟', label: 'Proud of you' },
+  { id: 'good-luck', type: 'good-luck', emoji: '🍀', label: 'Good luck' },
+  { id: 'good_morning', type: 'good_morning', emoji: '☀️', label: 'Good morning' },
+  { id: 'call-me', type: 'call-me', emoji: '📞', label: 'Call me' },
+  { id: 'im_sorry', type: 'im_sorry', emoji: '🤍', label: "I'm sorry" },
+]
 
 export function feelingMetaFor(type: string): FeelingButtonMeta | null {
   return FEELING_MAP.get(type) ?? null

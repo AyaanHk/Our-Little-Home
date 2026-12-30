@@ -8,6 +8,7 @@ import {
   type LocalDateTime,
 } from '../lib/reachOut'
 import { scrollPanelIntoView } from '../lib/scrollIntoView'
+import { ChevronLeftIcon, ChevronRightIcon, ChevronsLeftIcon, ChevronsRightIcon } from './CuteIcons'
 
 interface CozyDateTimePickerProps {
   value: LocalDateTime
@@ -182,9 +183,9 @@ export function CozyDateTimePicker({ value, timeZone, now, onChange }: CozyDateT
           aria-label="Previous month"
           disabled={!canGoPrev}
           onClick={prevMonth}
-          className="btn-soft !min-h-[44px] !px-3 text-sm disabled:opacity-35"
+          className="btn-soft flex h-9 w-9 !min-h-[36px] !min-w-[36px] items-center justify-center rounded-full !p-0 disabled:opacity-35"
         >
-          ◀
+          <ChevronLeftIcon className="h-4 w-4" />
         </button>
         <p className="font-heading text-base font-semibold text-ink">
           {MONTH_NAMES[viewMonth - 1]} {viewYear}
@@ -193,9 +194,9 @@ export function CozyDateTimePicker({ value, timeZone, now, onChange }: CozyDateT
           type="button"
           aria-label="Next month"
           onClick={nextMonth}
-          className="btn-soft !min-h-[44px] !px-3 text-sm"
+          className="btn-soft flex h-9 w-9 !min-h-[36px] !min-w-[36px] items-center justify-center rounded-full !p-0"
         >
-          ▶
+          <ChevronRightIcon className="h-4 w-4" />
         </button>
       </div>
 
@@ -262,7 +263,7 @@ export function CozyDateTimePicker({ value, timeZone, now, onChange }: CozyDateT
             Hour
             <select
               aria-label="Delivery hour"
-              className="field !min-h-[44px] !px-3 text-sm font-semibold"
+              className="field select-cozy !min-h-[44px] !pl-3 !pr-8 text-sm font-semibold"
               value={hour12}
               onChange={(e) => selectHour12(Number(e.target.value))}
             >
@@ -278,7 +279,7 @@ export function CozyDateTimePicker({ value, timeZone, now, onChange }: CozyDateT
             Minute
             <select
               aria-label="Delivery minute"
-              className="field !min-h-[44px] !px-3 text-sm font-semibold"
+              className="field select-cozy !min-h-[44px] !pl-3 !pr-8 text-sm font-semibold"
               value={value.minute}
               onChange={(e) => selectMinute(Number(e.target.value))}
             >
@@ -456,9 +457,9 @@ export function CozyDatePicker({
                 aria-label="Previous year"
                 disabled={!canGoPrevYear}
                 onClick={prevYear}
-                className="btn-soft !min-h-[44px] !px-3 text-xs disabled:opacity-35"
+                className="btn-soft flex h-9 w-9 !min-h-[36px] !min-w-[36px] items-center justify-center rounded-full !p-0 disabled:opacity-35"
               >
-                ◀◀
+                <ChevronsLeftIcon className="h-4 w-4" />
               </button>
               <label className="sr-only" htmlFor="cozy-date-year-select">
                 Jump to year
@@ -474,7 +475,7 @@ export function CozyDatePicker({
                     setViewMonth(minParts.month)
                   }
                 }}
-                className="field !min-h-[44px] !w-auto !px-3 text-base font-semibold"
+                className="field select-cozy !min-h-[44px] !w-auto !pl-3 !pr-9 text-base font-semibold"
               >
                 {yearOptions.map((yr) => (
                   <option key={yr} value={yr}>
@@ -486,9 +487,9 @@ export function CozyDatePicker({
                 type="button"
                 aria-label="Next year"
                 onClick={nextYear}
-                className="btn-soft !min-h-[44px] !px-3 text-xs"
+                className="btn-soft flex h-9 w-9 !min-h-[36px] !min-w-[36px] items-center justify-center rounded-full !p-0"
               >
-                ▶▶
+                <ChevronsRightIcon className="h-4 w-4" />
               </button>
             </div>
           )}
@@ -499,9 +500,9 @@ export function CozyDatePicker({
               aria-label="Previous month"
               disabled={!canGoPrev}
               onClick={prevMonth}
-              className="btn-soft !min-h-[44px] !px-3 text-sm disabled:opacity-35"
+              className="btn-soft flex h-9 w-9 !min-h-[36px] !min-w-[36px] items-center justify-center rounded-full !p-0 disabled:opacity-35"
             >
-              ◀
+              <ChevronLeftIcon className="h-4 w-4" />
             </button>
             <p className="font-heading text-base font-semibold text-ink">
               {MONTH_NAMES[viewMonth - 1]} {viewYear}
@@ -510,9 +511,9 @@ export function CozyDatePicker({
               type="button"
               aria-label="Next month"
               onClick={nextMonth}
-              className="btn-soft !min-h-[44px] !px-3 text-sm"
+              className="btn-soft flex h-9 w-9 !min-h-[36px] !min-w-[36px] items-center justify-center rounded-full !p-0"
             >
-              ▶
+              <ChevronRightIcon className="h-4 w-4" />
             </button>
           </div>
 

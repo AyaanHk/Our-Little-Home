@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ArrowRightIcon } from '../../components/CuteIcons'
 import { markLocalProfileWrite, useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useTheme } from '../../app/ThemeProvider'
@@ -271,8 +272,9 @@ export function UnlockablesTab() {
             <h2 className="font-heading text-xl font-semibold">Room &amp; Puppy Treasures</h2>
             <p className="text-sm text-ink-soft">Decorations and accessories decorating our cozy room automatically.</p>
           </div>
-          <Link to="/our-little-world/the-room" className="btn-soft !min-h-[44px] !px-4 text-sm">
-            Visit The Room →
+          <Link to="/our-little-world/the-room" className="btn-soft group !min-h-[44px] !px-4 text-sm">
+            <span>Visit The Room</span>
+            <ArrowRightIcon className="h-4 w-4 shrink-0 opacity-75 transition-transform group-hover:translate-x-0.5" />
           </Link>
         </div>
         <p className="text-xs font-semibold text-ink-soft">

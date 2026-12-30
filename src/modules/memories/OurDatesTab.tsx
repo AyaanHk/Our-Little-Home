@@ -238,7 +238,7 @@ export function OurDatesTab() {
 
       <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={editing ? 'Edit special date' : 'Add a special date'}>
         <form onSubmit={(e) => void saveDate(e)} className="flex flex-col gap-3">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {KIND_OPTIONS.map((k) => (
               <button
                 key={k.id}
@@ -248,9 +248,10 @@ export function OurDatesTab() {
                   setKind(k.id)
                   setEmoji(k.emoji)
                 }}
-                className={`filter-chip !min-h-[44px] text-xs ${kind === k.id ? 'filter-chip-active' : ''}`}
+                className={`filter-chip !min-h-[42px] justify-start !rounded-2xl !px-3 text-left text-xs ${kind === k.id ? 'filter-chip-active' : ''}`}
               >
-                {k.emoji} {k.label}
+                <span>{k.emoji}</span>
+                <span className="truncate">{k.label}</span>
               </button>
             ))}
           </div>
@@ -260,13 +261,13 @@ export function OurDatesTab() {
           </label>
           <label className="flex flex-col gap-1 text-sm font-semibold">
             Date
-            <input type="date" className="field" required value={day} onChange={(e) => setDay(e.target.value)} />
+            <input type="date" className="field cozy-date-field" required value={day} onChange={(e) => setDay(e.target.value)} />
           </label>
           {kind === 'visit' && (
             <>
               <label className="flex flex-col gap-1 text-sm font-semibold">
                 End date (optional)
-                <input type="date" className="field" min={day} value={endDay} onChange={(e) => setEndDay(e.target.value)} />
+                <input type="date" className="field cozy-date-field" min={day} value={endDay} onChange={(e) => setEndDay(e.target.value)} />
               </label>
               <label className="flex flex-col gap-1 text-sm font-semibold">
                 Place (optional)

@@ -12,13 +12,17 @@ import { formatPushTitle, sendPushNotice } from '../../lib/notifications'
 import { enqueueOfflineAction, isLikelyOfflineError } from '../../lib/offlineQueue'
 import { PATHS } from '../../lib/paths'
 import {
-  FEELING_BUTTONS,
+  BIG_HUG_EMOJI,
+  FEELING_TILES,
   FLOWER_OPTIONS,
+  HUG_OPTIONS,
+  KISS_OPTIONS,
   biscuitEmptyCopy,
   feelingMetaFor,
   flowerOptionFor,
   isBigHug,
   type FeelingButtonMeta,
+  type FeelingPickerKind,
   type FeelingRow,
   type FlowerOption,
 } from '../../lib/reachOut'
@@ -41,7 +45,7 @@ export function SendFeelingTab() {
   const { show } = useToast()
   const [busy, setBusy] = useState(false)
   const [holdingHug, setHoldingHug] = useState(false)
-  const [flowerPickerOpen, setFlowerPickerOpen] = useState(false)
+  const [activePicker, setActivePicker] = useState<FeelingPickerKind | null>(null)
   const [becauseNote, setBecauseNote] = useState('')
   const [olderRows, setOlderRows] = useState<FeelingRow[]>([])
   const [hasMoreOlder, setHasMoreOlder] = useState<boolean | null>(null)
@@ -224,57 +228,65 @@ export function SendFeelingTab() {
           <h2 className="text-xl font-semibold">Send a little warmth</h2>
           <p className="text-sm text-ink-soft">
             {other
-              ? `One tap sends a floating animation straight to ${otherName}'s screen. Press & hold Hug for a big hug!`
+              ? `One tap sends a floating animation straight to ${otherName}'s screen. Tiles with a little note underneath have more choices!`
               : 'Once both of you have signed in, you can send feelings here.'}
           </p>
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-          {FEELING_BUTTONS.filter((i) => i.type !== 'custom').map((item) => {
-            const isHug = item.type === 'hug'
-            const isFlower = item.type === 'flower'
+          {FEELING_TILES.map((tile) => {
+            const isHug = tile.id === 'hug'
+            const itemMeta = feelingMetaFor(tile.type)
             return (
               <button
-                key={item.type}
+                key={tile.id}
                 type="button"
-                disabled={busy || !other}
-                onPointerDown={isHug ? () => startHugHold(item) : undefined}
+                disabled={busy || !other || !itemMeta}
+                onPointerDown={isHug && itemMeta ? () => startHugHold(itemMeta) : undefined}
                 onPointerUp={isHug ? cancelHugHold : undefined}
                 onPointerLeave={isHug ? cancelHugHold : undefined}
                 onPointerCancel={isHug ? cancelHugHold : undefined}
                 onClick={() => {
-                  if (isFlower) {
-                    setFlowerPickerOpen(true)
-                    return
-                  }
                   if (isHug && holdFiredRef.current) {
                     holdFiredRef.current = false
                     return
                   }
-                  void sendFeeling(item)
+                  if (tile.picker) {
+                    setActivePicker(tile.picker)
+                    return
+                  }
+                  if (itemMeta) void sendFeeling(itemMeta)
                 }}
-                className={`feeling-sticker relative flex min-h-[82px] flex-col items-center justify-center gap-1 px-3 py-3 text-center font-heading text-sm font-semibold text-ink disabled:opacity-60 ${
+                className={`feeling-sticker relative flex min-h-[90px] flex-col items-center justify-center gap-1 px-3 py-3 text-center font-heading text-sm font-semibold text-ink disabled:opacity-60 ${
                   isHug && holdingHug ? 'big-hug-ring' : ''
                 }`}
               >
                 <span aria-hidden="true" className="inline-flex h-10 items-center justify-center text-[32px] leading-none">
-                  {isHug && holdingHug ? '💞' : item.emoji}
+                  {isHug && holdingHug ? BIG_HUG_EMOJI : tile.emoji}
                 </span>
-                <span className="line-clamp-1 leading-tight">{isHug && holdingHug ? 'Holding…' : item.label}</span>
+                <span className="line-clamp-1 leading-tight">
+                  {isHug && holdingHug ? 'Holding…' : tile.label}
+                </span>
+                {tile.subtitle && !(isHug && holdingHug) && (
+                  <span className="text-[11px] font-medium leading-tight text-ink-soft">
+                    {tile.subtitle}
+                  </span>
+                )}
               </button>
             )
           })}
         </div>
 
         <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick reasons">
+          <div className="scroll-fade-strip scroll-fade-strip-sm-none flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap" role="group" aria-label="Quick reasons">
             {BECAUSE_CHIPS.map((chip) => (
               <button
                 key={chip}
                 type="button"
                 disabled={!other}
+                aria-pressed={becauseNote === chip}
                 onClick={() => setBecauseNote(chip)}
-                className={`filter-chip !min-h-[44px] text-xs ${becauseNote === chip ? 'filter-chip-active' : ''}`}
+                className={`suggestion-chip shrink-0 ${becauseNote === chip ? 'suggestion-chip-active' : ''}`}
               >
                 {chip}
               </button>
@@ -319,7 +331,7 @@ export function SendFeelingTab() {
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <span aria-hidden="true" className="text-2xl leading-none">
-                        {flower ? flower.emoji : big ? '🤗' : meta.emoji}
+                        {flower ? flower.emoji : big ? BIG_HUG_EMOJI : meta.emoji}
                       </span>
                       <div className="min-w-0">
                         <p className="font-semibold text-ink">
@@ -337,6 +349,16 @@ export function SendFeelingTab() {
                         </p>
                         <p className="text-xs text-ink-soft">
                           {whenLabel(row.created_at, profile.timezone)}
+                          {row.seen_at && (
+                            <span className="ml-2 inline-flex rounded-full bg-done px-2 py-0.5 text-[11px] font-semibold text-ink">
+                              Felt it 💗
+                            </span>
+                          )}
+                          {!row.seen_at && isMine && (
+                            <span className="ml-2 inline-flex rounded-full bg-card2 px-2 py-0.5 text-[11px] font-semibold text-ink-soft">
+                              On its way to their heart
+                            </span>
+                          )}
                         </p>
                         {row.note && row.note.trim() && (
                           <p className="mt-1 break-words [overflow-wrap:anywhere] font-hand text-xl leading-snug text-ink">
@@ -345,50 +367,40 @@ export function SendFeelingTab() {
                         )}
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {row.seen_at ? (
-                        <span className="rounded-full bg-done px-3 py-1 text-xs font-semibold text-ink">
-                          Felt it 💗
-                        </span>
-                      ) : isMine ? (
-                        <span className="rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink-soft">
-                          On its way to their heart
-                        </span>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => {
-                              const k = feelingMetaFor('kiss')
-                              if (k) void sendFeeling(k)
-                            }}
-                            className="btn-kiss !min-h-[44px] rounded-full !px-3 text-xs font-semibold"
-                          >
-                            Kiss back 😘
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => {
-                              const h = feelingMetaFor('hug')
-                              if (h) void sendFeeling(h)
-                            }}
-                            className="btn-soft !min-h-[44px] !px-3 text-xs font-semibold"
-                          >
-                            Hug back 🫂
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void markSeen(row.id)}
-                            className="btn-primary !min-h-[44px] !px-4 text-sm"
-                          >
-                            Got it 💗
-                          </button>
-                        </>
-                      )}
-                    </div>
+                    {!row.seen_at && !isMine && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            const k = feelingMetaFor('kiss')
+                            if (k) void sendFeeling(k)
+                          }}
+                          className="btn-kiss !min-h-[40px] rounded-full !px-3.5 text-xs font-semibold"
+                        >
+                          Kiss back 😘
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            const h = feelingMetaFor('hug')
+                            if (h) void sendFeeling(h)
+                          }}
+                          className="btn-soft !min-h-[40px] rounded-full !px-3.5 text-xs font-semibold"
+                        >
+                          Hug back 🤗
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void markSeen(row.id)}
+                          className="btn-primary !min-h-[40px] rounded-full !px-4 text-xs font-semibold"
+                        >
+                          Got it 💗
+                        </button>
+                      </div>
+                    )}
                   </li>
                 )
               })}
@@ -409,8 +421,92 @@ export function SendFeelingTab() {
       </section>
 
       <Sheet
-        open={flowerPickerOpen}
-        onClose={() => setFlowerPickerOpen(false)}
+        open={activePicker === 'hug'}
+        onClose={() => setActivePicker(null)}
+        title="Pick a hug 🤗"
+        autoFocusField={false}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-ink-soft">
+            Choose what kind of cozy hold to send to {otherName} (or press &amp; hold the Hug tile for a quick big squeeze).
+          </p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {HUG_OPTIONS.map((opt) => {
+              const meta = feelingMetaFor(opt.type)
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={busy || !other || !meta}
+                  onClick={() => {
+                    setActivePicker(null)
+                    if (meta) void sendFeeling(meta, opt.bigHug ? { bigHug: true } : undefined)
+                  }}
+                  className="flex min-h-[76px] flex-col items-center justify-center gap-1 rounded-2xl bg-card2 px-3 py-3 text-center font-heading text-sm font-semibold text-ink shadow-soft transition-transform active:scale-95 disabled:opacity-60"
+                >
+                  <span aria-hidden="true" className="text-3xl leading-none">
+                    {opt.emoji}
+                  </span>
+                  <span>{opt.label}</span>
+                </button>
+              )
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => setActivePicker(null)}
+            className="btn-soft self-start text-sm"
+          >
+            Cancel
+          </button>
+        </div>
+      </Sheet>
+
+      <Sheet
+        open={activePicker === 'kiss'}
+        onClose={() => setActivePicker(null)}
+        title="Pick a kiss 😘"
+        autoFocusField={false}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-ink-soft">
+            Pick a kiss to send floating right onto {otherName}&apos;s screen.
+          </p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {KISS_OPTIONS.map((opt) => {
+              const meta = feelingMetaFor(opt.type)
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={busy || !other || !meta}
+                  onClick={() => {
+                    setActivePicker(null)
+                    if (meta) void sendFeeling(meta)
+                  }}
+                  className="flex min-h-[76px] flex-col items-center justify-center gap-1 rounded-2xl bg-card2 px-3 py-3 text-center font-heading text-sm font-semibold text-ink shadow-soft transition-transform active:scale-95 disabled:opacity-60"
+                >
+                  <span aria-hidden="true" className="text-3xl leading-none">
+                    {opt.emoji}
+                  </span>
+                  <span>{opt.label}</span>
+                </button>
+              )
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => setActivePicker(null)}
+            className="btn-soft self-start text-sm"
+          >
+            Cancel
+          </button>
+        </div>
+      </Sheet>
+
+      <Sheet
+        open={activePicker === 'flower'}
+        onClose={() => setActivePicker(null)}
         title="Pick a flower 💐"
         autoFocusField={false}
       >
@@ -425,7 +521,7 @@ export function SendFeelingTab() {
                 type="button"
                 disabled={busy || !other || !flowerMeta}
                 onClick={() => {
-                  setFlowerPickerOpen(false)
+                  setActivePicker(null)
                   if (flowerMeta) void sendFeeling(flowerMeta, { flower })
                 }}
                 className="flex min-h-[76px] flex-col items-center justify-center gap-1 rounded-2xl bg-card2 px-3 py-3 text-center font-heading text-sm font-semibold text-ink shadow-soft transition-transform active:scale-95 disabled:opacity-60"
@@ -439,7 +535,7 @@ export function SendFeelingTab() {
           </div>
           <button
             type="button"
-            onClick={() => setFlowerPickerOpen(false)}
+            onClick={() => setActivePicker(null)}
             className="btn-soft self-start text-sm"
           >
             Cancel

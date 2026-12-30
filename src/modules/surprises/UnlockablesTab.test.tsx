@@ -110,7 +110,7 @@ describe('UnlockablesTab', () => {
     })
 
     expect(container.textContent).toContain('Hidden Notes from Junie')
-    expect(container.textContent).toContain('Visit The Room →')
+    expect(container.textContent).toContain('Visit The Room')
     expect(container.textContent).toContain('Moon lamp')
     expect(container.textContent).toContain('Cotton Candy')
     expect(container.textContent).toContain("Junie's Cozy Paws")

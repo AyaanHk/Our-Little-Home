@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useToast } from '../app/Toast'
 import { fetchImageFile, saveFileToPhone } from '../lib/saveToPhone'
 import { lockBodyScroll } from '../lib/scrollLock'
+import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from './CuteIcons'
 
 interface ImageLightboxProps {
   open: boolean
@@ -181,9 +182,9 @@ export function ImageLightbox({
             requestClose()
           }}
           aria-label="Close photo"
-          className="btn-soft pointer-events-auto !px-4 shadow-lift"
+          className="btn-soft pointer-events-auto flex h-11 w-11 !min-h-[44px] !min-w-[44px] items-center justify-center rounded-full !p-0 shadow-lift"
         >
-          <span aria-hidden="true">✕</span>
+          <CloseIcon className="h-5 w-5" />
         </button>
       </div>
 
@@ -208,9 +209,9 @@ export function ImageLightbox({
               e.stopPropagation()
               onPrev()
             }}
-            className="btn-soft pointer-events-auto !min-h-[44px] !min-w-[44px] !px-2 shadow-lift"
+            className="btn-soft pointer-events-auto flex h-11 w-11 !min-h-[44px] !min-w-[44px] items-center justify-center rounded-full !p-0 shadow-lift"
           >
-            ←
+            <ChevronLeftIcon className="h-5 w-5" />
           </button>
         )}
         <img
@@ -229,9 +230,9 @@ export function ImageLightbox({
               e.stopPropagation()
               onNext()
             }}
-            className="btn-soft pointer-events-auto !min-h-[44px] !min-w-[44px] !px-2 shadow-lift"
+            className="btn-soft pointer-events-auto flex h-11 w-11 !min-h-[44px] !min-w-[44px] items-center justify-center rounded-full !p-0 shadow-lift"
           >
-            →
+            <ChevronRightIcon className="h-5 w-5" />
           </button>
         )}
       </div>

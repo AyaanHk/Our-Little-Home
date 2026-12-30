@@ -4,6 +4,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { CozyDatePicker } from '../../components/CozyDateTimePicker'
+import { CozyTimePicker } from '../../components/CozyTimePicker'
 import { EmptyState } from '../../components/EmptyState'
 import { LoveBurst } from '../../components/LoveBurst'
 import { SAVE_PROBLEM } from '../../lib/errors'
@@ -177,20 +178,23 @@ export function DatePlannerTab() {
           </p>
         </div>
 
-        <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap" role="group" aria-label="Quick call date ideas">
-          {CALL_IDEAS.map((idea) => (
-            <button
-              key={idea}
-              type="button"
-              onClick={() => {
-                setTitle(idea)
-                setWhereText('Video call')
-              }}
-              className="pill shrink-0 !min-h-[38px] !px-3.5 text-xs font-semibold"
-            >
-              📞 {idea}
-            </button>
-          ))}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-semibold text-ink-soft">Quick ideas</span>
+          <div className="scroll-fade-strip scroll-fade-strip-sm-none flex gap-2 overflow-x-auto pb-1 sm:flex-wrap" role="group" aria-label="Quick call date ideas">
+            {CALL_IDEAS.map((idea) => (
+              <button
+                key={idea}
+                type="button"
+                onClick={() => {
+                  setTitle(idea)
+                  setWhereText('Video call')
+                }}
+                className="suggestion-chip shrink-0"
+              >
+                📞 {idea}
+              </button>
+            ))}
+          </div>
         </div>
 
         <label className="flex flex-col gap-1 text-sm font-semibold">
@@ -210,10 +214,31 @@ export function DatePlannerTab() {
             <span className="text-sm font-semibold">Day</span>
             <CozyDatePicker value={day} minDate={today} onChange={setDay} />
           </div>
-          <label className="flex flex-col gap-1 text-sm font-semibold">
-            Time (optional)
-            <input type="time" className="field" value={atTime} onChange={(e) => setAtTime(e.target.value)} />
-          </label>
+          <div className="flex flex-col gap-1">
+            {atTime ? (
+              <div className="flex items-end gap-2">
+                <CozyTimePicker label="Time (optional)" value={atTime} onChange={setAtTime} />
+                <button
+                  type="button"
+                  onClick={() => setAtTime('')}
+                  className="btn-soft !min-h-[44px] !px-3 text-xs"
+                >
+                  Clear
+                </button>
+              </div>
+            ) : (
+              <>
+                <span className="text-sm font-semibold">Time (optional)</span>
+                <button
+                  type="button"
+                  onClick={() => setAtTime('19:00')}
+                  className="btn-soft self-start !min-h-[48px] !px-4 text-sm"
+                >
+                  🕖 Set a time (optional)
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
         <label className="flex flex-col gap-1 text-sm font-semibold">

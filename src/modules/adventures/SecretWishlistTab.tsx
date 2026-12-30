@@ -7,6 +7,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
+import { ChevronRightIcon } from '../../components/CuteIcons'
 import {
   WISHLIST_DELETE_WINDOW_MS,
   WISHLIST_EDIT_WINDOW_MS,
@@ -663,7 +664,7 @@ export function SecretWishlistTab() {
       </p>
 
       {/* View switcher stays in its own steady row */}
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Wishlist view">
+      <div className="segmented-tray grid grid-cols-2 sm:inline-grid sm:self-start" role="group" aria-label="Wishlist view">
         <button
           type="button"
           aria-pressed={view === 'mine'}
@@ -671,7 +672,7 @@ export function SecretWishlistTab() {
             setOpenDeckKey(null)
             setView('mine')
           }}
-          className={view === 'mine' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+          className={`segmented-btn !px-4 text-xs sm:text-sm ${view === 'mine' ? 'segmented-btn-active' : ''}`}
         >
           My Wishlist ({myItems.length})
         </button>
@@ -682,7 +683,7 @@ export function SecretWishlistTab() {
             setOpenDeckKey(null)
             setView('for-me')
           }}
-          className={view === 'for-me' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+          className={`segmented-btn !px-4 text-xs sm:text-sm ${view === 'for-me' ? 'segmented-btn-active' : ''}`}
         >
           Revealed for Me ({forMeItems.length})
         </button>
@@ -762,7 +763,7 @@ export function SecretWishlistTab() {
           <label className="flex flex-col gap-1 text-sm font-semibold text-ink sm:max-w-xs">
             Status
             <select
-              className="field"
+              className="field select-cozy"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
             >
@@ -862,8 +863,9 @@ export function SecretWishlistTab() {
                     <p className="line-clamp-2 break-words text-xs font-semibold leading-snug text-ink sm:text-sm">
                       {group.items[0].title}
                     </p>
-                    <span className="text-xs font-semibold text-primary">
-                      Tap to open ▸
+                    <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary">
+                      <span>Tap to open</span>
+                      <ChevronRightIcon className="h-3.5 w-3.5 shrink-0" />
                     </span>
                   </button>
                 </div>
@@ -1012,14 +1014,14 @@ export function SecretWishlistTab() {
 
           <div className="flex flex-col gap-1">
             <span className="text-sm font-semibold text-ink">Price hint (optional)</span>
-            <div className="flex gap-2">
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
               {(['1', '2', '3'] as const).map((level) => (
                 <button
                   key={level}
                   type="button"
                   aria-pressed={priceHint === level}
                   onClick={() => setPriceHint((cur) => (cur === level ? '' : level))}
-                  className={`pill !min-h-[38px] !px-3.5 text-xs font-semibold ${priceHint === level ? 'pill-active' : ''}`}
+                  className={`pill !min-h-[40px] !px-3 text-xs font-semibold ${priceHint === level ? 'pill-active' : ''}`}
                 >
                   {'💗'.repeat(Number(level))}
                 </button>

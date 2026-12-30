@@ -7,6 +7,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
 import { MemorySlideshow } from '../../components/MemorySlideshow'
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, PlayIcon, RotateLeftIcon, RotateRightIcon } from '../../components/CuteIcons'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
 import { SAVE_PROBLEM } from '../../lib/errors'
@@ -558,7 +559,8 @@ export function CorkboardTab() {
               onClick={() => setSlideshowOpen(true)}
               className="btn-soft !min-h-[38px] whitespace-nowrap !px-3 text-xs font-semibold"
             >
-              Play our story ▶
+              <PlayIcon className="h-3.5 w-3.5" />
+              <span>Play our story</span>
             </button>
             {pins.length > 1 && (
               <button
@@ -739,73 +741,82 @@ export function CorkboardTab() {
             )}
 
             {/* Accessible position & rotation controls */}
-            <div className="flex flex-col gap-2 rounded-2xl bg-bg p-3">
+            <div className="flex flex-col gap-3 rounded-2xl bg-bg p-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
                 Move &amp; tilt
               </p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  aria-label="Nudge left"
-                  onClick={() => nudgePin(activePin.id, -8, 0)}
-                  className="btn-soft !min-h-[44px] !px-3.5 text-sm"
-                >
-                  ←
-                </button>
-                <button
-                  type="button"
-                  aria-label="Nudge up"
-                  onClick={() => nudgePin(activePin.id, 0, -8)}
-                  className="btn-soft !min-h-[44px] !px-3.5 text-sm"
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  aria-label="Nudge down"
-                  onClick={() => nudgePin(activePin.id, 0, 8)}
-                  className="btn-soft !min-h-[44px] !px-3.5 text-sm"
-                >
-                  ↓
-                </button>
-                <button
-                  type="button"
-                  aria-label="Nudge right"
-                  onClick={() => nudgePin(activePin.id, 8, 0)}
-                  className="btn-soft !min-h-[44px] !px-3.5 text-sm"
-                >
-                  →
-                </button>
-                <button
-                  type="button"
-                  aria-label="Rotate counter-clockwise"
-                  onClick={() => rotatePin(activePin.id, activePin.rotation - 5)}
-                  className="btn-soft !min-h-[44px] !px-3 text-sm"
-                >
-                  ↺ -5°
-                </button>
-                <button
-                  type="button"
-                  onClick={() => rotatePin(activePin.id, 0)}
-                  className="btn-soft !min-h-[44px] !px-3 text-sm"
-                >
-                  Straight
-                </button>
-                <button
-                  type="button"
-                  aria-label="Rotate clockwise"
-                  onClick={() => rotatePin(activePin.id, activePin.rotation + 5)}
-                  className="btn-soft !min-h-[44px] !px-3 text-sm"
-                >
-                  ↻ +5°
-                </button>
-                <button
-                  type="button"
-                  onClick={() => bringToFront(activePin.id)}
-                  className="btn-soft !min-h-[44px] !px-3 text-sm"
-                >
-                  Bring to front
-                </button>
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="inline-flex items-center gap-1.5" role="group" aria-label="Nudge position">
+                  <button
+                    type="button"
+                    aria-label="Nudge left"
+                    onClick={() => nudgePin(activePin.id, -8, 0)}
+                    className="btn-soft flex h-10 w-10 !min-h-[40px] !min-w-[40px] items-center justify-center !rounded-xl !p-0"
+                  >
+                    <ArrowLeftIcon className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Nudge up"
+                    onClick={() => nudgePin(activePin.id, 0, -8)}
+                    className="btn-soft flex h-10 w-10 !min-h-[40px] !min-w-[40px] items-center justify-center !rounded-xl !p-0"
+                  >
+                    <ArrowUpIcon className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Nudge down"
+                    onClick={() => nudgePin(activePin.id, 0, 8)}
+                    className="btn-soft flex h-10 w-10 !min-h-[40px] !min-w-[40px] items-center justify-center !rounded-xl !p-0"
+                  >
+                    <ArrowDownIcon className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Nudge right"
+                    onClick={() => nudgePin(activePin.id, 8, 0)}
+                    className="btn-soft flex h-10 w-10 !min-h-[40px] !min-w-[40px] items-center justify-center !rounded-xl !p-0"
+                  >
+                    <ArrowRightIcon className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="segmented-tray inline-grid grid-cols-3" role="group" aria-label="Tilt">
+                    <button
+                      type="button"
+                      aria-label="Rotate counter-clockwise"
+                      onClick={() => rotatePin(activePin.id, activePin.rotation - 5)}
+                      className="segmented-btn !min-h-[36px] !px-2.5 text-xs"
+                    >
+                      <RotateLeftIcon className="h-3.5 w-3.5" />
+                      <span>-5°</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => rotatePin(activePin.id, 0)}
+                      className={`segmented-btn !min-h-[36px] !px-2.5 text-xs ${activePin.rotation === 0 ? 'segmented-btn-active' : ''}`}
+                    >
+                      0°
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Rotate clockwise"
+                      onClick={() => rotatePin(activePin.id, activePin.rotation + 5)}
+                      className="segmented-btn !min-h-[36px] !px-2.5 text-xs"
+                    >
+                      <RotateRightIcon className="h-3.5 w-3.5" />
+                      <span>+5°</span>
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => bringToFront(activePin.id)}
+                    className="btn-soft !min-h-[40px] !px-3.5 text-xs font-semibold"
+                  >
+                    Bring to front
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -814,7 +825,7 @@ export function CorkboardTab() {
               <p className="text-sm font-semibold text-ink">
                 Stickers ({activePin.stickers.length}/{MAX_CORKBOARD_STICKERS})
               </p>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                 {CORKBOARD_STICKERS.map((st) => {
                   const active = activePin.stickers.includes(st.id)
                   const limitReached = !active && activePin.stickers.length >= MAX_CORKBOARD_STICKERS
@@ -825,11 +836,12 @@ export function CorkboardTab() {
                       disabled={limitReached}
                       aria-pressed={active}
                       onClick={() => toggleSticker(activePin.id, st.id)}
-                      className={`min-h-[44px] rounded-full px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${
+                      className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-2xl px-2 text-xs font-semibold transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm ${
                         active ? 'bg-primary text-on-primary shadow-soft' : 'bg-bg text-ink'
                       }`}
                     >
-                      {st.id === 'tape' ? renderSticker('tape') : st.emoji} {st.label}
+                      {st.id === 'tape' ? renderSticker('tape') : st.emoji}{' '}
+                      <span className="truncate">{st.label}</span>
                     </button>
                   )
                 })}

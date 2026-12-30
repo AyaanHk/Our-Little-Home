@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import type { ModuleDef } from '../app/moduleTypes'
+import { ChevronLeftIcon, ChevronRightIcon } from './CuteIcons'
 
 export function PillTabs({ module, active }: { module: ModuleDef; active: string }) {
   const navRef = useRef<HTMLElement>(null)
@@ -56,9 +57,9 @@ export function PillTabs({ module, active }: { module: ModuleDef; active: string
           type="button"
           onClick={() => nudge(-1)}
           aria-label="Scroll sections left"
-          className="absolute left-1 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-bg text-sm font-bold text-ink shadow-soft transition-transform active:scale-95"
+          className="absolute left-1 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-bg text-ink shadow-soft transition-transform active:scale-95"
         >
-          ‹
+          <ChevronLeftIcon className="h-4 w-4" />
         </button>
       )}
       <nav
@@ -87,9 +88,9 @@ export function PillTabs({ module, active }: { module: ModuleDef; active: string
           type="button"
           onClick={() => nudge(1)}
           aria-label="Scroll sections right"
-          className="absolute right-1 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-bg text-sm font-bold text-ink shadow-soft transition-transform active:scale-95"
+          className="absolute right-1 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-bg text-ink shadow-soft transition-transform active:scale-95"
         >
-          ›
+          <ChevronRightIcon className="h-4 w-4" />
         </button>
       )}
     </div>

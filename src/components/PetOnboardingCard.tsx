@@ -5,6 +5,7 @@ import { preferredName } from '../lib/names'
 import { getSoftSoundsEnabled, playSoftSound, setSoftSoundsEnabled } from '../lib/sound'
 import { DEFAULT_PET_NAME } from '../lib/usePetName'
 import { Pup } from './Pup'
+import { ArrowRightIcon } from './CuteIcons'
 import { Sheet } from './Sheet'
 
 function tourDoneKey(userId: string): string {
@@ -153,9 +154,10 @@ export function PetTourSheet({
             <button
               type="button"
               onClick={() => setStepIdx((i) => Math.min(TOUR_STEPS.length - 1, i + 1))}
-              className="btn-primary !min-h-[44px] !px-6 text-sm"
+              className="btn-primary group !min-h-[44px] !px-6 text-sm"
             >
-              Next <span aria-hidden="true">→</span>
+              <span>Next</span>
+              <ArrowRightIcon className="h-4 w-4 shrink-0 opacity-85 transition-transform group-hover:translate-x-0.5" />
             </button>
           )}
         </div>

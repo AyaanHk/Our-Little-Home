@@ -4,6 +4,7 @@ import { useAuth } from '../app/AuthProvider'
 import { useCornerData } from '../app/CornerData'
 import { buildFeed } from '../lib/feed'
 import { preferredName } from '../lib/names'
+import { ArrowRightIcon } from './CuteIcons'
 
 /**
  * S-09: Right Now feed grouped cleanly by day (Today / Earlier) with nicknames and a heart tap.
@@ -72,8 +73,9 @@ export function RightNow({ limit }: { limit?: number }) {
         })}
       </ul>
       {hasMore && (
-        <Link to="/today" className="inline-flex min-h-[44px] items-center self-start text-sm font-semibold text-primary hover:underline">
-          See all of today →
+        <Link to="/today" className="group inline-flex min-h-[44px] items-center gap-1.5 self-start text-sm font-semibold text-primary hover:underline">
+          <span>See all of today</span>
+          <ArrowRightIcon className="h-4 w-4 shrink-0 opacity-70 transition-transform group-hover:translate-x-0.5" />
         </Link>
       )}
     </section>

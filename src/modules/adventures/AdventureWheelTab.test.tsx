@@ -122,7 +122,7 @@ describe('AdventureWheelTab', () => {
 
     // Done together card has right-aligned rating and single-line Tap to rate link
     const doneCard = container.querySelector('button[aria-label="Open rating for Bakery hop"]')!
-    expect(doneCard.textContent).toContain('Tap to rate ▸')
+    expect(doneCard.textContent).toContain('Tap to rate')
     expect(doneCard.innerHTML).toContain('whitespace-nowrap')
 
     // All view shows 3 category fan decks in ADVENTURE_CATEGORIES order (cozy=3, food=1, outdoors=2)
@@ -268,5 +268,113 @@ describe('AdventureWheelTab', () => {
       heart4.click()
     })
     expect(updates[1]).toEqual({ id: 'd1', patch: { rating_b: 4 } })
+  })
+
+  it('supports bulk deleting multiple selected ideas inside a grouped deck with confirmation and Undo', async () => {
+    const bulkDeletes: string[][] = []
+    const restored: unknown[] = []
+    let ideas = [
+      { id: 'c1', created_at: 't1', created_by: 'me', title: 'Movie night', category: 'cozy', long_distance_ok: true, status: 'idea', done_on: null, rating_a: null, rating_b: null, photo_path: null },
+      { id: 'c2', created_at: 't2', created_by: 'other', title: 'Pillow fort', category: 'cozy', long_distance_ok: false, status: 'idea', done_on: null, rating_a: null, rating_b: null, photo_path: null },
+      { id: 'c3', created_at: 't3', created_by: 'me', title: 'Tea & reading', category: 'cozy', long_distance_ok: true, status: 'idea', done_on: null, rating_a: null, rating_b: null, photo_path: null },
+    ]
+
+    fromMock.mockImplementation(() => ({
+      select: () => ({ order: async () => ({ data: ideas, error: null }) }),
+      update: () => ({ eq: async () => ({ error: null }) }),
+      delete: () => ({
+        eq: (_c: string, id: string) => ({
+          select: async () => {
+            ideas = ideas.filter((i) => i.id !== id)
+            return { data: [{ id }], error: null }
+          },
+        }),
+        in: (_c: string, ids: string[]) => ({
+          select: async () => {
+            bulkDeletes.push(ids)
+            const idSet = new Set(ids)
+            const deleted = ideas.filter((i) => idSet.has(i.id)).map((i) => ({ id: i.id }))
+            ideas = ideas.filter((i) => !idSet.has(i.id))
+            return { data: deleted, error: null }
+          },
+        }),
+      }),
+      insert: async (payload: unknown) => {
+        restored.push(payload)
+        if (Array.isArray(payload)) {
+          const rows = payload.map((row) => ({
+            created_at: 't-restored',
+            created_by: 'me',
+            photo_path: null,
+            ...(row as Record<string, unknown>),
+          })) as typeof ideas
+          ideas = [...ideas, ...rows]
+        }
+        return { error: null }
+      },
+    }))
+
+    await act(async () => {
+      root.render(<MemoryRouter><AdventureWheelTab /></MemoryRouter>)
+    })
+
+    // Open Cozy deck with all 3 ideas selected
+    const cozyDeckBtn = container.querySelector('button[aria-label="Open Cozy ideas (3)"]') as HTMLButtonElement
+    await act(async () => {
+      cozyDeckBtn.click()
+    })
+    const deckDialog = document.body.querySelector('[role="dialog"]')!
+    expect(deckDialog.textContent).toContain('Delete selected (3)')
+
+    // Unchecking down to 1 hides bulk delete
+    await act(async () => {
+      (deckDialog.querySelector('input[aria-label="Include Movie night on the wheel"]') as HTMLInputElement).click()
+    })
+    await act(async () => {
+      (deckDialog.querySelector('input[aria-label="Include Pillow fort on the wheel"]') as HTMLInputElement).click()
+    })
+    expect(deckDialog.textContent).not.toContain('Delete selected')
+
+    // Clicking Select all brings back Delete selected (3)
+    const selectAllBtn = Array.from(deckDialog.querySelectorAll('button')).find((b) =>
+      b.textContent?.trim() === 'Select all',
+    )!
+    await act(async () => {
+      selectAllBtn.click()
+    })
+    const bulkBtn = deckDialog.querySelector('button[aria-label="Delete 3 selected ideas"]') as HTMLButtonElement
+    expect(bulkBtn).not.toBeNull()
+
+    // Clicking Delete selected prompts inline confirmation without deleting yet
+    await act(async () => {
+      bulkBtn.click()
+    })
+    expect(bulkDeletes).toEqual([])
+    const confirmGroup = deckDialog.querySelector('[aria-label="Confirm delete 3 selected ideas"]')!
+    expect(confirmGroup).not.toBeNull()
+
+    // Confirming bulk delete removes all 3, closes empty deck, and offers Undo
+    const confirmBtn = Array.from(confirmGroup.querySelectorAll('button')).find((b) =>
+      b.textContent?.trim() === 'Delete 3',
+    )!
+    await act(async () => {
+      confirmBtn.click()
+    })
+    expect(bulkDeletes).toEqual([['c1', 'c2', 'c3']])
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    expect(toastShowMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: '3 ideas removed.',
+        actionLabel: 'Undo',
+      }),
+    )
+
+    // Triggering Undo restores all 3 ideas
+    const toastCall = toastShowMock.mock.calls.find((c) => c[0]?.message === '3 ideas removed.')!
+    await act(async () => {
+      toastCall[0].onAction()
+    })
+    expect(restored).toHaveLength(1)
+    expect((restored[0] as Array<{ id: string }>).map((r) => r.id)).toEqual(['c1', 'c2', 'c3'])
   })
 })

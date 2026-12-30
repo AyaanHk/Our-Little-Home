@@ -54,6 +54,7 @@
 --  43. supabase/migrations/0043_stage7_planner_surprises_reasons_goals.sql
 --  44. supabase/migrations/0044_stage8_stage9_world_vows_doodles_search.sql
 --  45. supabase/migrations/0045_distinct_themes_unlocks.sql
+--  46. supabase/migrations/0046_letters_body_limit_4500.sql
 -- Then run:
 --   select public.setup_two_profiles();
 -- =============================================================================

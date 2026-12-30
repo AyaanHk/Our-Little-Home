@@ -116,21 +116,20 @@ export const LETTER_STARTERS: readonly string[] = [
   'Tonight I miss…',
 ]
 
-/** R-04: 10 extra romantic feelings metadata. */
+/** R-04: extra romantic feelings metadata (unique emojis, save_dance removed). */
 export const EXTRA_FEELINGS: readonly {
   type: string
   emoji: string
   label: string
   receivedTitle: string
 }[] = [
-  { type: 'forehead_kiss', emoji: '😘', label: 'Forehead kiss', receivedTitle: 'sent you a forehead kiss' },
-  { type: 'cuddle', emoji: '🫂', label: 'Cuddle', receivedTitle: 'wrapped you in a cuddle' },
+  { type: 'forehead_kiss', emoji: '😚', label: 'Forehead kiss', receivedTitle: 'sent you a forehead kiss' },
+  { type: 'cuddle', emoji: '🧸', label: 'Cuddle', receivedTitle: 'wrapped you in a cuddle' },
   { type: 'i_love_you', emoji: '❤️', label: 'I love you', receivedTitle: 'whispered "I love you"' },
-  { type: 'good_morning', emoji: '☀️', label: 'Good morning, love', receivedTitle: 'said good morning, love' },
+  { type: 'good_morning', emoji: '☀️', label: 'Good morning', receivedTitle: 'said good morning, love' },
   { type: 'goodnight_kiss', emoji: '🌙', label: 'Goodnight kiss', receivedTitle: 'sent a goodnight kiss' },
-  { type: 'so_cute', emoji: '🥹', label: "You're so cute", receivedTitle: "thinks you're so cute" },
+  { type: 'so_cute', emoji: '🥰', label: "You're so cute", receivedTitle: "thinks you're so cute" },
   { type: 'come_here', emoji: '🫶', label: 'Come here', receivedTitle: 'wants you right here' },
   { type: 'im_sorry', emoji: '🤍', label: "I'm sorry", receivedTitle: 'sent a gentle sorry' },
-  { type: 'holding_you', emoji: '💞', label: 'Holding you', receivedTitle: 'is holding you close' },
-  { type: 'save_dance', emoji: '💃', label: 'Save me a dance', receivedTitle: 'wants to save a dance with you' },
+  { type: 'holding_you', emoji: '🫂', label: 'Holding you', receivedTitle: 'is holding you close' },
 ]

@@ -10,6 +10,7 @@ import { buildUsTrivia, type UsTriviaSources } from '../../lib/play'
 import { supabase } from '../../lib/supabase'
 import { useLoad } from '../../lib/useLoad'
 import { softHaptic } from '../../lib/world'
+import { ArrowRightIcon } from '../../components/CuteIcons'
 
 export function UsTriviaTab() {
   const { profile, other } = useAuth()
@@ -190,8 +191,9 @@ export function UsTriviaTab() {
             </p>
             <p className="text-sm text-ink-soft">{current.detail}</p>
             <div className="flex justify-end">
-              <button type="button" className="btn-primary !px-5 text-sm" onClick={nextQuestion}>
-                {index + 1 >= questions.length ? 'See score →' : 'Next question →'}
+              <button type="button" className="btn-primary group !px-5 text-sm" onClick={nextQuestion}>
+                <span>{index + 1 >= questions.length ? 'See score' : 'Next question'}</span>
+                <ArrowRightIcon className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
               </button>
             </div>
           </div>

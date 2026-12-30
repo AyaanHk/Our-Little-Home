@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ArrowRightIcon } from './CuteIcons'
 import { useAuth } from '../app/AuthProvider'
 import { useCornerData } from '../app/CornerData'
 import { preferredName } from '../lib/names'
@@ -158,13 +159,13 @@ export function WhileYouWereAwayCard() {
           <li key={item.id}>
             <Link
               to={item.to}
-              className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-2xl px-1 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-bg active:opacity-80"
+              className="group flex min-h-[44px] w-full items-center justify-between gap-3 rounded-2xl px-1 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-bg active:opacity-80"
             >
               <span className="flex min-w-0 flex-1 items-center gap-2.5">
                 <span aria-hidden="true" className="shrink-0 text-base leading-none">{item.emoji}</span>
                 <span className="line-clamp-2 leading-snug">{item.text}</span>
               </span>
-              <span aria-hidden="true" className="shrink-0 text-ink-soft">→</span>
+              <ArrowRightIcon className="h-4 w-4 shrink-0 text-ink-soft opacity-70 transition-transform group-hover:translate-x-0.5" />
             </Link>
           </li>
         ))}

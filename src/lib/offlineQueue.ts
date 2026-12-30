@@ -1,11 +1,12 @@
 import { makeUuid } from './id'
 
 /**
- * Safe, non-sensitive, non-file offline actions ONLY.
+ * Safe, non-sensitive offline actions.
  * Explicitly excludes: photo/voice uploads, password resets, secret wishlist reveals/approvals,
  * sealed capsules/letters, and locked hidden-until-both quiz/choice submits.
+ * Canvas doodles (`kind: 'doodle'`) are small user-drawn PNG data URLs queued safely for later upload.
  */
-export type OfflineActionKind = 'mood_orb' | 'note' | 'gratitude' | 'feeling' | 'goal_water'
+export type OfflineActionKind = 'mood_orb' | 'note' | 'gratitude' | 'feeling' | 'goal_water' | 'doodle'
 
 export type OfflineActionPayload =
   | { kind: 'mood_orb'; day: string; orb_color: string; orb_shape: string; note?: string | null }
@@ -13,6 +14,7 @@ export type OfflineActionPayload =
   | { kind: 'gratitude'; body: string; gratitudeKind?: 'gratitude' | 'love' }
   | { kind: 'feeling'; to_id: string; feelingType: string; item?: string | null; note?: string | null }
   | { kind: 'goal_water'; goalId: string }
+  | { kind: 'doodle'; title: string | null; dataUrl: string }
 
 export type OfflineQueueItem = OfflineActionPayload & {
   clientId: string
@@ -45,8 +47,30 @@ function isValidKind(v: unknown): v is OfflineActionKind {
     v === 'note' ||
     v === 'gratitude' ||
     v === 'feeling' ||
-    v === 'goal_water'
+    v === 'goal_water' ||
+    v === 'doodle'
   )
+}
+
+/** Decodes a base64 `data:image/...;base64,...` URL into a Blob without invoking `fetch()`. */
+export function dataUrlToBlob(dataUrl: string): Blob | null {
+  if (typeof dataUrl !== 'string') return null
+  const comma = dataUrl.indexOf(',')
+  if (comma === -1) return null
+  const header = dataUrl.slice(0, comma)
+  const body = dataUrl.slice(comma + 1)
+  const match = /^data:([^;,]+);base64$/i.exec(header)
+  if (!match || !body) return null
+  try {
+    const binary = atob(body)
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i)
+    }
+    return new Blob([bytes], { type: match[1] || 'image/png' })
+  } catch {
+    return null
+  }
 }
 
 function readRaw(userId: string): OfflineQueueItem[] {

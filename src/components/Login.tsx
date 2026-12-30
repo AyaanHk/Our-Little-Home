@@ -49,38 +49,38 @@ export function Login() {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col items-center justify-center gap-4 p-6">
-      {/* UI-20: Dusk front-door house scene with lit windows & pup on the mat */}
-      <div className="relative flex w-full max-w-[260px] flex-col items-center">
-        <svg viewBox="0 0 260 155" role="img" aria-label="Our cozy little house at dusk" className="w-full drop-shadow-sm">
+      {/* UI-20: Dusk front-door house scene with lit windows & pup sitting on the mat */}
+      <div className="relative w-full max-w-[260px] overflow-hidden rounded-[28px] shadow-soft">
+        <svg viewBox="0 0 260 172" role="img" aria-label="Our cozy little house at dusk" className="block w-full">
           <defs>
             <linearGradient id="dusk-sky" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#2E2448" />
               <stop offset="100%" stopColor="#7A5470" />
             </linearGradient>
           </defs>
-          <rect x="0" y="0" width="260" height="155" rx="28" fill="url(#dusk-sky)" />
+          <rect x="0" y="0" width="260" height="172" fill="url(#dusk-sky)" />
           <circle cx="44" cy="34" r="11" fill="#FFF1B8" opacity="0.95" />
           <circle cx="88" cy="24" r="2" fill="#FFF8F0" />
           <circle cx="194" cy="28" r="2.2" fill="#FFF8F0" />
           <circle cx="220" cy="48" r="1.6" fill="#FFF8F0" />
-          <ellipse cx="130" cy="148" rx="135" ry="26" fill="#4B3B6B" />
+          <ellipse cx="130" cy="158" rx="150" ry="34" fill="#4B3B6B" />
           {/* House body */}
-          <rect x="64" y="68" width="132" height="72" rx="10" fill="#FFF8F0" stroke="#D9A878" strokeWidth="2.5" />
+          <rect x="64" y="64" width="132" height="70" rx="10" fill="#FFF8F0" stroke="#D9A878" strokeWidth="2.5" />
           {/* Roof */}
-          <path d="M52 72 L130 28 L208 72 Z" fill="#B34065" stroke="#8C2F4E" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M52 68 L130 24 L208 68 Z" fill="#B34065" stroke="#8C2F4E" strokeWidth="2" strokeLinejoin="round" />
           {/* Lit cozy windows */}
-          <rect x="78" y="86" width="26" height="24" rx="6" fill="#FFE58A" stroke="#D9A878" strokeWidth="2" />
-          <line x1="91" y1="86" x2="91" y2="110" stroke="#D9A878" strokeWidth="1.5" />
-          <rect x="156" y="86" width="26" height="24" rx="6" fill="#FFE58A" stroke="#D9A878" strokeWidth="2" />
-          <line x1="169" y1="86" x2="169" y2="110" stroke="#D9A878" strokeWidth="1.5" />
+          <rect x="78" y="82" width="26" height="24" rx="6" fill="#FFE58A" stroke="#D9A878" strokeWidth="2" />
+          <line x1="91" y1="82" x2="91" y2="106" stroke="#D9A878" strokeWidth="1.5" />
+          <rect x="156" y="82" width="26" height="24" rx="6" fill="#FFE58A" stroke="#D9A878" strokeWidth="2" />
+          <line x1="169" y1="82" x2="169" y2="106" stroke="#D9A878" strokeWidth="1.5" />
           {/* Door */}
-          <rect x="115" y="92" width="30" height="48" rx="6" fill={doorOpen ? '#FFE58A' : '#B77C97'} stroke="#8C5970" strokeWidth="2" />
-          {!doorOpen && <circle cx="138" cy="118" r="2.6" fill="#FFF1B8" />}
+          <rect x="115" y="88" width="30" height="46" rx="6" fill={doorOpen ? '#FFE58A' : '#B77C97'} stroke="#8C5970" strokeWidth="2" />
+          {!doorOpen && <circle cx="138" cy="114" r="2.6" fill="#FFF1B8" />}
           {/* Porch mat */}
-          <ellipse cx="130" cy="142" rx="22" ry="5" fill="#D9A878" />
+          <ellipse cx="130" cy="156" rx="28" ry="7" fill="#D9A878" />
         </svg>
-        <div className="-mt-11">
-          <Pup size={64} />
+        <div className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2">
+          <Pup size={54} />
         </div>
       </div>
 

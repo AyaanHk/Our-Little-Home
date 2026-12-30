@@ -7,9 +7,10 @@ import type { SelfieRow } from '../../lib/showUp'
 const ME_ID = 'me'
 const OTHER_ID = 'other'
 
-const { queryLog, store } = vi.hoisted(() => ({
+const { queryLog, store, settingsState } = vi.hoisted(() => ({
   queryLog: [] as Array<{ gte?: string; lte?: string; eq?: string }>,
   store: { rows: [] as SelfieRow[] },
+  settingsState: { value: null as { start_date: string } | null },
 }))
 
 vi.mock('../../app/AuthProvider', () => ({
@@ -35,7 +36,7 @@ vi.mock('../../app/AuthProvider', () => ({
       first_login_at: '2026-12-01T00:00:00Z',
       names_chosen: true,
     },
-    settings: null,
+    settings: settingsState.value,
     refresh: async () => undefined,
     signOut: async () => undefined,
   }),
@@ -113,6 +114,7 @@ describe('FacesOverTimeTab', () => {
 
   beforeEach(() => {
     queryLog.length = 0
+    settingsState.value = null
     store.rows = [
       makeRow('2026-12-10', ME_ID, 'confirmed'),
       makeRow('2026-12-10', OTHER_ID, 'confirmed'),
@@ -155,5 +157,22 @@ describe('FacesOverTimeTab', () => {
     })
     expect(queryLog.some((q) => q.gte === '2026-11-01' && q.lte === '2026-11-30')).toBe(true)
     expect(container.textContent).toContain('November 2026')
+  })
+
+  it('omits completely empty pre-start_date weeks and shows a Day 1 caption for mid-month starts', async () => {
+    settingsState.value = { start_date: '2026-12-22' }
+    await act(async () => {
+      root.render(<FacesOverTimeTab />)
+    })
+
+    expect(container.textContent).toContain('Begins on Day 1 (22 Dec) 🌱')
+    // Dec 1..21 are hidden; Dec 22..31 are visible (10 day buttons)
+    expect(container.querySelector('button[aria-label*="21 Dec"]')).toBeNull()
+    expect(container.querySelector('button[aria-label*="22 Dec"]')).toBeTruthy()
+    expect(container.querySelector('button[aria-label*="31 Dec"]')).toBeTruthy()
+    const calendar = container.querySelector('section[aria-label="Monthly selfie calendar"]')!
+    // Grid has 2 visible weeks (14 cells: 1 Mon pad + 22..31 = 10 days + 3 trailing pads) instead of 5 weeks (35 cells)
+    const dayGrid = Array.from(calendar.querySelectorAll('div.grid.grid-cols-7')).pop()!
+    expect(dayGrid.children.length).toBe(14)
   })
 })

@@ -4,6 +4,7 @@ import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { ModuleHeaderAction } from '../../app/ModuleRoute'
 import { useToast } from '../../app/Toast'
 import { CozyDatePicker } from '../../components/CozyDateTimePicker'
+import { ChevronDownIcon, PhotoUploadIcon } from '../../components/CuteIcons'
 import { EmptyState } from '../../components/EmptyState'
 import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
@@ -528,8 +529,11 @@ export function TimelinePathTab() {
                       )}
                     </div>
                     <div className="flex w-full items-center justify-end">
-                      <span className="text-xs font-medium text-ink-soft">
-                        {isExpanded ? 'Tap to collapse ▴' : 'Tap to expand ▾'}
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-soft">
+                        <span>{isExpanded ? 'Tap to collapse' : 'Tap to expand'}</span>
+                        <ChevronDownIcon
+                          className={`h-3.5 w-3.5 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
+                        />
                       </span>
                     </div>
                   </button>
@@ -699,7 +703,7 @@ export function TimelinePathTab() {
 
           <fieldset className="flex flex-col gap-2">
             <legend className="text-sm font-semibold text-ink">Little icon</legend>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="grid grid-cols-6 gap-1.5 rounded-2xl bg-bg p-2 sm:grid-cols-8">
               {TIMELINE_EMOJIS.map((em) => (
                 <button
                   key={em}
@@ -707,8 +711,8 @@ export function TimelinePathTab() {
                   aria-label={`Choose ${em}`}
                   aria-pressed={emoji === em}
                   onClick={() => setEmoji(em)}
-                  className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-xl transition-transform active:scale-95 ${
-                    emoji === em ? 'bg-primary text-on-primary shadow-soft' : 'bg-bg text-ink'
+                  className={`flex h-10 w-10 items-center justify-center rounded-full text-xl transition-transform active:scale-95 ${
+                    emoji === em ? 'bg-primary text-on-primary shadow-soft ring-2 ring-primary' : 'bg-card text-ink'
                   }`}
                 >
                   {em}
@@ -734,19 +738,20 @@ export function TimelinePathTab() {
           </label>
 
           <div className="flex flex-col gap-2">
-            <label htmlFor="timeline-photo" className="text-sm font-semibold text-ink">
-              Photo (optional)
+            <span className="text-sm font-semibold text-ink">Photo (optional)</span>
+            <label htmlFor="timeline-photo" className="file-drop-pill text-sm font-semibold text-ink">
+              <PhotoUploadIcon className="h-5 w-5 shrink-0 text-primary" />
+              <span className="min-w-0 flex-1 truncate">
+                {photoFile ? photoFile.name : 'Choose a milestone photo'}
+              </span>
+              <input
+                id="timeline-photo"
+                type="file"
+                accept="image/*,.heic,.heif"
+                onChange={onPickPhoto}
+                className="sr-only"
+              />
             </label>
-            <input
-              id="timeline-photo"
-              type="file"
-              accept="image/*,.heic,.heif"
-              onChange={onPickPhoto}
-              className="text-sm text-ink-soft file:mr-3 file:min-h-[44px] file:rounded-full file:border-0 file:bg-card2 file:px-4 file:text-sm file:font-semibold file:text-ink"
-            />
-            {photoFile && (
-              <p className="text-xs text-ink-soft">📷 Selected: {photoFile.name}</p>
-            )}
             {editing?.photo_path && !photoFile && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-bg px-3.5 py-2 text-xs text-ink-soft">
                 <span>{removeExistingPhoto ? 'Current photo will be removed on save.' : 'This milestone currently has a photo attached.'}</span>

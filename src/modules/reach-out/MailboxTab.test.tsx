@@ -163,14 +163,17 @@ describe('MailboxTab', () => {
 
     const dialog = document.body.querySelector('[role="dialog"]')!
     expect(dialog).not.toBeNull()
+    expect(dialog.textContent).toContain('Stationery & seal')
     expect(dialog.textContent).toContain('Letter paper')
-    expect(dialog.textContent).not.toContain('Stationery')
+    expect(Array.from(dialog.querySelectorAll('legend')).some((l) => l.textContent === 'Stationery')).toBe(false)
     expect(dialog.textContent).toContain('Mint garden')
     expect(dialog.textContent).toContain("Joonie's paper")
     expect(dialog.querySelector('.stationery-cream.stationery-paper')).not.toBeNull()
 
     // Opening composer does NOT auto-focus the textarea (prevents mobile keyboard pop-up), while showing cursor cue
     const textarea = dialog.querySelector('textarea')!
+    expect(textarea.maxLength).toBe(4500)
+    expect(dialog.textContent).toContain('0 / 4500')
     expect(document.activeElement).not.toBe(textarea)
     expect(dialog.querySelector('[data-testid="letter-caret-cue"]')).not.toBeNull()
 
@@ -194,6 +197,15 @@ describe('MailboxTab', () => {
     const customBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Pick date'),
     ) as HTMLButtonElement
+    expect(customBtn).not.toBeUndefined()
+    // Delivery options and "Open together" appear below the letter writing textarea
+    expect(textarea.compareDocumentPosition(customBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const openTogetherLabel = Array.from(dialog.querySelectorAll('label')).find((l) =>
+      l.textContent?.includes('Open together'),
+    )!
+    expect(openTogetherLabel).not.toBeUndefined()
+    expect(textarea.compareDocumentPosition(openTogetherLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
     await act(async () => {
       customBtn.click()
     })

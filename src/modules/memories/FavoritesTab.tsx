@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ArrowRightIcon } from '../../components/CuteIcons'
 import { useAuth } from '../../app/AuthProvider'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
@@ -252,8 +253,9 @@ export function FavoritesTab() {
                   <p className="font-hand text-base text-primary">“{reaction.reply}”</p>
                 )}
                 <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-                  <Link to={link} className="text-xs font-semibold text-primary underline">
-                    Go to memory →
+                  <Link to={link} className="group inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+                    <span>Go to memory</span>
+                    <ArrowRightIcon className="h-3.5 w-3.5 shrink-0 opacity-75 transition-transform group-hover:translate-x-0.5" />
                   </Link>
                   <button
                     type="button"

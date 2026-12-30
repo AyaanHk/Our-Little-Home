@@ -2,8 +2,12 @@ import { useCallback, useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
+import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
+import { Sheet } from '../../components/Sheet'
+import { PlayIcon } from '../../components/CuteIcons'
 import { SAVE_PROBLEM } from '../../lib/errors'
+import { preferredName } from '../../lib/names'
 import { MoodOrb } from '../../components/MoodOrb'
 import { truncateAtWord } from '../../lib/romantic'
 import { moodFor } from '../../lib/moods'
@@ -54,7 +58,7 @@ function isMissingRpc(error: unknown): boolean {
  * Aggregates strictly unlocked, published, non-deleted items server-side via `year_in_review(p_year)`.
  */
 export function YearInReviewTab() {
-  const { profile, settings } = useAuth()
+  const { profile, other, settings } = useAuth()
   const { show } = useToast()
 
   const tz = profile?.timezone ?? 'UTC'
@@ -71,6 +75,7 @@ export function YearInReviewTab() {
   const [selectedYear, setSelectedYear] = useState<number>(fallbackYear)
   const [saving, setSaving] = useState(false)
   const [storyOpen, setStoryOpen] = useState(false)
+  const [fullNoteOpen, setFullNoteOpen] = useState(false)
   const [savedIdOverride, setSavedIdOverride] = useState<Record<number, string>>({})
   const [missingMigration, setMissingMigration] = useState(false)
 
@@ -148,9 +153,11 @@ export function YearInReviewTab() {
 
   const topMood = recap?.top_mood ? moodFor(recap.top_mood) : null
   const topFeeling = recap?.top_feeling ? feelingMetaFor(recap.top_feeling) : null
-  const noteFirstLine = recap?.favorite_note?.body?.trim()
-    ? truncateAtWord(recap.favorite_note.body.trim().split('\n')[0], 180)
+  const fullNoteBody = recap?.favorite_note?.body?.trim() ?? ''
+  const noteFirstLine = fullNoteBody
+    ? truncateAtWord(fullNoteBody.split('\n')[0], 180)
     : null
+  const isNoteTruncated = Boolean(fullNoteBody && noteFirstLine && fullNoteBody !== noteFirstLine)
   const isEmptyYear =
     recap != null &&
     recap.sweet_notes_count === 0 &&
@@ -217,7 +224,8 @@ export function YearInReviewTab() {
                     onClick={() => setStoryOpen(true)}
                     className="btn-soft !min-h-[44px] !px-4 text-sm"
                   >
-                    Watch our story ▶
+                    <PlayIcon className="h-3.5 w-3.5" />
+                    <span>Watch our story</span>
                   </button>
                 )}
                 {isYearFinished ? (
@@ -291,14 +299,32 @@ export function YearInReviewTab() {
                 </dl>
 
                 {noteFirstLine && recap.favorite_note && (
-                  <div className="rounded-2xl bg-bg p-4">
-                    <p className="text-xs font-semibold text-ink-soft">
-                      A sweet note from this year · {formatShortDate(recap.favorite_note.created_at, tz)}
-                    </p>
-                    <p className="mt-1 font-hand text-2xl leading-snug text-ink">
-                      &ldquo;{noteFirstLine}&rdquo;
-                    </p>
-                  </div>
+                  isNoteTruncated ? (
+                    <button
+                      type="button"
+                      onClick={() => setFullNoteOpen(true)}
+                      className="w-full cursor-pointer rounded-2xl bg-bg p-4 text-left transition-colors hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      <p className="flex items-center justify-between gap-2 text-xs font-semibold text-ink-soft">
+                        <span>
+                          A sweet note from this year · {formatShortDate(recap.favorite_note.created_at, tz)}
+                        </span>
+                        <span className="shrink-0 font-semibold text-primary">Read full note ↗</span>
+                      </p>
+                      <p className="mt-1 font-hand text-2xl leading-snug text-ink">
+                        &ldquo;{noteFirstLine}&rdquo;
+                      </p>
+                    </button>
+                  ) : (
+                    <div className="rounded-2xl bg-bg p-4">
+                      <p className="text-xs font-semibold text-ink-soft">
+                        A sweet note from this year · {formatShortDate(recap.favorite_note.created_at, tz)}
+                      </p>
+                      <p className="mt-1 font-hand text-2xl leading-snug text-ink">
+                        &ldquo;{noteFirstLine}&rdquo;
+                      </p>
+                    </div>
+                  )
                 )}
               </>
             )}
@@ -376,6 +402,24 @@ export function YearInReviewTab() {
           )}
         </>
       )}
+      <Sheet
+        open={fullNoteOpen && Boolean(recap?.favorite_note)}
+        onClose={() => setFullNoteOpen(false)}
+        title="A sweet note from this year 💗"
+        placement="center"
+      >
+        {recap?.favorite_note && (
+          <div className="flex flex-col gap-3">
+            <p className="text-xs font-semibold text-ink-soft">
+              {recap.favorite_note.author_id === profile?.id ? 'You' : preferredName(other, 'Your love')} ·{' '}
+              {formatShortDate(recap.favorite_note.created_at, tz)}
+            </p>
+            <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-hand text-2xl leading-relaxed text-ink">
+              <LinkedText text={fullNoteBody} />
+            </p>
+          </div>
+        )}
+      </Sheet>
     </div>
   )
 }

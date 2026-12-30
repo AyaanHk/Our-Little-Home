@@ -19,6 +19,7 @@ import {
 } from '../../lib/notifications'
 import { CozyTimePicker } from '../../components/CozyTimePicker'
 import { CuteSwitch } from '../../components/CuteSwitch'
+import { ChevronDownIcon } from '../../components/CuteIcons'
 import { supabase } from '../../lib/supabase'
 
 function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
@@ -630,7 +631,9 @@ export function NotificationsTab() {
           className="flex min-h-[44px] w-full items-center justify-between text-left font-heading text-lg font-semibold"
         >
           <span>📱 Add to Home Screen guide</span>
-          <span aria-hidden="true">{guideOpen ? '▲' : '▼'}</span>
+          <ChevronDownIcon
+            className={`h-4 w-4 shrink-0 transition-transform duration-200 ${guideOpen ? 'rotate-180' : ''}`}
+          />
         </button>
 
         {installReady && !standalone && (

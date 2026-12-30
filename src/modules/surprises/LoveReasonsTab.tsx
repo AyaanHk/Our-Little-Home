@@ -164,12 +164,12 @@ export function LoveReasonsTab() {
             One new reason opens each day — watch the jar fill up to 100!
           </p>
         </div>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Love reasons view">
+        <div className="segmented-tray grid grid-cols-2 sm:inline-grid" role="group" aria-label="Love reasons view">
           <button
             type="button"
             aria-pressed={mode === 'read'}
             onClick={() => setMode('read')}
-            className={mode === 'read' ? 'btn-primary !min-h-[40px] !px-4 text-xs' : 'btn-soft !min-h-[40px] !px-4 text-xs'}
+            className={`segmented-btn !min-h-[40px] !px-3.5 text-xs ${mode === 'read' ? 'segmented-btn-active' : ''}`}
           >
             For me ({forMe.length})
           </button>
@@ -177,7 +177,7 @@ export function LoveReasonsTab() {
             type="button"
             aria-pressed={mode === 'write'}
             onClick={() => setMode('write')}
-            className={mode === 'write' ? 'btn-primary !min-h-[40px] !px-4 text-xs' : 'btn-soft !min-h-[40px] !px-4 text-xs'}
+            className={`segmented-btn !min-h-[40px] !px-3.5 text-xs ${mode === 'write' ? 'segmented-btn-active' : ''}`}
           >
             My jar for {otherName} ({byMe.length} of 100)
           </button>

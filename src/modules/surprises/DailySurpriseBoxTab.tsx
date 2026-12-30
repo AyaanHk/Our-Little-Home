@@ -430,14 +430,14 @@ export function DailySurpriseBoxTab() {
             placeholder="Write a secret sweet note or dare…"
             className="field min-h-[90px] font-hand text-xl"
           />
-          <div className="flex flex-wrap gap-1.5">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {(['box', 'window', 'mailbox', 'collar'] as const).map((spot) => (
               <button
                 key={spot}
                 type="button"
                 aria-pressed={hideSpot === spot}
                 onClick={() => setHideSpot(spot)}
-                className={`pill !min-h-[38px] !px-3.5 text-xs font-semibold ${hideSpot === spot ? 'pill-active' : ''}`}
+                className={`pill !min-h-[42px] justify-start !rounded-2xl !px-3 text-left text-xs font-semibold ${hideSpot === spot ? 'pill-active' : ''}`}
               >
                 {spot === 'window' ? '🪟 Window' : spot === 'mailbox' ? '📬 Mailbox' : spot === 'collar' ? '🐾 Pup collar' : '🎁 Surprise box'}
               </button>
@@ -445,7 +445,7 @@ export function DailySurpriseBoxTab() {
           </div>
           <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
             Reveal on day (optional)
-            <input type="date" className="field text-sm" value={hideDay} onChange={(e) => setHideDay(e.target.value)} />
+            <input type="date" className="field cozy-date-field text-sm" value={hideDay} onChange={(e) => setHideDay(e.target.value)} />
           </label>
           <div className="flex gap-2">
             <button type="submit" disabled={hideBusy} className="btn-primary">Hide it 🤫</button>

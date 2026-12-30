@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { createPortal } from 'react-dom'
 import { useFocusTrap } from '../lib/focusTrap'
 import { acquireUiBusy } from '../lib/uiBusy'
+import { CloseIcon } from './CuteIcons'
 
 export interface SheetMediaDimensions {
   width: number
@@ -122,10 +123,11 @@ export function Sheet({
           }
           onMouseDown={(e) => e.stopPropagation()}
         >
+          {!isCentered && <div aria-hidden="true" className="sheet-handle md:hidden" />}
           <div className="sheet-header flex shrink-0 items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
             <h2 className="text-xl font-semibold">{title}</h2>
-            <button type="button" className="btn-soft shrink-0 !px-4" onClick={onClose} aria-label="Close">
-              <span aria-hidden="true">✕</span>
+            <button type="button" className="btn-soft flex h-10 w-10 !min-h-[40px] shrink-0 items-center justify-center rounded-full !p-0" onClick={onClose} aria-label="Close">
+              <CloseIcon className="h-4 w-4" />
             </button>
           </div>
           <div className="sheet-body min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-4 sm:px-5 sm:pb-5">
@@ -163,10 +165,11 @@ export function Sheet({
         }
         onMouseDown={(e) => e.stopPropagation()}
       >
+        {!isCentered && <div aria-hidden="true" className="sheet-handle md:hidden" />}
         <div className="sheet-header flex shrink-0 items-center justify-between gap-3 px-5 pt-5 pb-3">
           <h2 className="text-xl font-semibold">{title}</h2>
-          <button type="button" className="btn-soft shrink-0 !px-4" onClick={onClose} aria-label="Close">
-            <span aria-hidden="true">✕</span>
+          <button type="button" className="btn-soft flex h-10 w-10 !min-h-[40px] shrink-0 items-center justify-center rounded-full !p-0" onClick={onClose} aria-label="Close">
+            <CloseIcon className="h-4 w-4" />
           </button>
         </div>
         <div className="sheet-body min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-5">

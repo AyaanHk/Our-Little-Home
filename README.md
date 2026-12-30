@@ -14,7 +14,7 @@ A cozy, private web app and installable phone PWA built for two. React + Vite + 
 
 See [`DEPLOY_AND_UPDATE_GUIDE.md`](DEPLOY_AND_UPDATE_GUIDE.md) for the plain-language, step-by-step guide:
 1. Download a full backup first (**Settings → Backup & Export**).
-2. Run new SQL migrations `0038` through `0045` in exact order in Supabase SQL Editor.
+2. Run new SQL migrations `0038` through `0046` in exact order in Supabase SQL Editor.
 3. Deploy the updated Edge Functions (`notify-due`, `send-push`, `cleanup-selfies`, `reset-other-password`).
 4. Push v1.0.0 to GitHub and verify the Keepalive workflow is enabled.
 5. Open v1.0.0 on both phones, then turn off public Realtime access.

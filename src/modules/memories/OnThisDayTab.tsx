@@ -3,6 +3,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
 import { EmptyState } from '../../components/EmptyState'
+import { ChevronDownIcon } from '../../components/CuteIcons'
 import { FirstMonthRecapCard } from '../../components/FirstMonthRecapCard'
 import { LinkedText } from '../../components/LinkedText'
 import { LoadError } from '../../components/LoadError'
@@ -297,7 +298,10 @@ export function OnThisDayTab() {
                         onClick={() => toggleExpanded(item.id)}
                         className="ml-auto inline-flex min-h-[36px] items-center gap-1 rounded-full px-2 text-xs font-semibold text-ink-soft transition-colors hover:text-primary"
                       >
-                        {expanded ? 'Show less ▴' : 'Tap to expand ▾'}
+                        <span>{expanded ? 'Show less' : 'Tap to expand'}</span>
+                        <ChevronDownIcon
+                          className={`h-3.5 w-3.5 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
+                        />
                       </button>
                     </div>
                   )}

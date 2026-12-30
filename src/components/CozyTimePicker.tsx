@@ -31,7 +31,7 @@ export function CozyTimePicker({
           disabled={disabled}
           value={hour12}
           onChange={(e) => emit(Number(e.target.value), minute, period)}
-          className="field !min-h-[44px] !w-auto !px-3 text-sm font-semibold"
+          className="field select-cozy !min-h-[44px] !w-auto !pl-3 !pr-8 text-sm font-semibold"
         >
           {[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((h) => (
             <option key={h} value={h}>{h}</option>
@@ -43,7 +43,7 @@ export function CozyTimePicker({
           disabled={disabled}
           value={Math.floor(minute / 5) * 5}
           onChange={(e) => emit(hour12, Number(e.target.value), period)}
-          className="field !min-h-[44px] !w-auto !px-3 text-sm font-semibold"
+          className="field select-cozy !min-h-[44px] !w-auto !pl-3 !pr-8 text-sm font-semibold"
         >
           {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((m) => (
             <option key={m} value={m}>{String(m).padStart(2, '0')}</option>

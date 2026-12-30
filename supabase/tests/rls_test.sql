@@ -3450,10 +3450,11 @@ begin
 
   -- 0038 (C-01): Year in Review refuses future/unfinished year and refreshes existing row
   declare
-    v_cur_year int := extract(year from (now() at time zone 'UTC'))::int;
+    v_a_tz text := coalesce((select timezone from public.profiles where id = a), 'UTC');
+    v_cur_year int := extract(year from (now() at time zone v_a_tz))::int;
     v_past_year int := v_cur_year - 1;
-    v_is_dec31 boolean := extract(month from (now() at time zone 'UTC')) = 12
-                          and extract(day from (now() at time zone 'UTC')) = 31;
+    v_is_dec31 boolean := extract(month from (now() at time zone v_a_tz)) = 12
+                          and extract(day from (now() at time zone v_a_tz)) = 31;
     v_yir_row public.timeline_events%rowtype;
     v_yir_row2 public.timeline_events%rowtype;
     v_yir_count int;
@@ -3914,6 +3915,16 @@ begin
     perform public.set_pet_second_species('bunny');
     perform public.set_pet_second_species(null);
     perform t.logout();
+
+    -- 52g: letters body length limit raised to 4500 (0046)
+    perform t.login('A');
+    insert into public.letters(to_id, body, deliver_at)
+      values (b, repeat('a', 4500), now() + interval '1 day')
+      returning id into v_sealed_let;
+    assert t.fails(format('insert into public.letters(to_id, body, deliver_at) values (%L, repeat(''a'', 4501), now() + interval ''1 day'')', b)),
+      'letters over 4500 chars must be rejected';
+    perform t.logout();
+    delete from public.letters where id = v_sealed_let;
   end;
 
   raise notice 'ALL PRIVACY AND SELFIE-RULE CHECKS PASSED';

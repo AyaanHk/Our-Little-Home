@@ -11,6 +11,7 @@ import { LoadError } from '../../components/LoadError'
 import { PlaceSearchInput } from '../../components/PlaceSearchInput'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
+import { ChevronRightIcon, CloseIcon, PhotoUploadIcon } from '../../components/CuteIcons'
 import {
   findCityPresets,
   nearestPlaceForCoords,
@@ -688,7 +689,7 @@ export function BucketListMapTab() {
       })()}
 
       {/* Filter chips */}
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter bucket list places">
+      <div className="segmented-tray grid grid-cols-3 sm:inline-grid sm:self-start" role="group" aria-label="Filter bucket list places">
         {(['all', 'dreaming', 'visited'] as const).map((key) => {
           const count =
             key === 'all' ? places.length : places.filter((p) => p.status === key).length
@@ -699,7 +700,7 @@ export function BucketListMapTab() {
               type="button"
               aria-pressed={filter === key}
               onClick={() => setFilter(key)}
-              className={filter === key ? 'pill-tab bg-primary text-on-primary shadow-soft' : 'pill-tab bg-card2'}
+              className={`segmented-btn !px-3 text-xs sm:text-sm ${filter === key ? 'segmented-btn-active' : ''}`}
             >
               {label} ({count})
             </button>
@@ -849,8 +850,9 @@ export function BucketListMapTab() {
                   <p className="line-clamp-2 break-words text-xs font-semibold leading-snug text-ink sm:text-sm">
                     {group.items[0].title}
                   </p>
-                  <span className="text-xs font-semibold text-primary">
-                    Tap to open ▸
+                  <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary">
+                    <span>Tap to open</span>
+                    <ChevronRightIcon className="h-3.5 w-3.5 shrink-0" />
                   </span>
                 </button>
               </div>
@@ -981,11 +983,11 @@ export function BucketListMapTab() {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Place status">
+          <div className="segmented-tray grid grid-cols-2 sm:inline-grid sm:self-start" role="group" aria-label="Place status">
             <button
               type="button"
               aria-pressed={status === 'dreaming'}
-              className={status === 'dreaming' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+              className={`segmented-btn !px-4 ${status === 'dreaming' ? 'segmented-btn-active' : ''}`}
               onClick={() => setStatus('dreaming')}
             >
               Dreaming 💭
@@ -993,7 +995,7 @@ export function BucketListMapTab() {
             <button
               type="button"
               aria-pressed={status === 'visited'}
-              className={status === 'visited' ? 'btn-primary !px-4 text-sm' : 'btn-soft !px-4 text-sm'}
+              className={`segmented-btn !px-4 ${status === 'visited' ? 'segmented-btn-active' : ''}`}
               onClick={() => setStatus('visited')}
             >
               Visited ✓
@@ -1028,17 +1030,33 @@ export function BucketListMapTab() {
             />
           </div>
 
-          <div className="flex flex-col gap-1">
-            <label htmlFor="bucket-photo" className="text-sm font-semibold text-ink">
-              Photo (optional)
-            </label>
-            <input
-              id="bucket-photo"
-              type="file"
-              accept="image/*"
-              className="field !py-2.5 text-sm"
-              onChange={onPickPhoto}
-            />
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-semibold text-ink">Photo (optional)</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="bucket-photo" className="file-drop-pill flex-1 text-sm font-semibold text-ink">
+                <PhotoUploadIcon className="h-5 w-5 shrink-0 text-primary" />
+                <span className="min-w-0 flex-1 truncate">
+                  {photoFile ? photoFile.name : 'Choose a place photo'}
+                </span>
+                <input
+                  id="bucket-photo"
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={onPickPhoto}
+                />
+              </label>
+              {photoFile && (
+                <button
+                  type="button"
+                  onClick={() => setPhotoFile(null)}
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-full bg-card2 px-3 text-xs font-semibold text-ink-soft hover:text-ink"
+                >
+                  <CloseIcon className="h-3.5 w-3.5" />
+                  <span>Remove</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {formError && (

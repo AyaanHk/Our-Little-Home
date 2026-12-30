@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from './AuthProvider'
 import { useTheme } from './ThemeProvider'
+import { ChevronDownIcon } from '../components/CuteIcons'
 import { MODULES } from './modules'
 import { OfflineBanner } from '../components/OfflineBanner'
 import { PetThemeBackdrop } from '../components/PetThemeBackdrop'
@@ -17,7 +18,7 @@ import { CornerDataProvider, useCornerData } from './CornerData'
 import { ToastProvider, useToast } from './Toast'
 import { buildBadges } from '../lib/badges'
 import { resolveSiteName } from '../lib/brand'
-import { loadMobileNavSlots } from '../lib/mobileNav'
+import { loadMobileNavSlots, subscribeMobileNavSlots } from '../lib/mobileNav'
 import { PATHS } from '../lib/paths'
 import { daysOfUs, greetingEmojiFor, greetingFor } from '../lib/time'
 import { preferredName } from '../lib/names'
@@ -40,7 +41,6 @@ const DESKTOP_PRIMARY_IDS = new Set(['daily-notes', 'show-up', 'reach-out', 'mem
 const DESKTOP_LABEL_OVERRIDE: Record<string, string> = {
   memories: 'Memories',
 }
-const MOBILE_PRIMARY_IDS = new Set(['reach-out', 'memories'])
 
 function Shell() {
   const { settings, profile, other } = useAuth()
@@ -165,7 +165,15 @@ function Shell() {
   }, [])
 
   // UI-08: customizable 3 middle bottom-bar slots on mobile
-  const mobileMiddleSlots = loadMobileNavSlots(profile?.id)
+  const [mobileMiddleSlots, setMobileMiddleSlots] = useState<string[]>(() => loadMobileNavSlots(profile?.id))
+
+  useEffect(() => {
+    setMobileMiddleSlots(loadMobileNavSlots(profile?.id))
+    return subscribeMobileNavSlots(() => {
+      setMobileMiddleSlots(loadMobileNavSlots(profile?.id))
+    })
+  }, [profile?.id])
+
   const mobileNavItems = [
     NAV[0],
     ...mobileMiddleSlots.map((slotId) => {
@@ -175,6 +183,7 @@ function Shell() {
       return { to: mod.path, label: mod.shortName ?? mod.name, emoji: mod.emoji, end: false, badgeId: mod.id as string | null }
     }),
   ]
+  const mobileMiddleSet = new Set(mobileMiddleSlots)
   const desktopPrimary = [
     { id: 'home', path: '/', name: 'Home', emoji: '☁️' },
     { id: 'today', path: '/today', name: 'Today', emoji: '🌷' },
@@ -186,17 +195,14 @@ function Shell() {
     (m) => location.pathname === m.path || location.pathname.startsWith(`${m.path}/`),
   )
   const mobileMoreBadgeTotal = MODULES.reduce(
-    (sum, m) => sum + (MOBILE_PRIMARY_IDS.has(m.id) ? 0 : (badges[m.id] ?? 0)),
+    (sum, m) => sum + (mobileMiddleSet.has(m.id) ? 0 : (badges[m.id] ?? 0)),
     0,
   )
   const onPrimaryMobileRoute =
     location.pathname === '/' ||
-    location.pathname === '/today' ||
-    location.pathname.startsWith('/today/') ||
-    location.pathname === '/reach-out' ||
-    location.pathname.startsWith('/reach-out/') ||
-    location.pathname === '/memories' ||
-    location.pathname.startsWith('/memories/')
+    mobileNavItems.some(
+      (item) => item.to !== '/' && (location.pathname === item.to || location.pathname.startsWith(`${item.to}/`)),
+    )
   const mobileMoreActive = !onPrimaryMobileRoute
 
   const days = settings?.start_date && profile ? daysOfUs(settings.start_date, profile.timezone) : null
@@ -292,7 +298,9 @@ function Shell() {
                   {secondaryBadgeTotal}
                 </span>
               )}
-              <span aria-hidden="true" className="ml-1 text-xs">{desktopMoreOpen ? '▴' : '▾'}</span>
+              <ChevronDownIcon
+                className={`ml-1 h-3.5 w-3.5 transition-transform duration-200 ${desktopMoreOpen ? 'rotate-180' : ''}`}
+              />
             </button>
             {desktopMoreOpen && (
               <div role="menu" aria-label="More places" className="desktop-nav-popover absolute right-0 top-full z-40 mt-2 w-64 rounded-2xl p-2 shadow-lift">

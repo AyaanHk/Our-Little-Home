@@ -99,10 +99,11 @@ export function BatteryTab() {
 
       <form onSubmit={onSubmit} className="card flex flex-col gap-4">
         <div className="flex flex-col gap-2">
-          <label htmlFor="battery-range" className="flex items-center justify-between font-heading text-base font-semibold">
+          <label htmlFor="battery-range" className="flex items-center justify-between gap-2 font-heading text-base font-semibold">
             <span>How charged do you feel?</span>
-            <span>
-              {value}% · {info.label}
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink">
+              <span>{value}%</span>
+              <span className="text-ink-soft">· {info.label}</span>
             </span>
           </label>
           <input
@@ -114,22 +115,24 @@ export function BatteryTab() {
             value={value}
             aria-valuetext={`${value} percent, ${info.label}`}
             onChange={(e) => setDraftVal(Number(e.target.value))}
-            className="h-11 w-full cursor-pointer accent-[var(--primary)]"
+            style={{ ['--range-fill' as string]: `${value}%` }}
+            className="cozy-range h-11 w-full cursor-pointer"
           />
         </div>
 
         <div className="flex flex-col gap-2">
           <span className="text-sm font-semibold">What fills you up today? (Love Tank)</span>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Love Tank">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Love Tank">
             {LOVE_TANK_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
                 aria-pressed={loveTank === opt.id}
                 onClick={() => setLoveTank(loveTank === opt.id ? '' : opt.id)}
-                className={`filter-chip !min-h-[44px] text-xs ${loveTank === opt.id ? 'filter-chip-active' : ''}`}
+                className={`filter-chip !min-h-[44px] justify-start !rounded-2xl !px-3 text-left text-xs ${loveTank === opt.id ? 'filter-chip-active' : ''}`}
               >
-                <span aria-hidden="true">{opt.emoji}</span> {opt.label}
+                <span aria-hidden="true">{opt.emoji}</span>
+                <span className="truncate">{opt.label}</span>
               </button>
             ))}
           </div>

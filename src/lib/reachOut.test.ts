@@ -1,6 +1,10 @@
 import {
+  BIG_HUG_EMOJI,
   FEELING_BUTTONS,
+  FEELING_TILES,
   FLOWER_OPTIONS,
+  HUG_OPTIONS,
+  KISS_OPTIONS,
   PROMISE_PRESETS,
   STATIONERY_THEMES,
   biscuitEmptyCopy,
@@ -24,7 +28,7 @@ import {
 } from './reachOut'
 
 describe('reachOut pure helpers', () => {
-  it('defines all 8 feeling buttons and 8 flower options and resolves metadata cleanly', () => {
+  it('defines grouped feeling tiles, unique emojis, retires save_dance to legacy fallback, and resolves metadata cleanly', () => {
     expect(FEELING_BUTTONS.map((f) => f.type)).toEqual([
       'hug',
       'miss-you',
@@ -43,9 +47,32 @@ describe('reachOut pure helpers', () => {
       'come_here',
       'im_sorry',
       'holding_you',
-      'save_dance',
       'custom',
     ])
+    // Retired feeling cannot be sent but still resolves for older history rows
+    expect(FEELING_BUTTONS.some((f) => f.type === 'save_dance')).toBe(false)
+    expect(FEELING_TILES.some((t) => t.type === 'save_dance')).toBe(false)
+    expect(feelingMetaFor('save_dance')?.label).toBe('Save me a dance')
+
+    // 12 symmetrical top-level tiles with option subtitles on grouped tiles
+    expect(FEELING_TILES).toHaveLength(12)
+    expect(FEELING_TILES.find((t) => t.id === 'hug')?.subtitle).toBe('Pick a hug')
+    expect(FEELING_TILES.find((t) => t.id === 'kiss')?.subtitle).toBe('Pick a kiss')
+    expect(FEELING_TILES.find((t) => t.id === 'flower')?.subtitle).toBe('Pick a bloom')
+    expect(HUG_OPTIONS.map((o) => o.id)).toEqual(['hug', 'big-hug', 'cuddle', 'holding_you', 'come_here'])
+    expect(KISS_OPTIONS.map((o) => o.id)).toEqual(['kiss', 'forehead_kiss', 'goodnight_kiss'])
+
+    // Every feeling (+ big-hug + flower options, excluding bouquet sharing flower's 💐) uses a unique emoji
+    const feelingEmojis = [...FEELING_BUTTONS.map((f) => f.emoji), BIG_HUG_EMOJI]
+    expect(new Set(feelingEmojis).size).toBe(feelingEmojis.length)
+    const flowerEmojis = FLOWER_OPTIONS.map((f) => f.emoji)
+    expect(new Set(flowerEmojis).size).toBe(flowerEmojis.length)
+    const combinedExceptBouquet = [
+      ...feelingEmojis,
+      ...FLOWER_OPTIONS.filter((f) => f.id !== 'bouquet').map((f) => f.emoji),
+    ]
+    expect(new Set(combinedExceptBouquet).size).toBe(combinedExceptBouquet.length)
+
     expect(FLOWER_OPTIONS.map((f) => f.emoji)).toEqual(['💐', '🌸', '💮', '🪷', '🌹', '🌻', '🌼', '🌷'])
     expect(flowerOptionFor('rose')?.emoji).toBe('🌹')
     expect(flowerOptionFor('🌻')?.id).toBe('sunflower')

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useToast } from '../../app/Toast'
+import { CloseIcon, PhotoUploadIcon } from '../../components/CuteIcons'
 import { ImageError, compressImage, imageExtensionFor } from '../../lib/image'
 import { makeUuid } from '../../lib/id'
 import { SAVE_PROBLEM } from '../../lib/errors'
@@ -272,14 +273,12 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
         </div>
       )}
       {!editing && (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Note type">
+        <div className="segmented-tray grid grid-cols-2" role="group" aria-label="Note type">
           <button
             type="button"
             aria-pressed={kind === 'sweet'}
             onClick={() => setKind('sweet')}
-            className={`min-h-[44px] rounded-full border-2 px-4 py-2 text-sm font-semibold ${
-              kind === 'sweet' ? 'border-primary bg-primary text-on-primary shadow-soft' : 'border-line bg-bg text-ink'
-            }`}
+            className={`segmented-btn ${kind === 'sweet' ? 'segmented-btn-active' : ''}`}
           >
             Sweet thing 💗
           </button>
@@ -287,9 +286,7 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
             type="button"
             aria-pressed={kind === 'wish'}
             onClick={() => setKind('wish')}
-            className={`min-h-[44px] rounded-full border-2 px-4 py-2 text-sm font-semibold ${
-              kind === 'wish' ? 'border-primary bg-primary text-on-primary shadow-soft' : 'border-line bg-bg text-ink'
-            }`}
+            className={`segmented-btn ${kind === 'wish' ? 'segmented-btn-active' : ''}`}
           >
             Little wish 🌱
           </button>
@@ -312,16 +309,22 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
 
       {isWish && (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <label className="flex flex-col gap-1 text-sm font-semibold sm:min-w-[180px]">
-            Size
-            <select className="field" value={tag} onChange={(e) => setTag(e.target.value as WishTag)}>
+          <div className="flex flex-col gap-1 sm:min-w-[260px]">
+            <span className="text-sm font-semibold">Size</span>
+            <div className="segmented-tray grid grid-cols-3" role="group" aria-label="Size">
               {TAGS.map((t) => (
-                <option key={t} value={t}>
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={tag === t}
+                  onClick={() => setTag(t)}
+                  className={`segmented-btn !min-h-[38px] !px-2 text-xs ${tag === t ? 'segmented-btn-active' : ''}`}
+                >
                   {TAG_LABEL[t]}
-                </option>
+                </button>
               ))}
-            </select>
-          </label>
+            </div>
+          </div>
 
           {(!editing || editing.is_draft) && (
             <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-semibold">
@@ -338,32 +341,39 @@ export function NoteComposer({ editing, onDone, onCancel }: NoteComposerProps) {
       )}
 
       {!editing && (
-        <div className="flex flex-col gap-1">
-          <label className="flex flex-col gap-1 text-sm font-semibold">
-            Add a photo (optional)
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              className="field py-2 text-sm"
-              onChange={(e) => {
-                setFile(e.target.files?.[0] ?? null)
-                if (errorMsg) setErrorMsg('')
-              }}
-            />
-          </label>
-          {file && (
-            <button
-              type="button"
-              className="self-start text-xs font-semibold text-ink-soft underline"
-              onClick={() => {
-                setFile(null)
-                if (fileInputRef.current) fileInputRef.current.value = ''
-              }}
-            >
-              Remove photo
-            </button>
-          )}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-semibold">Add a photo (optional)</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="file-drop-pill flex-1 text-sm font-semibold text-ink">
+              <PhotoUploadIcon className="h-5 w-5 shrink-0 text-primary" />
+              <span className="min-w-0 flex-1 truncate">
+                {file ? file.name : 'Choose a photo'}
+              </span>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                onChange={(e) => {
+                  setFile(e.target.files?.[0] ?? null)
+                  if (errorMsg) setErrorMsg('')
+                }}
+              />
+            </label>
+            {file && (
+              <button
+                type="button"
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-full bg-card2 px-3 text-xs font-semibold text-ink-soft hover:text-ink"
+                onClick={() => {
+                  setFile(null)
+                  if (fileInputRef.current) fileInputRef.current.value = ''
+                }}
+              >
+                <CloseIcon className="h-3.5 w-3.5" />
+                <span>Remove photo</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 

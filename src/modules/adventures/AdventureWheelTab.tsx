@@ -9,6 +9,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { LoadError } from '../../components/LoadError'
 import { Sheet } from '../../components/Sheet'
 import { SignedImage } from '../../components/SignedImage'
+import { ChevronRightIcon, CloseIcon, PhotoUploadIcon, WheelPointerIcon } from '../../components/CuteIcons'
 import {
   ADVENTURE_CATEGORIES,
   averageAdventureRating,
@@ -110,6 +111,8 @@ export function AdventureWheelTab() {
   const spinTimerRef = useRef<number | null>(null)
   const [ratingTargetId, setRatingTargetId] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
+  const [bulkDeleting, setBulkDeleting] = useState(false)
 
   useEffect(() => {
     setExcludedIds(loadExcludedIds(excludedKey))
@@ -232,6 +235,7 @@ export function AdventureWheelTab() {
   }
 
   function toggleInWheel(id: string) {
+    setConfirmBulkDelete(false)
     updateExcluded((next) => {
       if (next.has(id)) next.delete(id)
       else next.add(id)
@@ -457,6 +461,63 @@ export function AdventureWheelTab() {
     }
   }
 
+  async function deleteIdeasBulk(targets: AdventureIdeaRow[]) {
+    if (targets.length === 0 || bulkDeleting) return
+    setConfirmBulkDelete(false)
+    setBulkDeleting(true)
+    const ids = targets.map((i) => i.id)
+    try {
+      const { data, error } = await supabase.from('adventure_ideas').delete().in('id', ids).select('id')
+      if (error) throw error
+      const deletedIdSet = new Set((data ?? []).map((r) => String((r as { id: string }).id)))
+      const deletedItems = targets.filter((i) => deletedIdSet.has(i.id))
+      if (deletedItems.length > 0) {
+        const photoPaths = deletedItems
+          .map((i) => i.photo_path)
+          .filter((p): p is string => Boolean(p))
+        if (photoPaths.length > 0) {
+          void supabase.storage.from('memories').remove(photoPaths).catch(() => undefined)
+        }
+        if (winner && deletedIdSet.has(winner.id)) setWinner(null)
+        if (ratingTargetId && deletedIdSet.has(ratingTargetId)) setRatingTargetId(null)
+        updateExcluded((next) => {
+          for (const id of deletedIdSet) next.delete(id)
+        })
+        if (activeDeck && activeDeck.items.every((i) => deletedIdSet.has(i.id))) {
+          setOpenDeckCategory(null)
+        }
+        show({
+          message: `${deletedItems.length} ideas removed.`,
+          actionLabel: 'Undo',
+          durationMs: 8000,
+          onAction: () => {
+            void (async () => {
+              const { error: restoreErr } = await supabase.from('adventure_ideas').insert(
+                deletedItems.map((idea) => ({
+                  id: idea.id,
+                  title: idea.title,
+                  category: idea.category,
+                  long_distance_ok: idea.long_distance_ok,
+                  status: idea.status,
+                  done_on: idea.done_on,
+                  rating_a: idea.rating_a,
+                  rating_b: idea.rating_b,
+                })),
+              )
+              if (restoreErr) show({ message: SAVE_PROBLEM })
+              else await Promise.all([loaded.reload(), refresh()])
+            })()
+          },
+        })
+        await Promise.all([loaded.reload(), refresh()])
+      }
+    } catch {
+      show({ message: SAVE_PROBLEM })
+    } finally {
+      setBulkDeleting(false)
+    }
+  }
+
   return (
     <div className="adventure-wheel-page mx-auto flex w-full max-w-5xl flex-col gap-4 text-left">
       <ModuleHeaderAction>
@@ -496,11 +557,12 @@ export function AdventureWheelTab() {
             {cat.emoji} {cat.label}
           </button>
         ))}
+        <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-line sm:block" />
         <button
           type="button"
           aria-pressed={longDistanceOnly}
           onClick={() => setLongDistanceOnly((v) => !v)}
-          className={`filter-chip shrink-0 ${longDistanceOnly ? 'filter-chip-active' : ''}`}
+          className={`suggestion-chip shrink-0 !min-h-[44px] !px-3.5 text-sm ${longDistanceOnly ? 'suggestion-chip-active' : ''}`}
         >
           💌 Long-distance friendly
         </button>
@@ -561,7 +623,7 @@ export function AdventureWheelTab() {
               ) : (
                 <div className="adventure-wheel-wrap relative mx-auto flex items-center justify-center">
                   <span aria-hidden="true" className="adventure-wheel-pointer">
-                    ▼
+                    <WheelPointerIcon className="h-7 w-7" />
                   </span>
                   <svg
                     viewBox="0 0 320 320"
@@ -661,9 +723,7 @@ export function AdventureWheelTab() {
                   <span className="truncate text-xs font-semibold text-ink-soft">
                     🎡 {wheelIdeas.length}/{activeIdeas.length} in wheel
                   </span>
-                  <span aria-hidden="true" className="shrink-0 text-xs font-semibold text-primary">
-                    ▸
-                  </span>
+                  <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
                 </button>
                 <div className="flex shrink-0 items-center gap-1.5">
                   <button
@@ -806,8 +866,9 @@ export function AdventureWheelTab() {
                         <p className="line-clamp-2 break-words text-xs font-semibold leading-snug text-ink sm:text-sm">
                           {items[0].title}
                         </p>
-                        <span className="text-xs font-semibold text-primary">
-                          Tap to open ▸
+                        <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary">
+                          <span>Tap to open</span>
+                          <ChevronRightIcon className="h-3.5 w-3.5 shrink-0" />
                         </span>
                       </button>
                     </div>
@@ -1032,13 +1093,17 @@ export function AdventureWheelTab() {
       {/* Category deck popup window */}
       <Sheet
         open={Boolean(activeDeck)}
-        onClose={() => setOpenDeckCategory(null)}
+        onClose={() => {
+          setOpenDeckCategory(null)
+          setConfirmBulkDelete(false)
+        }}
         title={activeDeck ? `${activeDeck.cat.emoji} ${activeDeck.cat.label}` : 'Ideas'}
         autoFocusField={false}
       >
         {activeDeck && (() => {
           const deckIds = activeDeck.items.map((i) => i.id)
-          const selectedCount = activeDeck.items.filter((i) => !excludedIds.has(i.id)).length
+          const selectedIdeas = activeDeck.items.filter((i) => !excludedIds.has(i.id))
+          const selectedCount = selectedIdeas.length
           const allSelected = selectedCount === activeDeck.items.length
           return (
             <div className="flex flex-col gap-3">
@@ -1046,13 +1111,54 @@ export function AdventureWheelTab() {
                 <span className="text-xs font-semibold text-ink-soft">
                   🎡 {selectedCount} of {activeDeck.items.length} in wheel
                 </span>
-                <button
-                  type="button"
-                  className="btn-soft !min-h-[44px] !px-3 text-xs"
-                  onClick={() => setManyInWheel(deckIds, !allSelected)}
-                >
-                  {allSelected ? 'Unselect all' : 'Select all'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="btn-soft !min-h-[40px] !px-3 text-xs"
+                    onClick={() => {
+                      setConfirmBulkDelete(false)
+                      setManyInWheel(deckIds, !allSelected)
+                    }}
+                  >
+                    {allSelected ? 'Unselect all' : 'Select all'}
+                  </button>
+                  {selectedCount > 1 && (
+                    confirmBulkDelete ? (
+                      <div
+                        className="flex flex-wrap items-center gap-1.5"
+                        role="group"
+                        aria-label={`Confirm delete ${selectedCount} selected ideas`}
+                      >
+                        <button
+                          type="button"
+                          disabled={bulkDeleting}
+                          className="btn-primary !min-h-[40px] !px-3 text-xs"
+                          onClick={() => void deleteIdeasBulk(selectedIdeas)}
+                        >
+                          {bulkDeleting ? 'Deleting…' : `Delete ${selectedCount}`}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={bulkDeleting}
+                          className="btn-soft !min-h-[40px] !px-3 text-xs"
+                          onClick={() => setConfirmBulkDelete(false)}
+                        >
+                          Keep
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={bulkDeleting}
+                        className="btn-soft !min-h-[40px] !px-3 text-xs"
+                        aria-label={`Delete ${selectedCount} selected ideas`}
+                        onClick={() => setConfirmBulkDelete(true)}
+                      >
+                        Delete selected ({selectedCount})
+                      </button>
+                    )
+                  )}
+                </div>
               </div>
 
               <div className="adventure-deck-list flex flex-col gap-2.5">
@@ -1176,8 +1282,9 @@ export function AdventureWheelTab() {
                         ? ` · You ${myRating ?? '–'} · ${otherName} ${otherRating ?? '–'}`
                         : ''}
                     </span>
-                    <span className="shrink-0 whitespace-nowrap font-semibold text-primary">
-                      Tap to rate ▸
+                    <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap font-semibold text-primary">
+                      <span>Tap to rate</span>
+                      <ChevronRightIcon className="h-3.5 w-3.5 shrink-0" />
                     </span>
                   </div>
                 </button>
@@ -1223,14 +1330,14 @@ export function AdventureWheelTab() {
 
               <div className="flex flex-col gap-1.5 rounded-2xl bg-bg p-3">
                 <span className="text-xs font-semibold text-ink-soft">Your rating</span>
-                <div className="flex flex-wrap gap-1" role="group" aria-label={`Rate ${ratingTarget.title}`}>
+                <div className="grid grid-cols-5 gap-1.5" role="group" aria-label={`Rate ${ratingTarget.title}`}>
                   {[1, 2, 3, 4, 5].map((n) => (
                     <button
                       key={n}
                       type="button"
                       aria-pressed={myRating === n}
                       aria-label={`Rate ${n} out of 5 hearts`}
-                      className={`btn-soft !min-h-[44px] !min-w-[44px] !px-2 text-base ${
+                      className={`btn-soft !min-h-[44px] !min-w-0 !px-1 text-base ${
                         myRating !== null && n <= myRating ? 'border-2 border-primary' : ''
                       }`}
                       onClick={() => void updateMyRating(ratingTarget, n)}
@@ -1364,13 +1471,17 @@ export function AdventureWheelTab() {
 
           <div className="flex flex-col gap-1">
             <span className="text-sm font-semibold text-ink">Your rating (1–5 hearts)</span>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="grid grid-cols-5 gap-1.5">
               {[1, 2, 3, 4, 5].map((n) => (
                 <button
                   key={n}
                   type="button"
                   aria-pressed={doneRating === n}
-                  className={doneRating >= n ? 'btn-primary !min-w-[44px] !px-2' : 'btn-soft !min-w-[44px] !px-2'}
+                  className={
+                    doneRating >= n
+                      ? 'btn-primary !min-h-[44px] !min-w-0 !px-1 text-sm'
+                      : 'btn-soft !min-h-[44px] !min-w-0 !px-1 text-sm'
+                  }
                   onClick={() => setDoneRating(n)}
                 >
                   {doneRating >= n ? '💗' : '🤍'} {n}
@@ -1379,17 +1490,33 @@ export function AdventureWheelTab() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <label htmlFor="adv-done-photo" className="text-sm font-semibold text-ink">
-              Photo (optional)
-            </label>
-            <input
-              id="adv-done-photo"
-              type="file"
-              accept="image/*"
-              className="field !py-2.5 text-sm"
-              onChange={onPickDonePhoto}
-            />
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-semibold text-ink">Photo (optional)</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="adv-done-photo" className="file-drop-pill flex-1 text-sm font-semibold text-ink">
+                <PhotoUploadIcon className="h-5 w-5 shrink-0 text-primary" />
+                <span className="min-w-0 flex-1 truncate">
+                  {donePhoto ? donePhoto.name : 'Choose a memory photo'}
+                </span>
+                <input
+                  id="adv-done-photo"
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={onPickDonePhoto}
+                />
+              </label>
+              {donePhoto && (
+                <button
+                  type="button"
+                  onClick={() => setDonePhoto(null)}
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-full bg-card2 px-3 text-xs font-semibold text-ink-soft hover:text-ink"
+                >
+                  <CloseIcon className="h-3.5 w-3.5" />
+                  <span>Remove</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {doneError && (

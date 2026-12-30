@@ -256,7 +256,8 @@ export function AvatarCropSheet({ file, onClose, onSave }: AvatarCropSheetProps)
             step={0.05}
             value={zoom}
             onChange={(e) => setZoom(Number(e.target.value))}
-            className="min-h-[44px] w-full accent-[var(--primary)]"
+            style={{ ['--range-fill' as string]: `${Math.round(((zoom - 1) / (AVATAR_MAX_ZOOM - 1)) * 100)}%` }}
+            className="cozy-range min-h-[44px] w-full"
           />
         </label>
 

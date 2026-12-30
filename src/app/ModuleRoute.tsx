@@ -4,6 +4,7 @@ import { Link, Navigate, useParams } from 'react-router-dom'
 import { findModule } from './modules'
 import { PillTabs } from '../components/PillTabs'
 import { EmptyState } from '../components/EmptyState'
+import { BackArrowIcon } from '../components/CuteIcons'
 import { usePetName } from '../lib/usePetName'
 
 const HeaderActionSlotCtx = createContext<HTMLDivElement | null | undefined>(undefined)
@@ -49,8 +50,8 @@ export function ModuleRoute() {
       <div className="flex flex-col gap-3 sm:gap-3.5">
         {/* Slim unified module header bar (UI-04 + UI-05) */}
         <div className={`module-header-bar flex flex-wrap items-center gap-2 rounded-card px-2 py-1.5 sm:px-3.5 sm:py-2 ${tintClass}`}>
-          <Link to="/" className="btn-quiet !min-w-[44px] !px-3" aria-label="Back to home">
-            <span aria-hidden="true">←</span>
+          <Link to="/" className="btn-quiet group flex h-11 w-11 !min-w-0 items-center justify-center rounded-full !p-0" aria-label="Back to home">
+            <BackArrowIcon className="h-5 w-5 transition-transform duration-150 group-hover:-translate-x-0.5" />
           </Link>
           <span aria-hidden="true" className="text-xl sm:text-2xl">{module.emoji}</span>
           <div className="min-w-0 flex-1">

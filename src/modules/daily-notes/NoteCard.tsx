@@ -4,7 +4,10 @@ import { useAuth } from '../../app/AuthProvider'
 import { useToast } from '../../app/Toast'
 import { Avatar } from '../../components/Avatar'
 import { LinkedText } from '../../components/LinkedText'
+import { CloseIcon } from '../../components/CuteIcons'
+import { ReactionBar } from '../../components/ReactionBar'
 import { SignedImage, type ImageDimensions } from '../../components/SignedImage'
+import type { ReactionRow } from '../../lib/reactions'
 import { SAVE_PROBLEM } from '../../lib/errors'
 import { preferredName } from '../../lib/names'
 import { hardDeleteNoteRow } from '../../lib/noteCleanup'
@@ -38,6 +41,8 @@ interface NoteCardProps {
   imageFit?: 'contain' | 'natural'
   onImageLoad?: (dims: ImageDimensions) => void
   onOpenFull?: () => void
+  reactions?: readonly ReactionRow[]
+  onReactionChange?: (targetId: string, updated: ReactionRow | null, userId: string) => void
 }
 
 function noteDownloadName(note: Note, authorLabel: string): string {
@@ -51,7 +56,16 @@ function noteDownloadName(note: Note, authorLabel: string): string {
   return selfieFilename(day, authorLabel, mime)
 }
 
-export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, onOpenFull }: NoteCardProps) {
+export function NoteCard({
+  note,
+  onChanged,
+  onDeleted,
+  imageFit,
+  onImageLoad,
+  onOpenFull,
+  reactions,
+  onReactionChange,
+}: NoteCardProps) {
   const { profile, other } = useAuth()
   const { show } = useToast()
   const [editing, setEditing] = useState(false)
@@ -129,6 +143,27 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, on
   const iRequestedResolve = Boolean(pendingResolve && note.resolve_requested_by === profile.id)
   const awaitingMyApproval = Boolean(pendingResolve && mine)
   const otherLabel = preferredName(other, 'The other person')
+
+  const previewExtras = isPreview ? (
+    <>
+      {note.photo_path && (
+        <span
+          className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-line bg-bg px-2.5 text-xs font-semibold text-ink-soft"
+          aria-label="Photo attached"
+        >
+          <span aria-hidden="true">📎</span>
+          <span>Photo</span>
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={() => onOpenFull?.()}
+        className="inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-card2"
+      >
+        Read full note ↗
+      </button>
+    </>
+  ) : null
 
   async function setStatus(status: WishStatus) {
     if (busy || note.status === status || isResolved) return
@@ -319,30 +354,11 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, on
         />
       )}
 
-      {isPreview && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {note.photo_path && (
-            <span
-              className="inline-flex items-center gap-1 rounded-full border border-line bg-bg px-2.5 py-0.5 text-xs font-semibold text-ink-soft"
-              aria-label="Photo attached"
-            >
-              <span aria-hidden="true">📎</span>
-              <span>Photo attached</span>
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => onOpenFull?.()}
-            className="ml-auto inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 text-xs font-semibold text-primary transition-colors hover:bg-card2"
-          >
-            Read full note ↗
-          </button>
-        </div>
-      )}
+      {isPreview && note.is_draft && <div className="flex justify-end">{previewExtras}</div>}
 
       {note.kind === 'wish' && !note.is_draft && (
         <div className="flex flex-col gap-2 pt-1">
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Wish status">
+          <div className="segmented-tray grid grid-cols-3" role="group" aria-label="Wish status">
             {STATUS_ORDER.map((s) => {
               const active = note.status === s
               const locked = isResolved && s !== 'resolved'
@@ -355,12 +371,12 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, on
                   disabled={busy || locked}
                   title={locked ? 'Resolved wishes cannot be changed back' : undefined}
                   onClick={() => handleStatusClick(s)}
-                  className={`min-h-[44px] rounded-full border-2 px-4 py-1.5 text-xs font-semibold transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 ${
+                  className={`segmented-btn !min-h-[38px] !px-2 text-xs disabled:cursor-not-allowed disabled:opacity-50 ${
                     active
-                      ? 'border-primary bg-primary text-on-primary shadow-soft'
+                      ? 'segmented-btn-active'
                       : requestedPill
-                        ? 'border-dashed border-primary bg-card2 text-ink'
-                        : 'border-line bg-bg text-ink'
+                        ? '!border-dashed !border-primary bg-card2 text-ink'
+                        : ''
                   }`}
                 >
                   {STATUS_LABEL[s]}
@@ -419,6 +435,16 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, on
         </div>
       )}
 
+      {!note.is_draft && (
+        <ReactionBar
+          targetTable="notes"
+          targetId={note.id}
+          reactions={reactions}
+          onChange={onReactionChange}
+          trailing={isPreview ? previewExtras : undefined}
+        />
+      )}
+
       {(canShareDraft || canEdit || canDelete) && (
         <footer className="flex flex-wrap gap-2 border-t border-line pt-3">
           {canShareDraft && (
@@ -472,12 +498,12 @@ export function NoteCard({ note, onChanged, onDeleted, imageFit, onImageLoad, on
                 </h2>
                 <button
                   type="button"
-                  className="btn-soft shrink-0 !px-4"
+                  className="btn-soft flex h-10 w-10 !min-h-[40px] shrink-0 items-center justify-center rounded-full !p-0"
                   disabled={busy}
                   onClick={() => setConfirmMode(null)}
                   aria-label="Close"
                 >
-                  <span aria-hidden="true">✕</span>
+                  <CloseIcon className="h-4 w-4" />
                 </button>
               </div>
 

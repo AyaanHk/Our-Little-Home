@@ -114,7 +114,7 @@ export function WeatherTab() {
 
       <section aria-label="Pick today's weather" className="card flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Today&apos;s weather for you</h2>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {WEATHER.map((w) => {
             const selected = myWeather === w.id
             return (
@@ -124,11 +124,12 @@ export function WeatherTab() {
                 aria-pressed={selected}
                 disabled={!data || busy}
                 onClick={() => void pick(w.id)}
-                className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border-2 px-4 py-2 text-sm font-semibold transition-transform active:scale-95 disabled:opacity-60 ${selected ? 'border-primary bg-primary text-on-primary shadow-soft' : 'border-line bg-bg text-ink'
-                  }`}
+                className={`inline-flex min-h-[46px] items-center justify-start gap-2 rounded-2xl border-2 px-3 py-2 text-left text-sm font-semibold transition-transform active:scale-95 disabled:opacity-60 ${
+                  selected ? 'border-primary bg-card2 text-ink shadow-soft' : 'border-line bg-bg text-ink'
+                }`}
               >
-                <span aria-hidden="true">{w.emoji}</span>
-                <span>{w.label}</span>
+                <span aria-hidden="true" className="text-lg leading-none">{w.emoji}</span>
+                <span className="truncate">{w.label}</span>
               </button>
             )
           })}

@@ -80,22 +80,57 @@ describe('SendFeelingTab', () => {
     container.remove()
   })
 
-  it('renders all 7 feeling buttons, inserts a feeling on click, and marks incoming feelings seen', async () => {
+  it('renders grouped tiles with subtitles, hides save_dance, opens kiss/hug pickers, and marks incoming feelings seen', async () => {
     await act(async () => {
       root.render(<SendFeelingTab />)
     })
 
-    const buttons = Array.from(container.querySelectorAll('button'))
-    const kissBtn = buttons.find((b) => b.textContent?.includes('Kiss')) as HTMLButtonElement
-    expect(kissBtn).not.toBeUndefined()
+    expect(container.textContent).toContain('Pick a hug')
+    expect(container.textContent).toContain('Pick a kiss')
+    expect(container.textContent).toContain('Pick a bloom')
+    expect(container.textContent).not.toContain('Save me a dance')
     expect(container.textContent).toContain('Moonbeam is missing you right now')
     expect(container.textContent).toContain('Felt it 💗')
 
+    // Click Kiss tile -> opens picker with 3 kiss options -> sends Forehead kiss
+    const kissBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Pick a kiss'),
+    ) as HTMLButtonElement
+    expect(kissBtn).not.toBeUndefined()
     await act(async () => {
       kissBtn.click()
     })
-    expect(insertMock).toHaveBeenCalledWith(expect.objectContaining({ id: expect.any(String), to_id: 'other', type: 'kiss' }))
+    expect(document.body.textContent).toContain('Sweet kiss')
+    expect(document.body.textContent).toContain('Forehead kiss')
+    expect(document.body.textContent).toContain('Goodnight kiss')
+    const foreheadBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Forehead kiss'),
+    ) as HTMLButtonElement
+    await act(async () => {
+      foreheadBtn.click()
+    })
+    expect(insertMock).toHaveBeenCalledWith(expect.objectContaining({ id: expect.any(String), to_id: 'other', type: 'forehead_kiss' }))
     expect(refreshMock).toHaveBeenCalled()
+
+    // Click Hug tile -> opens picker with 5 hug options -> sends Cuddle
+    insertMock.mockClear()
+    const hugBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Pick a hug'),
+    ) as HTMLButtonElement
+    expect(hugBtn).not.toBeUndefined()
+    await act(async () => {
+      hugBtn.click()
+    })
+    for (const label of ['Warm hug', 'Big squeeze', 'Cuddle', 'Holding you', 'Come here']) {
+      expect(document.body.textContent).toContain(label)
+    }
+    const cuddleBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Cuddle'),
+    ) as HTMLButtonElement
+    await act(async () => {
+      cuddleBtn.click()
+    })
+    expect(insertMock).toHaveBeenCalledWith(expect.objectContaining({ id: expect.any(String), to_id: 'other', type: 'cuddle' }))
 
     const gotItBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Got it'),
