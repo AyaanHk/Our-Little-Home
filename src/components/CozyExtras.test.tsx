@@ -231,6 +231,7 @@ describe('v0.9.1 cozy extras', () => {
   })
 
   it('YearInReviewTab displays RPC aggregates and saves year once to Timeline', async () => {
+    vi.setSystemTime(new Date('2026-12-30T12:00:00Z'))
     rpcMock.mockImplementation(async (name: string) => {
       if (name === 'year_in_review') {
         return {

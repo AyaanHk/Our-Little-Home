@@ -188,4 +188,160 @@ describe('VoiceDrawerTab', () => {
     })
     expect(signedUrlMock).toHaveBeenCalledTimes(2)
   })
+
+  it('falls back to stored duration when audio.duration is Infinity, syncs timeupdate progress, and resets on ended', async () => {
+    await act(async () => {
+      root.render(<VoiceDrawerTab />)
+    })
+
+    const listenBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.getAttribute('aria-label') === 'Play voice note',
+    ) as HTMLButtonElement
+    await act(async () => {
+      listenBtn.click()
+    })
+
+    const audio = container.querySelector('audio') as HTMLAudioElement
+    const slider = container.querySelector('[role="slider"][aria-label="Seek voice note"]') as HTMLDivElement
+
+    Object.defineProperty(audio, 'duration', { configurable: true, value: Infinity })
+    Object.defineProperty(audio, 'currentTime', { configurable: true, writable: true, value: 12 })
+
+    await act(async () => {
+      audio.dispatchEvent(new Event('loadedmetadata'))
+      audio.dispatchEvent(new Event('timeupdate'))
+    })
+
+    expect(slider.getAttribute('aria-valuemax')).toBe('24')
+    expect(slider.getAttribute('aria-valuenow')).toBe('12')
+    expect(slider.querySelectorAll('.waveform-bar-played')).toHaveLength(16)
+    expect(slider.querySelectorAll('.waveform-bar')).toHaveLength(32)
+
+    await act(async () => {
+      audio.dispatchEvent(new Event('ended'))
+    })
+    expect(slider.getAttribute('aria-valuenow')).toBe('0')
+    expect(slider.querySelectorAll('.waveform-bar-played')).toHaveLength(0)
+  })
+
+  it('supports click-and-drag seeking while ignoring timeupdate during drag, and queues seeks before audio loads', async () => {
+    await act(async () => {
+      root.render(<VoiceDrawerTab />)
+    })
+
+    const sliders = container.querySelectorAll('[role="slider"][aria-label="Seek voice note"]')
+    const slider = sliders[0] as HTMLDivElement
+    slider.getBoundingClientRect = () =>
+      ({ left: 0, width: 200, top: 0, height: 40, right: 200, bottom: 40, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+
+    const dispatchPointer = (type: string, clientX: number) => {
+      const ev = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(ev, 'clientX', { value: clientX })
+      Object.defineProperty(ev, 'pointerId', { value: 1 })
+      slider.dispatchEvent(ev)
+    }
+
+    // Load audio first
+    const listenBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.getAttribute('aria-label') === 'Play voice note',
+    ) as HTMLButtonElement
+    await act(async () => {
+      listenBtn.click()
+    })
+    const audio = container.querySelector('audio') as HTMLAudioElement
+    Object.defineProperty(audio, 'duration', { configurable: true, value: 24 })
+    Object.defineProperty(audio, 'currentTime', { configurable: true, writable: true, value: 0 })
+
+    // Drag from 25% (50px) to 75% (150px); timeupdate in the middle must not fight drag
+    await act(async () => {
+      dispatchPointer('pointerdown', 50)
+      dispatchPointer('pointermove', 150)
+    })
+    expect(slider.getAttribute('aria-valuenow')).toBe('18')
+    expect(slider.querySelectorAll('.waveform-bar-head')).toHaveLength(1)
+
+    await act(async () => {
+      audio.currentTime = 3
+      audio.dispatchEvent(new Event('timeupdate'))
+    })
+    expect(slider.getAttribute('aria-valuenow')).toBe('18')
+
+    await act(async () => {
+      dispatchPointer('pointerup', 150)
+    })
+    expect(audio.currentTime).toBe(18)
+    expect(slider.getAttribute('aria-valuenow')).toBe('18')
+    expect(slider.querySelectorAll('.waveform-bar-head')).toHaveLength(0)
+
+    // Pre-load seek on second note (v2, 12s) persists into loadedmetadata
+    const slider2 = sliders[1] as HTMLDivElement
+    slider2.getBoundingClientRect = () =>
+      ({ left: 0, width: 100, top: 0, height: 40, right: 100, bottom: 40, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    await act(async () => {
+      const down = new Event('pointerdown', { bubbles: true, cancelable: true })
+      Object.defineProperty(down, 'clientX', { value: 50 })
+      Object.defineProperty(down, 'pointerId', { value: 2 })
+      slider2.dispatchEvent(down)
+      const up = new Event('pointerup', { bubbles: true, cancelable: true })
+      Object.defineProperty(up, 'clientX', { value: 50 })
+      Object.defineProperty(up, 'pointerId', { value: 2 })
+      slider2.dispatchEvent(up)
+    })
+    expect(slider2.getAttribute('aria-valuenow')).toBe('6')
+  })
+
+  it('cycles playback speed 1x -> 1.5x -> 2x -> 0.5x -> 1x with active highlight and uses fixed-width bars', async () => {
+    await act(async () => {
+      root.render(<VoiceDrawerTab />)
+    })
+
+    const listenBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.getAttribute('aria-label') === 'Play voice note',
+    ) as HTMLButtonElement
+    await act(async () => {
+      listenBtn.click()
+    })
+
+    const audio = container.querySelector('audio') as HTMLAudioElement
+    const speedBtn = container.querySelector('.voice-speed-btn') as HTMLButtonElement
+
+    expect(speedBtn.textContent).toBe('1x')
+    expect(speedBtn.className).not.toContain('voice-speed-btn-active')
+
+    await act(async () => { speedBtn.click() })
+    expect(speedBtn.textContent).toBe('1.5x')
+    expect(speedBtn.className).toContain('voice-speed-btn-active')
+    expect(audio.playbackRate).toBe(1.5)
+
+    await act(async () => { speedBtn.click() })
+    expect(speedBtn.textContent).toBe('2x')
+    expect(speedBtn.className).toContain('voice-speed-btn-active')
+    expect(audio.playbackRate).toBe(2)
+
+    await act(async () => { speedBtn.click() })
+    expect(speedBtn.textContent).toBe('0.5x')
+    expect(speedBtn.className).toContain('voice-speed-btn-active')
+    expect(audio.playbackRate).toBe(0.5)
+
+    // Re-applying on play preserves selected speed
+    audio.playbackRate = 1
+    await act(async () => {
+      audio.dispatchEvent(new Event('play'))
+    })
+    expect(audio.playbackRate).toBe(0.5)
+
+    await act(async () => { speedBtn.click() })
+    expect(speedBtn.textContent).toBe('1x')
+    expect(speedBtn.className).not.toContain('voice-speed-btn-active')
+    expect(audio.playbackRate).toBe(1)
+
+    // Bars use fixed width classes inside justify-between and never stretch with flex-1
+    const slider = container.querySelector('[role="slider"][aria-label="Seek voice note"]') as HTMLDivElement
+    const barRow = slider.firstElementChild as HTMLDivElement
+    expect(barRow.className).toContain('justify-between')
+    const firstBar = slider.querySelector('.waveform-bar') as HTMLSpanElement
+    expect(firstBar.className).toContain('w-1')
+    expect(firstBar.className).toContain('rounded-full')
+    expect(firstBar.className).not.toContain('flex-1')
+  })
 })

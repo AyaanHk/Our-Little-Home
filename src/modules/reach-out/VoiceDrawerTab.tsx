@@ -1,4 +1,14 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { useCornerData, useRealtimeTables } from '../../app/CornerData'
 import { useToast } from '../../app/Toast'
@@ -37,6 +47,354 @@ import { ReachOutHeader } from './ReachOutHeader'
 const PAGE_SIZE = 20
 const VOICE_COLUMNS =
   'id, created_at, from_id, to_id, storage_path, duration_s, caption, favorited, listened_at, play_count, peaks'
+const SPEED_OPTIONS = [1, 1.5, 2, 0.5] as const
+const WAVEFORM_BAR_COUNT = 32
+
+function resolveAudioDuration(audioDuration: number | undefined, fallbackSeconds: number): number {
+  if (typeof audioDuration === 'number' && Number.isFinite(audioDuration) && audioDuration > 0) {
+    return audioDuration
+  }
+  return Math.max(0, fallbackSeconds || 0)
+}
+
+function normalizeBars(note: VoiceNoteRow): number[] {
+  if (Array.isArray(note.peaks) && note.peaks.length > 0) {
+    const src = note.peaks.map((p) => Math.max(0.15, Math.min(1, p / 100)))
+    if (src.length === WAVEFORM_BAR_COUNT) return src
+    const resampled: number[] = []
+    for (let i = 0; i < WAVEFORM_BAR_COUNT; i += 1) {
+      const pos = (i / Math.max(1, WAVEFORM_BAR_COUNT - 1)) * Math.max(0, src.length - 1)
+      const lo = Math.floor(pos)
+      const hi = Math.min(src.length - 1, Math.ceil(pos))
+      const t = pos - lo
+      const v = src[lo] * (1 - t) + src[hi] * t
+      resampled.push(Math.max(0.15, Math.min(1, v)))
+    }
+    return resampled
+  }
+  return waveformBarsFor(note.id, WAVEFORM_BAR_COUNT)
+}
+
+interface VoiceAudioPlayerProps {
+  note: VoiceNoteRow
+  audioUrl?: string
+  isPlaying: boolean
+  isLoading: boolean
+  onRequestSignedUrl: (note: VoiceNoteRow) => Promise<string | null>
+  onPlaying: (note: VoiceNoteRow) => void
+  onPaused: (noteId: string) => void
+  onAudioError: (note: VoiceNoteRow) => void
+  onTimeReadoutChange?: (noteId: string, text: string | null) => void
+}
+
+function VoiceAudioPlayer({
+  note,
+  audioUrl,
+  isPlaying,
+  isLoading,
+  onRequestSignedUrl,
+  onPlaying,
+  onPaused,
+  onAudioError,
+  onTimeReadoutChange,
+}: VoiceAudioPlayerProps) {
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const scrubberRef = useRef<HTMLDivElement | null>(null)
+  const isDraggingRef = useRef(false)
+  const dragProgressRef = useRef<number | null>(null)
+  const pendingSeekRef = useRef<number | null>(null)
+  const pendingAutoPlayRef = useRef(false)
+
+  const [currentTime, setCurrentTime] = useState(0)
+  const [duration, setDuration] = useState<number>(() => Math.max(0, note.duration_s || 0))
+  const [isDragging, setIsDragging] = useState(false)
+  const [dragProgress, setDragProgress] = useState<number | null>(null)
+  const [speedIndex, setSpeedIndex] = useState(0)
+
+  const playbackRate = SPEED_OPTIONS[speedIndex]
+  const bars = useMemo(() => normalizeBars(note), [note])
+
+  // Keep fallback duration in sync if note metadata updates
+  useEffect(() => {
+    setDuration((prev) => {
+      const el = audioRef.current
+      if (el && Number.isFinite(el.duration) && el.duration > 0) return el.duration
+      return Math.max(0, note.duration_s || prev || 0)
+    })
+  }, [note.duration_s])
+
+  // Always apply chosen playback speed across pauses, seeks, and URL loads
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = playbackRate
+    }
+  }, [playbackRate, audioUrl])
+
+  // Pause audio element when another note takes over playback
+  useEffect(() => {
+    const el = audioRef.current
+    if (!isPlaying && el && !el.paused) {
+      el.pause()
+    }
+  }, [isPlaying])
+
+  // Auto-play once signed URL mounts after user tapped Play
+  useEffect(() => {
+    if (!audioUrl || !pendingAutoPlayRef.current) return
+    const el = audioRef.current
+    if (!el) return
+    pendingAutoPlayRef.current = false
+    el.playbackRate = playbackRate
+    if (pendingSeekRef.current !== null) {
+      try {
+        el.currentTime = pendingSeekRef.current
+      } catch {
+        // Ignore if metadata isn't ready yet; onLoadedMetadata will apply it
+      }
+    }
+    try {
+      const playRes = el.play()
+      if (playRes && typeof playRes.then === 'function') {
+        void playRes.then(() => onPlaying(note)).catch(() => undefined)
+      }
+    } catch {
+      // Ignore jsdom / autoplay block errors
+    }
+  }, [audioUrl, note, onPlaying, playbackRate])
+
+  const playbackProgress = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0
+  const progress = isDragging && dragProgress !== null ? dragProgress : playbackProgress
+  const displayTime = isDragging && dragProgress !== null ? dragProgress * duration : currentTime
+  const headIndex = bars.length > 0 ? Math.min(bars.length - 1, Math.floor(progress * bars.length)) : 0
+
+  // Surface live timestamp readout to the header badge during playback or scrubbing
+  useEffect(() => {
+    if (!onTimeReadoutChange) return
+    if (isDragging || isPlaying || displayTime > 0) {
+      onTimeReadoutChange(
+        note.id,
+        `${formatDuration(Math.round(displayTime))} / ${formatDuration(Math.round(duration))}`,
+      )
+    } else {
+      onTimeReadoutChange(note.id, null)
+    }
+  }, [displayTime, duration, isDragging, isPlaying, note.id, onTimeReadoutChange])
+
+  async function togglePlay() {
+    const el = audioRef.current
+    if (isPlaying && el && !el.paused) {
+      el.pause()
+      onPaused(note.id)
+      return
+    }
+    if (!audioUrl) {
+      pendingAutoPlayRef.current = true
+      const url = await onRequestSignedUrl(note)
+      if (!url) pendingAutoPlayRef.current = false
+      return
+    }
+    if (!el) return
+    el.playbackRate = playbackRate
+    if (pendingSeekRef.current !== null) {
+      try {
+        el.currentTime = pendingSeekRef.current
+        pendingSeekRef.current = null
+      } catch {
+        // Wait for loadedmetadata
+      }
+    }
+    try {
+      const playRes = el.play()
+      if (playRes && typeof playRes.then === 'function') {
+        void playRes.then(() => onPlaying(note)).catch(() => undefined)
+      }
+    } catch {
+      // Ignore jsdom / autoplay block errors
+    }
+  }
+
+  function cycleSpeed() {
+    const nextIndex = (speedIndex + 1) % SPEED_OPTIONS.length
+    const nextRate = SPEED_OPTIONS[nextIndex]
+    setSpeedIndex(nextIndex)
+    if (audioRef.current) {
+      audioRef.current.playbackRate = nextRate
+    }
+  }
+
+  function getRatioFromEvent(e: ReactPointerEvent<HTMLDivElement>): number {
+    const rect = scrubberRef.current?.getBoundingClientRect()
+    if (!rect || rect.width <= 0) return dragProgressRef.current ?? 0
+    return Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width))
+  }
+
+  function seekToSeconds(targetSeconds: number) {
+    const safeDuration = Math.max(0, duration)
+    if (safeDuration <= 0) return
+    const clamped = Math.min(safeDuration, Math.max(0, targetSeconds))
+    setCurrentTime(clamped)
+    if (audioRef.current) {
+      audioRef.current.currentTime = clamped
+    } else {
+      pendingSeekRef.current = clamped
+    }
+  }
+
+  function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    isDraggingRef.current = true
+    setIsDragging(true)
+    const ratio = getRatioFromEvent(e)
+    dragProgressRef.current = ratio
+    setDragProgress(ratio)
+  }
+
+  function handlePointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!isDraggingRef.current) return
+    const ratio = getRatioFromEvent(e)
+    dragProgressRef.current = ratio
+    setDragProgress(ratio)
+  }
+
+  function finishDrag(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!isDraggingRef.current) return
+    const ratio = getRatioFromEvent(e)
+    isDraggingRef.current = false
+    setIsDragging(false)
+    dragProgressRef.current = null
+    setDragProgress(null)
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture?.(e.pointerId)
+    }
+    if (duration > 0) {
+      seekToSeconds(ratio * duration)
+    }
+  }
+
+  function handleKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (duration <= 0) return
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      seekToSeconds(currentTime + 5)
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      e.preventDefault()
+      seekToSeconds(currentTime - 5)
+    } else if (e.key === 'Home') {
+      e.preventDefault()
+      seekToSeconds(0)
+    } else if (e.key === 'End') {
+      e.preventDefault()
+      seekToSeconds(duration)
+    }
+  }
+
+  return (
+    <>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          disabled={isLoading}
+          aria-label={isPlaying ? 'Pause voice note' : 'Play voice note'}
+          onClick={() => void togglePlay()}
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-base font-bold text-on-primary shadow-soft transition-transform active:scale-95"
+        >
+          {isLoading ? (
+            <span aria-hidden="true">…</span>
+          ) : isPlaying ? (
+            <PauseIcon className="h-5 w-5" />
+          ) : (
+            <PlayIcon className="h-5 w-5 translate-x-[1px]" />
+          )}
+        </button>
+
+        <div
+          ref={scrubberRef}
+          role="slider"
+          tabIndex={0}
+          aria-label="Seek voice note"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(duration)}
+          aria-valuenow={Math.round(displayTime)}
+          aria-valuetext={`${formatDuration(Math.round(displayTime))} of ${formatDuration(Math.round(duration))}`}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={finishDrag}
+          onPointerCancel={finishDrag}
+          onKeyDown={handleKeyDown}
+          className="flex flex-1 cursor-pointer select-none touch-none items-center py-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg"
+        >
+          <div className="flex h-7 w-full items-center justify-between gap-[2px]">
+            {bars.map((h, i) => {
+              const isPlayed = progress > 0 && i / bars.length < progress
+              const isHead = isDragging && i === headIndex
+              return (
+                <span
+                  key={i}
+                  aria-hidden="true"
+                  className={`waveform-bar w-1 shrink-0 rounded-full sm:w-1.5 ${
+                    isPlayed ? 'waveform-bar-played' : 'waveform-bar-unplayed'
+                  } ${isHead ? 'waveform-bar-head' : ''}`}
+                  style={{ height: `${Math.round(h * 100)}%` }}
+                />
+              )
+            })}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={cycleSpeed}
+          aria-label={`Playback speed ${playbackRate}x`}
+          aria-pressed={playbackRate !== 1}
+          className={`voice-speed-btn ${playbackRate !== 1 ? 'voice-speed-btn-active' : ''}`}
+        >
+          {playbackRate}x
+        </button>
+      </div>
+
+      {audioUrl && (
+        <audio
+          ref={audioRef}
+          src={audioUrl}
+          preload="metadata"
+          onLoadedMetadata={(e) => {
+            const el = e.currentTarget
+            const resolved = resolveAudioDuration(el.duration, note.duration_s)
+            setDuration(resolved)
+            el.playbackRate = playbackRate
+            if (pendingSeekRef.current !== null) {
+              el.currentTime = pendingSeekRef.current
+              pendingSeekRef.current = null
+            }
+          }}
+          onDurationChange={(e) => {
+            const el = e.currentTarget
+            setDuration(resolveAudioDuration(el.duration, note.duration_s))
+          }}
+          onPlay={(e) => {
+            e.currentTarget.playbackRate = playbackRate
+            onPlaying(note)
+          }}
+          onError={() => onAudioError(note)}
+          onPause={() => onPaused(note.id)}
+          onEnded={() => {
+            onPaused(note.id)
+            setCurrentTime(0)
+          }}
+          onTimeUpdate={(e) => {
+            if (isDraggingRef.current) return
+            const el = e.currentTarget
+            setCurrentTime(el.currentTime)
+            if (Number.isFinite(el.duration) && el.duration > 0) {
+              setDuration(el.duration)
+            }
+          }}
+          className="hidden"
+        />
+      )}
+    </>
+  )
+}
 
 export function VoiceDrawerTab() {
   const { profile, other, settings } = useAuth()
@@ -51,8 +409,7 @@ export function VoiceDrawerTab() {
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false)
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({})
   const [playingId, setPlayingId] = useState<string | null>(null)
-  const [progressById, setProgressById] = useState<Record<string, number>>({})
-  const [rateById, setRateById] = useState<Record<string, 1 | 1.5>>({})
+  const [timeReadoutById, setTimeReadoutById] = useState<Record<string, string>>({})
   const [loadingAudioId, setLoadingAudioId] = useState<string | null>(null)
   const [retriedIds, setRetriedIds] = useState<Record<string, boolean>>({})
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
@@ -63,7 +420,6 @@ export function VoiceDrawerTab() {
   const [hasMoreOlder, setHasMoreOlder] = useState<boolean | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
 
-  const audioRefs = useRef<Record<string, HTMLAudioElement | null>>({})
   const playedSessionRef = useRef<Set<string>>(new Set())
   const draftFormRef = useRef<HTMLFormElement>(null)
 
@@ -140,6 +496,23 @@ export function VoiceDrawerTab() {
     if (ids.length === 0) return
     void fetchReactionsForTargets('voice_notes', ids).then((map) => setReactionsMap(map))
   }, [noteIdsKey])
+
+  const handlePaused = useCallback((noteId: string) => {
+    setPlayingId((curr) => (curr === noteId ? null : curr))
+  }, [])
+
+  const handleTimeReadoutChange = useCallback((noteId: string, text: string | null) => {
+    setTimeReadoutById((prev) => {
+      if (text === null) {
+        if (!(noteId in prev)) return prev
+        const next = { ...prev }
+        delete next[noteId]
+        return next
+      }
+      if (prev[noteId] === text) return prev
+      return { ...prev, [noteId]: text }
+    })
+  }, [])
 
   if (!profile) return null
   if (loaded.failed && !loaded.data) return <LoadError onRetry={() => void loaded.reload()} />
@@ -242,46 +615,23 @@ export function VoiceDrawerTab() {
     await Promise.all([loaded.reload(), refresh()])
   }
 
-  async function ensureAudioAndTogglePlay(note: VoiceNoteRow) {
-    const existingEl = audioRefs.current[note.id]
-    if (playingId === note.id && existingEl && !existingEl.paused) {
-      existingEl.pause()
-      setPlayingId(null)
-      return
-    }
-
-    // Pause any other playing note
+  async function requestSignedUrl(note: VoiceNoteRow): Promise<string | null> {
     if (playingId && playingId !== note.id) {
-      audioRefs.current[playingId]?.pause()
+      setPlayingId(null)
     }
+    const existing = signedUrls[note.id]
+    if (existing) return existing
 
-    let url = signedUrls[note.id]
-    if (!url) {
-      setLoadingAudioId(note.id)
-      const { data, error } = await supabase.storage.from('voice').createSignedUrl(note.storage_path, 3600)
-      setLoadingAudioId(null)
-      if (error || !data?.signedUrl) {
-        show({ message: "Couldn't load that voice note right now." })
-        return
-      }
-      url = data.signedUrl
-      setSignedUrls((prev) => ({ ...prev, [note.id]: url! }))
-      window.setTimeout(() => {
-        const el = audioRefs.current[note.id]
-        if (!el) return
-        el.playbackRate = rateById[note.id] ?? 1
-        const playRes = el.play()
-        if (playRes && typeof playRes.then === 'function') {
-          void playRes.then(() => setPlayingId(note.id)).catch(() => undefined)
-        }
-      }, 60)
-    } else if (existingEl) {
-      existingEl.playbackRate = rateById[note.id] ?? 1
-      const playRes = existingEl.play()
-      if (playRes && typeof playRes.then === 'function') {
-        void playRes.then(() => setPlayingId(note.id)).catch(() => undefined)
-      }
+    setLoadingAudioId(note.id)
+    const { data, error } = await supabase.storage.from('voice').createSignedUrl(note.storage_path, 3600)
+    setLoadingAudioId(null)
+    if (error || !data?.signedUrl) {
+      show({ message: "Couldn't load that voice note right now." })
+      return null
     }
+    const url = data.signedUrl
+    setSignedUrls((prev) => ({ ...prev, [note.id]: url }))
+    return url
   }
 
   function handleAudioError(note: VoiceNoteRow) {
@@ -300,13 +650,6 @@ export function VoiceDrawerTab() {
           setSignedUrls((prev) => ({ ...prev, [note.id]: data.signedUrl }))
         }
       })
-  }
-
-  function cycleSpeed(noteId: string) {
-    const next: 1 | 1.5 = (rateById[noteId] ?? 1) === 1 ? 1.5 : 1
-    setRateById((prev) => ({ ...prev, [noteId]: next }))
-    const el = audioRefs.current[noteId]
-    if (el) el.playbackRate = next
   }
 
   async function handlePlay(note: VoiceNoteRow) {
@@ -559,13 +902,8 @@ export function VoiceDrawerTab() {
                 const audioUrl = signedUrls[note.id]
                 const unplayed = !isMine && !note.listened_at
                 const playCount = note.play_count ?? 0
-                const bars =
-                  Array.isArray(note.peaks) && note.peaks.length > 0
-                    ? note.peaks.map((p) => Math.max(0.08, Math.min(1, p / 100)))
-                    : waveformBarsFor(note.id, 24)
-                const progress = progressById[note.id] ?? 0
                 const isPlaying = playingId === note.id
-                const rate = rateById[note.id] ?? 1
+                const timeReadout = timeReadoutById[note.id]
 
                 return (
                   <li key={note.id} className="cassette-ribbon flex flex-col gap-2.5 rounded-2xl bg-bg p-4">
@@ -573,8 +911,8 @@ export function VoiceDrawerTab() {
                       <div>
                         <p className="flex flex-wrap items-center gap-1.5 font-semibold text-ink">
                           <span>{sender}</span>
-                          <span className="rounded-full bg-card2 px-2 py-0.5 text-xs font-semibold">
-                            {formatDuration(note.duration_s)}
+                          <span className="rounded-full bg-card2 px-2 py-0.5 text-xs font-semibold tabular-nums">
+                            {timeReadout ?? formatDuration(note.duration_s)}
                           </span>
                           {unplayed && (
                             <span
@@ -623,72 +961,17 @@ export function VoiceDrawerTab() {
                       </p>
                     )}
 
-                    {/* S-27: Single round play/pause + real waveform bars + 1x / 1.5x toggle */}
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        disabled={loadingAudioId === note.id}
-                        aria-label={isPlaying ? 'Pause voice note' : 'Play voice note'}
-                        onClick={() => void ensureAudioAndTogglePlay(note)}
-                        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-base font-bold text-on-primary shadow-soft transition-transform active:scale-95"
-                      >
-                        {loadingAudioId === note.id ? (
-                          <span aria-hidden="true">…</span>
-                        ) : isPlaying ? (
-                          <PauseIcon className="h-5 w-5" />
-                        ) : (
-                          <PlayIcon className="h-5 w-5 translate-x-[1px]" />
-                        )}
-                      </button>
-
-                      <div className="flex h-8 flex-1 items-center gap-1 px-1" aria-hidden="true">
-                        {bars.map((h, i) => {
-                          const played = (i + 1) / bars.length <= progress
-                          return (
-                            <span
-                              key={i}
-                              className={`waveform-bar flex-1 rounded-full transition-opacity ${
-                                played ? 'opacity-100' : 'opacity-45'
-                              }`}
-                              style={{ height: `${Math.round(h * 100)}%` }}
-                            />
-                          )
-                        })}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => cycleSpeed(note.id)}
-                        className="btn-soft !min-h-[36px] !px-2.5 text-xs font-semibold"
-                        aria-label={`Playback speed ${rate}x`}
-                      >
-                        {rate}x
-                      </button>
-                    </div>
-
-                    {audioUrl && (
-                      <audio
-                        ref={(el) => {
-                          audioRefs.current[note.id] = el
-                        }}
-                        src={audioUrl}
-                        preload="metadata"
-                        onPlay={() => void handlePlay(note)}
-                        onError={() => handleAudioError(note)}
-                        onPause={() => setPlayingId((curr) => (curr === note.id ? null : curr))}
-                        onEnded={() => {
-                          setPlayingId((curr) => (curr === note.id ? null : curr))
-                          setProgressById((prev) => ({ ...prev, [note.id]: 1 }))
-                        }}
-                        onTimeUpdate={(e) => {
-                          const el = e.currentTarget
-                          if (el.duration > 0 && Number.isFinite(el.duration)) {
-                            setProgressById((prev) => ({ ...prev, [note.id]: el.currentTime / el.duration }))
-                          }
-                        }}
-                        className="hidden"
-                      />
-                    )}
+                    <VoiceAudioPlayer
+                      note={note}
+                      audioUrl={audioUrl}
+                      isPlaying={isPlaying}
+                      isLoading={loadingAudioId === note.id}
+                      onRequestSignedUrl={requestSignedUrl}
+                      onPlaying={(n) => void handlePlay(n)}
+                      onPaused={handlePaused}
+                      onAudioError={handleAudioError}
+                      onTimeReadoutChange={handleTimeReadoutChange}
+                    />
 
                     <ReactionBar
                       targetTable="voice_notes"

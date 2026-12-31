@@ -1237,8 +1237,74 @@ textarea {
   border: 1.5px solid color-mix(in srgb, var(--line) 50%, transparent);
 }
 .waveform-bar {
-  background: color-mix(in srgb, var(--primary) 55%, var(--card2));
   min-height: 5px;
+  border-radius: 9999px;
+  transition: background-color 0.12s ease, transform 0.12s ease, box-shadow 0.12s ease;
+}
+.waveform-bar-unplayed {
+  background: color-mix(in srgb, var(--ink-soft) 28%, transparent);
+}
+:root[data-theme='night'] .waveform-bar-unplayed {
+  background: rgba(255, 255, 255, 0.22);
+}
+.waveform-bar-played {
+  background: var(--primary);
+}
+:root[data-theme='night'] .waveform-bar-played {
+  background: #f497b6;
+}
+.waveform-bar-head {
+  transform: scaleY(1.25);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--primary) 55%, transparent);
+}
+:root[data-theme='night'] .waveform-bar-head {
+  box-shadow: 0 0 10px rgba(244, 151, 182, 0.65);
+}
+
+.voice-speed-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 38px;
+  height: 38px;
+  padding-inline: 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--card2);
+  color: var(--ink);
+  border: 1.5px solid color-mix(in srgb, var(--line) 55%, transparent);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+.voice-speed-btn:hover {
+  background: color-mix(in srgb, var(--ink) 8%, var(--card2));
+}
+.voice-speed-btn:active {
+  transform: scale(0.95);
+}
+:root[data-theme='night'] .voice-speed-btn {
+  background: #3a2e4a;
+  color: rgba(255, 255, 255, 0.9);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+:root[data-theme='night'] .voice-speed-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+.voice-speed-btn-active {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: color-mix(in srgb, var(--blush) 45%, var(--card2));
+}
+:root[data-theme='night'] .voice-speed-btn-active {
+  border-color: rgba(244, 151, 182, 0.55);
+  color: #f497b6;
+  background: rgba(244, 151, 182, 0.14);
+}
+@media (prefers-reduced-motion: reduce) {
+  .waveform-bar-head {
+    transform: none;
+  }
 }
 
 /* #13 Seasonal garnish (day petals/leaves + night fireflies) */
