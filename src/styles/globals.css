@@ -692,6 +692,25 @@
   animation: polaroid-flip 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.selfie-protected-img {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.selfie-watermark-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  border-radius: inherit;
+  overflow: hidden;
+  background-repeat: repeat;
+  background-size: 92px 58px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='92' height='58' viewBox='0 0 92 58'%3E%3Cpath d='M0 29L92 0M0 58L92 29M-14 12L32-4M60 62L106 46' stroke='rgba(255,255,255,0.22)' stroke-width='1'/%3E%3Cpath d='M0 30L92 1M0 59L92 30' stroke='rgba(36,24,48,0.20)' stroke-width='0.9'/%3E%3Cg text-anchor='middle' font-family='Nunito, Fredoka, sans-serif' font-weight='800' letter-spacing='0.5'%3E%3Ctext transform='translate(26 17) rotate(-24)' font-size='9' fill='rgba(255,255,255,0.48)' stroke='rgba(36,24,48,0.44)' stroke-width='1.8' paint-order='stroke fill'%3ECONFIRM%3C/text%3E%3Ctext transform='translate(72 14) rotate(-24)' font-size='9' fill='rgba(255,255,255,0.44)' stroke='rgba(36,24,48,0.40)' stroke-width='1.7' paint-order='stroke fill'%3E%E2%99%A5 LOCKED%3C/text%3E%3Ctext transform='translate(46 43) rotate(-24)' font-size='9' fill='rgba(255,255,255,0.48)' stroke='rgba(36,24,48,0.44)' stroke-width='1.8' paint-order='stroke fill'%3ETO UNLOCK%3C/text%3E%3Ctext transform='translate(9 50) rotate(-24)' font-size='9' fill='rgba(255,255,255,0.42)' stroke='rgba(36,24,48,0.38)' stroke-width='1.4' paint-order='stroke fill'%3E%E2%9C%A6%3C/text%3E%3Ctext transform='translate(84 46) rotate(-24)' font-size='9' fill='rgba(255,255,255,0.42)' stroke='rgba(36,24,48,0.38)' stroke-width='1.4' paint-order='stroke fill'%3E%E2%9C%A6%3C/text%3E%3C/g%3E%3C/svg%3E");
+}
+
 /* "Both showed up" Biscuit happy spin + heart burst */
 @keyframes pup-spin {
   0% { transform: rotate(0deg) scale(1); }

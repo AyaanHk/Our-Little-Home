@@ -12,6 +12,8 @@ interface ImageLightboxProps {
   filename: string
   caption?: string | null
   hearted?: boolean
+  allowSave?: boolean
+  watermark?: boolean
   onToggleHeart?: () => void
   onPrev?: () => void
   onNext?: () => void
@@ -29,6 +31,8 @@ export function ImageLightbox({
   filename,
   caption,
   hearted,
+  allowSave = true,
+  watermark = false,
   onToggleHeart,
   onPrev,
   onNext,
@@ -70,10 +74,13 @@ export function ImageLightbox({
   }, [clearCloseTimer])
 
   useEffect(() => {
-    if (!open) {
-      clearCloseTimer()
-      closingRef.current = false
-      setClosing(false)
+    if (!open || !allowSave || closing) {
+      preparedFileRef.current = null
+      if (!open) {
+        clearCloseTimer()
+        closingRef.current = false
+        setClosing(false)
+      }
       return
     }
 
@@ -90,7 +97,7 @@ export function ImageLightbox({
     return () => {
       alive = false
     }
-  }, [open, src, filename, clearCloseTimer])
+  }, [open, allowSave, closing, src, filename, clearCloseTimer])
 
   useEffect(() => {
     if (!open) return
@@ -143,7 +150,7 @@ export function ImageLightbox({
   }, [open, requestClose, clearCloseTimer, onPrev, onNext])
 
   async function handleSave() {
-    if (saving) return
+    if (!allowSave || saving) return
     setSaving(true)
     try {
       const file = preparedFileRef.current ?? (await fetchImageFile(src, filename))
@@ -214,14 +221,34 @@ export function ImageLightbox({
             <ChevronLeftIcon className="h-5 w-5" />
           </button>
         )}
-        <img
-          src={src}
-          alt={alt}
-          onClick={(e) => e.stopPropagation()}
-          className={`pointer-events-auto block h-auto max-h-full w-auto max-w-full rounded-2xl object-contain shadow-lift ${
-            closing ? 'lightbox-img-out' : 'lightbox-img-in'
-          }`}
-        />
+        {watermark ? (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`pointer-events-auto relative inline-flex max-h-full max-w-full items-center justify-center overflow-hidden rounded-2xl shadow-lift ${
+              closing ? 'lightbox-img-out' : 'lightbox-img-in'
+            }`}
+          >
+            <img
+              src={src}
+              alt={alt}
+              draggable={false}
+              onContextMenu={(e) => e.preventDefault()}
+              className="selfie-protected-img block h-auto max-h-full w-auto max-w-full rounded-2xl object-contain"
+            />
+            <span aria-hidden="true" data-watermark="true" className="selfie-watermark-overlay" />
+          </div>
+        ) : (
+          <img
+            src={src}
+            alt={alt}
+            draggable={allowSave ? undefined : false}
+            onContextMenu={allowSave ? undefined : (e) => e.preventDefault()}
+            onClick={(e) => e.stopPropagation()}
+            className={`pointer-events-auto block h-auto max-h-full w-auto max-w-full rounded-2xl object-contain shadow-lift ${
+              !allowSave ? 'selfie-protected-img ' : ''
+            }${closing ? 'lightbox-img-out' : 'lightbox-img-in'}`}
+          />
+        )}
         {onNext && (
           <button
             type="button"
@@ -255,18 +282,27 @@ export function ImageLightbox({
               {hearted ? '💗 Kept' : '🤍 Heart'}
             </button>
           )}
-          <button
-            ref={saveBtnRef}
-            type="button"
-            disabled={saving}
-            onClick={(e) => {
-              e.stopPropagation()
-              void handleSave()
-            }}
-            className="btn-primary pointer-events-auto shadow-lift"
-          >
-            {saving ? 'Saving…' : 'Save'}
-          </button>
+          {allowSave ? (
+            <button
+              ref={saveBtnRef}
+              type="button"
+              disabled={saving}
+              onClick={(e) => {
+                e.stopPropagation()
+                void handleSave()
+              }}
+              className="btn-primary pointer-events-auto shadow-lift"
+            >
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+          ) : watermark ? (
+            <p
+              onClick={(e) => e.stopPropagation()}
+              className="pointer-events-auto rounded-full bg-card px-4 py-2 text-xs font-semibold text-ink shadow-lift"
+            >
+              Confirm this selfie first to save it 💗
+            </p>
+          ) : null}
         </div>
       </div>
     </div>,

@@ -320,7 +320,7 @@ describe('TodaysBoothTab', () => {
     expect(container.textContent).toContain('Both confirmed — Biscuit got fed!')
   })
 
-  it('gates background prefetch behind isAppleMobile(), handles retry button, 24h expired state, and Save to device', async () => {
+  it('gates saving and removes watermark only after confirming, and blocks requesting another selfie once confirmed', async () => {
     const fakeFile = new File(['abc'], 'our-corner-2026-12-14-moonie.jpg', { type: 'image/jpeg' })
     fetchImageFileMock.mockResolvedValue(fakeFile)
     saveFileToPhoneMock.mockResolvedValue('downloaded')
@@ -338,18 +338,36 @@ describe('TodaysBoothTab', () => {
     await renderBooth()
 
     expect(container.textContent).toContain('This photo has floated away')
-    // Non-Apple device: no background prefetch before Save click
     expect(fetchImageFileMock).not.toHaveBeenCalled()
 
-    const saveBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Save to device'),
-    ) as HTMLButtonElement
-    await act(async () => {
-      saveBtn.click()
-    })
-    expect(fetchImageFileMock).toHaveBeenCalledTimes(1)
-    expect(saveFileToPhoneMock).toHaveBeenCalledWith(fakeFile)
+    // Pending selfie shows watermark, hides Save to device, and allows asking for one more
+    expect(container.querySelectorAll('[data-watermark="true"]')).toHaveLength(1)
+    expect(container.textContent).toContain('Confirm to save 🔒')
+    expect(
+      Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Save to device'),
+      ),
+    ).toBeUndefined()
 
+    // Opening lightbox while pending also shows watermark and hides Save
+    const viewBtn = container.querySelector('button[aria-label="View full photo: Moonie\'s selfie today"]') as HTMLButtonElement
+    await act(async () => {
+      viewBtn.click()
+    })
+    const dialog = document.body.querySelector('[role="dialog"][data-lightbox="true"]')!
+    expect(dialog.querySelector('[data-watermark="true"]')).not.toBeNull()
+    expect(dialog.textContent).toContain('Confirm this selfie first to save it')
+    expect(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save')).toBeUndefined()
+    await act(async () => {
+      ;(dialog.querySelector('button[aria-label="Close photo"]') as HTMLButtonElement).click()
+    })
+    expect(fetchImageFileMock).not.toHaveBeenCalled()
+    await act(async () => {
+      await new Promise((r) => window.setTimeout(r, 220))
+    })
+    expect(document.body.querySelector('[role="dialog"][data-lightbox="true"]')).toBeNull()
+
+    // Asking for one more sets status to retry; still watermarked and unsavable
     const retryBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('One more, please'),
     ) as HTMLButtonElement
@@ -358,5 +376,43 @@ describe('TodaysBoothTab', () => {
       retryBtn.click()
     })
     expect(store.selfies.find((s) => s.id === 's-other')?.status).toBe('retry')
+
+    await renderBooth()
+    expect(container.querySelectorAll('[data-watermark="true"]')).toHaveLength(1)
+    expect(
+      Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Save to device'),
+      ),
+    ).toBeUndefined()
+
+    // Once confirmed: watermark disappears, Save to device appears, and One more please is gone
+    store.selfies = store.selfies.map((s) => (s.id === 's-other' ? { ...s, status: 'confirmed' } : s))
+    await renderBooth()
+
+    expect(container.querySelectorAll('[data-watermark="true"]')).toHaveLength(0)
+    expect(
+      Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('One more, please'),
+      ),
+    ).toBeUndefined()
+
+    const saveBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Save to device'),
+    ) as HTMLButtonElement
+    expect(saveBtn).toBeTruthy()
+    await act(async () => {
+      saveBtn.click()
+    })
+    expect(fetchImageFileMock).toHaveBeenCalledTimes(1)
+    expect(saveFileToPhoneMock).toHaveBeenCalledWith(fakeFile)
+
+    // Lightbox once confirmed shows Save and no watermark
+    const viewConfirmedBtn = container.querySelector('button[aria-label="View full photo: Moonie\'s selfie today"]') as HTMLButtonElement
+    await act(async () => {
+      viewConfirmedBtn.click()
+    })
+    const confirmedDialog = document.body.querySelector('[role="dialog"][data-lightbox="true"]')!
+    expect(confirmedDialog.querySelector('[data-watermark="true"]')).toBeNull()
+    expect(Array.from(confirmedDialog.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save')).toBeTruthy()
   })
 })

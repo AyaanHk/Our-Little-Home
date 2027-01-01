@@ -19,6 +19,8 @@ interface SignedImageProps {
   fit?: 'contain' | 'natural'
   expandable?: boolean
   downloadName?: string
+  allowSave?: boolean
+  watermark?: boolean
   /** Optional ISO expiry timestamp (e.g. 24h selfie expiry). Prevents requesting URLs past expiry and caps TTL. */
   expiresAt?: string | null
   onImageLoad?: (dims: ImageDimensions) => void
@@ -40,6 +42,8 @@ export function SignedImage({
   fit = 'contain',
   expandable = false,
   downloadName = 'our-corner-photo.webp',
+  allowSave = true,
+  watermark = false,
   expiresAt = null,
   onImageLoad,
 }: SignedImageProps) {
@@ -142,12 +146,16 @@ export function SignedImage({
       src={url}
       alt={alt}
       filename={downloadName}
+      allowSave={allowSave}
+      watermark={watermark}
       onClose={() => setLightboxOpen(false)}
     />
   ) : null
 
+  const protectImg = watermark || !allowSave
+
   if (fit === 'natural') {
-    const img = (
+    const rawImg = (
       <img
         ref={imgRef}
         src={url}
@@ -155,12 +163,27 @@ export function SignedImage({
         loading="eager"
         data-fit="natural"
         data-path={path}
+        draggable={protectImg ? false : undefined}
+        onContextMenu={protectImg ? (e) => e.preventDefault() : undefined}
         onLoad={(e) => reportDimensions(e.currentTarget)}
         onError={() => setFailed(true)}
         className={`mx-auto block h-auto max-h-[62dvh] w-auto max-w-full rounded-2xl object-contain md:max-h-[68dvh] ${
+          protectImg ? 'selfie-protected-img ' : ''
+        }${expandable && !watermark ? 'transition-transform duration-200 group-hover:scale-[1.01]' : !watermark ? className : ''}`}
+      />
+    )
+
+    const img = watermark ? (
+      <span
+        className={`relative mx-auto inline-block max-w-full overflow-hidden rounded-2xl ${
           expandable ? 'transition-transform duration-200 group-hover:scale-[1.01]' : className
         }`}
-      />
+      >
+        {rawImg}
+        <span aria-hidden="true" data-watermark="true" className="selfie-watermark-overlay" />
+      </span>
+    ) : (
+      rawImg
     )
 
     if (!expandable) return img
@@ -180,7 +203,7 @@ export function SignedImage({
     )
   }
 
-  const framedImg = (
+  const rawFramedImg = (
     <img
       ref={imgRef}
       src={url}
@@ -188,12 +211,27 @@ export function SignedImage({
       loading="lazy"
       data-fit="contain"
       data-path={path}
+      draggable={protectImg ? false : undefined}
+      onContextMenu={protectImg ? (e) => e.preventDefault() : undefined}
       onLoad={(e) => reportDimensions(e.currentTarget)}
       onError={() => setFailed(true)}
       className={`block h-auto max-h-96 w-auto max-w-full rounded-xl object-contain ${
+        protectImg ? 'selfie-protected-img ' : ''
+      }${expandable && !watermark ? 'transition-transform duration-200 group-hover:scale-[1.01]' : ''}`}
+    />
+  )
+
+  const framedImg = watermark ? (
+    <span
+      className={`relative inline-block max-w-full overflow-hidden rounded-xl ${
         expandable ? 'transition-transform duration-200 group-hover:scale-[1.01]' : ''
       }`}
-    />
+    >
+      {rawFramedImg}
+      <span aria-hidden="true" data-watermark="true" className="selfie-watermark-overlay" />
+    </span>
+  ) : (
+    rawFramedImg
   )
 
   const frameClasses = `note-photo-frame flex w-full items-center justify-center overflow-hidden rounded-2xl p-2 sm:p-3 ${className}`

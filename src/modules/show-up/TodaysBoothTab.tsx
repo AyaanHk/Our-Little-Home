@@ -108,14 +108,16 @@ export function TodaysBoothTab() {
 
   const theirExpiry = theirSelfie ? expiryInfo(theirSelfie.image_expires_at, nowDate) : null
   const theirHasLivePhoto = Boolean(theirSelfie?.storage_path && theirExpiry && !theirExpiry.expired)
+  const theirConfirmed = theirSelfie?.status === 'confirmed'
+  const theirNeedsConfirm = Boolean(theirSelfie && theirSelfie.status !== 'confirmed')
   const theirDownloadName = theirSelfie
     ? selfieFilename(day, otherName, mimeFromPath(theirSelfie.storage_path))
     : `our-corner-${day}.jpg`
 
-  // Pre-fetch the other person's revealed selfie ONLY on iOS/iPadOS so Share Sheet works inside the tap gesture.
+  // Pre-fetch the other person's confirmed selfie ONLY on iOS/iPadOS so Share Sheet works inside the tap gesture.
   useEffect(() => {
     prefetchedFileRef.current = null
-    if (!isAppleMobile()) return
+    if (!isAppleMobile() || !theirConfirmed) return
     const path = theirSelfie?.storage_path
     const expiresAt = theirSelfie?.image_expires_at
     if (!path || !expiresAt || !theirHasLivePhoto) return
@@ -137,7 +139,7 @@ export function TodaysBoothTab() {
     return () => {
       alive = false
     }
-  }, [theirDownloadName, theirHasLivePhoto, theirSelfie?.image_expires_at, theirSelfie?.storage_path])
+  }, [theirConfirmed, theirDownloadName, theirHasLivePhoto, theirSelfie?.image_expires_at, theirSelfie?.storage_path])
 
   if (!profile) return null
 
@@ -212,7 +214,7 @@ export function TodaysBoothTab() {
   }
 
   async function handleSaveOtherSelfie() {
-    if (!theirSelfie?.storage_path || savingPhoto) return
+    if (!theirSelfie?.storage_path || theirSelfie.status !== 'confirmed' || savingPhoto) return
     const remainingSec = Math.floor((Date.parse(theirSelfie.image_expires_at) - Date.now()) / 1000)
     if (remainingSec <= 0) {
       showToast({ message: 'This photo has floated away ☁️' })
@@ -242,7 +244,7 @@ export function TodaysBoothTab() {
   }
 
   async function handleReview(nextStatus: 'confirmed' | 'retry') {
-    if (!theirSelfie || busy) return
+    if (!theirSelfie || busy || theirSelfie.status !== 'pending') return
     setReviewError(null)
     setBusy(true)
     try {
@@ -676,6 +678,8 @@ export function TodaysBoothTab() {
                       alt={`${otherName}'s selfie today`}
                       fit="contain"
                       expandable
+                      allowSave={theirConfirmed}
+                      watermark={theirNeedsConfirm}
                       expiresAt={theirSelfie.image_expires_at}
                       downloadName={theirDownloadName}
                     />
@@ -712,14 +716,20 @@ export function TodaysBoothTab() {
                     >
                       ⏳ {theirExpiry.label}
                     </span>
-                    <button
-                      type="button"
-                      className="btn-soft !px-4 text-sm"
-                      disabled={savingPhoto}
-                      onClick={() => void handleSaveOtherSelfie()}
-                    >
-                      {savingPhoto ? 'Saving…' : 'Save to device 💾'}
-                    </button>
+                    {theirConfirmed ? (
+                      <button
+                        type="button"
+                        className="btn-soft !px-4 text-sm"
+                        disabled={savingPhoto}
+                        onClick={() => void handleSaveOtherSelfie()}
+                      >
+                        {savingPhoto ? 'Saving…' : 'Save to device 💾'}
+                      </button>
+                    ) : (
+                      <span className="rounded-full bg-card2 px-3 py-1 text-xs font-semibold text-ink-soft">
+                        Confirm to save 🔒
+                      </span>
+                    )}
                   </div>
                 )}
 

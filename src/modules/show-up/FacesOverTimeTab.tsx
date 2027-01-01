@@ -411,6 +411,7 @@ export function FacesOverTimeTab() {
             const who = nameFor(r.author_id)
             const exp = expiryInfo(r.image_expires_at)
             const live = Boolean(r.storage_path) && !exp.expired
+            const isOtherUnconfirmed = r.author_id !== profile.id && r.status !== 'confirmed'
             return (
               <div key={r.id} className="flex flex-col gap-2 rounded-2xl bg-card p-4 shadow-soft">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -431,6 +432,8 @@ export function FacesOverTimeTab() {
                     alt={`${who}'s selfie on ${r.day}`}
                     fit="natural"
                     expandable
+                    allowSave={!isOtherUnconfirmed}
+                    watermark={isOtherUnconfirmed}
                     expiresAt={r.image_expires_at}
                     downloadName={selfieFilename(r.day, who, mimeFromPath(r.storage_path))}
                   />
